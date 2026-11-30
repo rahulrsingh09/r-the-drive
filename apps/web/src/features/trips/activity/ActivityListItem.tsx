@@ -2,6 +2,7 @@ import React from 'react';
 import { Zap } from 'lucide-react';
 import { formatAppTime } from '@panda/ui/lib/dateTime';
 import { useEfficiencyUnit } from '../../r-experience/efficiencyUnit';
+import { redactPlaceName, redactTripTitle, usePrivacyMode } from '../../privacy/privacyMode';
 import { CATEGORY_COLOR } from '../../charging/detail/ChargeDetailPane';
 import {
   CATEGORY_LABEL, chargeTitle, duration, n0, n1, SHORT_TRIP_MI, tripTitle, usd,
@@ -43,6 +44,7 @@ export function ActivityListItem({
   chargeRoadTrip: ActivityRoadTrip | null;
   onSelect: () => void;
 }) {
+  const redacted = usePrivacyMode();
   const style = { '--i': index } as React.CSSProperties;
   const rise = animate ? ' rise' : '';
   const current = selected && selected.kind === item.kind && selected.id === item.id ? 'true' : undefined;
@@ -53,7 +55,7 @@ export function ActivityListItem({
           <span className="r-act-ig"><RouteGlyph route={item.route} /></span>
           <span className="r-act-main">
             <span className="ttl r-act-rt-ttl">
-              <span>{item.name}</span>
+              <span>{redactTripTitle(item.name, undefined, redacted)}</span>
               <span className="r-act-rt-pill">Road trip</span>
             </span>
             <span className="meta">{roadTripMeta(item)}</span>
@@ -82,7 +84,7 @@ export function ActivityListItem({
                   <ActivityItemLink key={`trip-${ev.id}`} item={ev} search={search} className="r-act-item r-act-rt-leg" aria-current={legCurrent} onClick={onSelect}>
                     <span className="r-act-ig r-act-rt-leg-ig" aria-hidden="true" />
                     <span className="r-act-main">
-                      <span className="ttl">{tripTitle(ev)}</span>
+                      <span className="ttl">{redactTripTitle(tripTitle(ev), undefined, redacted)}</span>
                       <span className="meta">{formatAppTime(ev.start)} · {duration(ev.minutes)}</span>
                     </span>
                     <span className="val num">{n1(ev.miles)} mi<span className="muted">{eff ? `${eff} ${efficiency.label}` : 'Short trip'}</span></span>
@@ -96,7 +98,7 @@ export function ActivityListItem({
                       <Zap aria-hidden="true" fill="currentColor" />
                     </span>
                     <span className="r-act-main">
-                      <span className="ttl">{chargeTitle(ev)}</span>
+                      <span className="ttl">{redactPlaceName(chargeTitle(ev), { category: ev.category, kind: 'charge' }, redacted)}</span>
                       <span className="meta">
                         {CATEGORY_LABEL[ev.category]} · {formatAppTime(ev.start)}
                         {ev.socStart != null && ev.socEnd != null ? ` · ${Math.round(ev.socStart)}% → ${Math.round(ev.socEnd)}%` : ''}
@@ -122,7 +124,7 @@ export function ActivityListItem({
       <ActivityItemLink item={item} search={search} className={`r-act-item${rise}`} style={style} aria-current={current} onClick={onSelect} data-activity-item="trip">
         <span className="r-act-ig"><RouteGlyph route={item.route} /></span>
         <span className="r-act-main">
-          <span className="ttl">{tripTitle(item)}</span>
+          <span className="ttl">{redactTripTitle(tripTitle(item), undefined, redacted)}</span>
           <span className="meta">{formatAppTime(item.start)} · {duration(item.minutes)}</span>
         </span>
         <span className="val num">{n1(item.miles)} mi<span className="muted">{measured ? `${measured} ${efficiency.label}` : 'Short trip'}</span></span>
@@ -134,11 +136,11 @@ export function ActivityListItem({
       <ActivityItemLink item={item} search={search} className={`r-act-item${rise}`} style={style} aria-current={current} onClick={onSelect} data-activity-item="charge">
         <span className="r-act-ig bolt" style={{ color: CATEGORY_COLOR[item.category] }}><Zap aria-hidden="true" fill="currentColor" /></span>
         <span className="r-act-main">
-          <span className="ttl">{chargeTitle(item)}</span>
+          <span className="ttl">{redactPlaceName(chargeTitle(item), { category: item.category, kind: 'charge' }, redacted)}</span>
           <span className="meta">
             {CATEGORY_LABEL[item.category]} · {formatAppTime(item.start)}
             {item.socStart != null && item.socEnd != null ? ` · ${Math.round(item.socStart)}% → ${Math.round(item.socEnd)}%` : ''}
-            {chargeRoadTrip ? ` · Road trip: ${chargeRoadTrip.name}` : ''}
+            {chargeRoadTrip ? ` · Road trip: ${redactTripTitle(chargeRoadTrip.name, undefined, redacted)}` : ''}
           </span>
         </span>
         <span className="val num">

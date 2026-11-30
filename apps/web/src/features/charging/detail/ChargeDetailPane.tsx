@@ -3,6 +3,7 @@ import { useChargeCurve, useChargeSession, useResolvedVehicleSelection, useSaved
 import type { ChargeSession, Place } from '@panda/types';
 import { Button, Skeleton } from '@panda/ui/primitives';
 import { formatAppDate, formatAppTime } from '@panda/ui/lib/dateTime';
+import { redactPlaceName, usePrivacyMode } from '../../privacy/privacyMode';
 import {
   CATEGORY_LABEL, chargeTitle, duration, n0, n1, shortPlace, toActivityCharge, usd, type ActivityCharge, type PlaceCategory,
 } from '../../trips/activity/activityModel';
@@ -57,6 +58,7 @@ export function ChargeDetailPane({ sessionId, vehicleId, canManage, charges, hea
   const sessionQuery = useChargeSession(sessionId, vehicleId);
   const placesQuery = useSavedPlaces();
   const places = React.useMemo(() => placesQuery.data ?? [], [placesQuery.data]);
+  const redacted = usePrivacyMode();
   const session = sessionQuery.data?.id === sessionId ? sessionQuery.data : undefined;
   const listed = charges.find((charge) => charge.id === sessionId) ?? null;
   const charge = React.useMemo(() => (session ? toActivityCharge(session, places) : listed), [listed, places, session]);
@@ -101,7 +103,7 @@ export function ChargeDetailPane({ sessionId, vehicleId, canManage, charges, hea
     <div className="r-act-detail" data-charge-detail={charge.id}>
       {header}
       <div className="r-act-dbody">
-        <h1 className="r-act-dtitle">{chargeTitle(charge)}</h1>
+        <h1 className="r-act-dtitle">{redactPlaceName(chargeTitle(charge), { category: charge.category, kind: 'charge' }, redacted)}</h1>
         <p className="muted">
           {formatAppDate(charge.start, { weekday: 'short', month: 'short', day: 'numeric', year: undefined })} · {formatAppTime(charge.start)}
           {charge.active ? ' · Charging now' : ` – ${formatAppTime(charge.end)}`}

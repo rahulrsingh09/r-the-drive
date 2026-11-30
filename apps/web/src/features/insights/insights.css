@@ -214,8 +214,14 @@ table.ri-data td:last-child, table.ri-data th:last-child { text-align: right; }
 .ri-cause-tag.observed { background: color-mix(in srgb, var(--ri-office) 18%, transparent); color: var(--ri-office); }
 .ri-cause-tag.inferred { background: var(--ri-acc-soft); color: var(--ri-acc); }
 .ri-park-log { margin-top: 12px; }
-.ri-park-log-h { font-size: 12.5px; font-weight: 650; color: var(--ri-t2); margin: 0 0 6px; }
-.ri-park-log-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ri-park-log-toggle { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--ri-line); background: var(--ri-s2); color: var(--ri-t1); cursor: pointer; text-align: left; font: inherit; transition: border-color .15s ease, background .15s ease; }
+.ri-park-log-toggle:hover { border-color: var(--ri-line2, var(--ri-line)); }
+.ri-park-log-toggle:focus-visible { outline: 2px solid var(--ri-acc); outline-offset: 2px; }
+.ri-park-log-h { font-size: 12.5px; font-weight: 650; color: var(--ri-t1); margin: 0; }
+.ri-park-log-summary { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ri-t2); font-variant-numeric: tabular-nums; }
+.ri-park-log-chev { width: 15px; height: 15px; color: var(--ri-t2); transition: transform .18s ease; }
+.ri-park-log-toggle[aria-expanded="true"] .ri-park-log-chev { transform: rotate(180deg); }
+.ri-park-log-list { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
 .ri-park-log-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; padding: 8px 10px; border-radius: 10px; background: var(--ri-s2); font-size: 12.5px; }
 .ri-park-log-time { color: var(--ri-t1); font-weight: 600; font-variant-numeric: tabular-nums; }
 .ri-park-log-meta { color: var(--ri-t2); font-variant-numeric: tabular-nums; }

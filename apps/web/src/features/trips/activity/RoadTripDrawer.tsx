@@ -2,6 +2,7 @@ import React from 'react';
 import { ChevronDown, ChevronUp, Route, X, Zap } from 'lucide-react';
 import { formatAppTime } from '@panda/ui/lib/dateTime';
 import { useEfficiencyUnit } from '../../r-experience/efficiencyUnit';
+import { redactPlaceName, redactTripTitle, usePrivacyMode } from '../../privacy/privacyMode';
 import { CATEGORY_COLOR } from '../../charging/detail/ChargeDetailPane';
 import {
   CATEGORY_LABEL, chargeTitle, duration, n1, SHORT_TRIP_MI, tripTitle, usd,
@@ -31,6 +32,8 @@ export function RoadTripDrawer({
   onModeChange: (next: DrawerMode) => void;
 }) {
   const efficiency = useEfficiencyUnit();
+  const redacted = usePrivacyMode();
+  const displayName = redactTripTitle(roadTrip.name, undefined, redacted);
   const touchStartY = React.useRef<number | null>(null);
 
   if (mode === 'closed') {
@@ -65,7 +68,7 @@ export function RoadTripDrawer({
   return (
     <section
       className={`r-act-drawer ${mode}`}
-      aria-label={`${roadTrip.name} legs`}
+      aria-label={`${displayName} legs`}
       data-road-trip-drawer={mode}
     >
       <div
@@ -82,7 +85,7 @@ export function RoadTripDrawer({
         >
           {mode === 'open' ? <ChevronDown aria-hidden="true" /> : <ChevronUp aria-hidden="true" />}
           <span className="r-act-drawer-title">
-            <b>{roadTrip.name}</b>
+            <b>{displayName}</b>
             <span className="muted num">
               {roadTrip.trips.length} drives · {roadTrip.charges.length} charges
             </span>
@@ -134,7 +137,7 @@ export function RoadTripDrawer({
                 >
                   <span className="r-act-ig r-act-rt-leg-ig" aria-hidden="true" />
                   <span className="r-act-main">
-                    <span className="ttl">{tripTitle(ev)}</span>
+                    <span className="ttl">{redactTripTitle(tripTitle(ev), undefined, redacted)}</span>
                     <span className="meta">{formatAppTime(ev.start)} · {duration(ev.minutes)}</span>
                   </span>
                   <span className="val num">
@@ -158,7 +161,7 @@ export function RoadTripDrawer({
                     <Zap aria-hidden="true" fill="currentColor" />
                   </span>
                   <span className="r-act-main">
-                    <span className="ttl">{chargeTitle(ev)}</span>
+                    <span className="ttl">{redactPlaceName(chargeTitle(ev), { category: ev.category, kind: 'charge' }, redacted)}</span>
                     <span className="meta">{CATEGORY_LABEL[ev.category]} · {formatAppTime(ev.start)}</span>
                   </span>
                   <span className="val num">

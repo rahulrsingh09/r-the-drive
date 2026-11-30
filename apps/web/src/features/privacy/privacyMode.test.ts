@@ -58,16 +58,16 @@ describe('privacyMode', () => {
   it('trims route endpoints inside Home and Work buffer zones and marks short trips hidden', () => {
     const longRoute: Array<[number, number]> = [
       [-122.206, 47.6769], // inside Home
-      [-122.205, 47.675], // inside Home buffer
-      [-122.203, 47.65], // mid corridor (~3km away from both)
-      [-122.202, 47.635], // mid corridor
+      [-122.205, 47.675], // inside Home buffer (~220m)
+      [-122.203, 47.65], // mid corridor (~3km away from Home, >4km from Work)
+      [-122.202, 47.64], // mid corridor (~4.1km from Home, ~3.3km from Work)
       [-122.2015, 47.6101], // inside Work
     ];
-    const trimmed = redactRoute(longRoute, places, true, 1200);
+    const trimmed = redactRoute(longRoute, places, true);
     expect(trimmed.fullyHidden).toBe(false);
     expect(trimmed.route).toEqual([
       [-122.203, 47.65],
-      [-122.202, 47.635],
+      [-122.202, 47.64],
     ]);
 
     const shortLocalRoute: Array<[number, number]> = [
@@ -75,7 +75,7 @@ describe('privacyMode', () => {
       [-122.205, 47.6765],
       [-122.204, 47.676],
     ];
-    const hidden = redactRoute(shortLocalRoute, places, true, 1200);
+    const hidden = redactRoute(shortLocalRoute, places, true);
     expect(hidden.fullyHidden).toBe(true);
     expect(hidden.route).toEqual([]);
   });

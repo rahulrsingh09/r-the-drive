@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronLeft, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronUp, Eye, EyeOff } from 'lucide-react';
+import { redactTripTitle, togglePrivacyMode, usePrivacyMode } from '../../privacy/privacyMode';
 import type { ActivityEvent, ActivityRoadTrip } from './activityModel';
 import { ActivityItemLink, type ActivitySearch } from './activitySearch';
 
@@ -17,6 +18,7 @@ export function DetailHeader({ kind, position, search, parentRoadTrip = null, on
   parentRoadTrip?: ActivityRoadTrip | null;
   onBack: () => void;
 }) {
+  const redacted = usePrivacyMode();
   const label = kind === 'road_trip' ? 'Road trip' : kind === 'trip' ? 'Trip' : 'Charge';
   const nav = (item: ActivityEvent | null, navLabel: string, Icon: typeof ChevronUp) => (item ? (
     <ActivityItemLink item={item} search={search} className="r-act-iconbtn" aria-label={navLabel} data-detail-nav={navLabel.toLowerCase()}>
@@ -36,6 +38,17 @@ export function DetailHeader({ kind, position, search, parentRoadTrip = null, on
           {position ? <span className="muted"> · {position.index + 1} of {position.total}</span> : null}
         </h2>
         <div className="r-act-dnav">
+          <button
+            type="button"
+            className="r-act-iconbtn"
+            aria-pressed={redacted}
+            data-privacy-toggle=""
+            aria-label={redacted ? 'Disable privacy redact mode' : 'Enable privacy redact mode'}
+            title={redacted ? 'Global privacy mode on — click to show full locations' : 'Redact all trips and maps for screenshots'}
+            onClick={() => togglePrivacyMode()}
+          >
+            {redacted ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+          </button>
           {nav(position?.newer ?? null, 'Newer', ChevronUp)}
           {nav(position?.older ?? null, 'Older', ChevronDown)}
         </div>
@@ -44,7 +57,7 @@ export function DetailHeader({ kind, position, search, parentRoadTrip = null, on
         <div className="r-act-rt-backbar">
           <ActivityItemLink item={parentRoadTrip} search={search} className="r-act-rt-backpill" data-road-trip-back>
             <ChevronLeft aria-hidden="true" />
-            <span className="r-act-rt-backtitle">Back to {parentRoadTrip.name}</span>
+            <span className="r-act-rt-backtitle">Back to {redactTripTitle(parentRoadTrip.name, undefined, redacted)}</span>
             <span className="muted num">{parentRoadTrip.trips.length} drives · {parentRoadTrip.charges.length} charges</span>
           </ActivityItemLink>
         </div>

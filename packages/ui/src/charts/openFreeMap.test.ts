@@ -8,6 +8,7 @@ const liberty = {
     { id: 'water', type: 'fill', paint: { 'fill-color': '#00f', 'fill-pattern': 'x' } },
     { id: 'building', type: 'fill-extrusion', paint: { 'fill-extrusion-color': '#aaa' } },
     { id: 'road_minor', type: 'line', paint: { 'line-color': '#ccc' } },
+    { id: 'road_secondary', type: 'line', paint: { 'line-color': '#ddd' } },
     { id: 'highway_motorway', type: 'line', paint: { 'line-color': '#f00' } },
     { id: 'label_city', type: 'symbol', paint: {} },
   ],
@@ -18,16 +19,17 @@ describe('OpenFreeMap Liberty', () => {
     const dark = darkLiberty(liberty);
     expect(dark.layers[0]!.paint!['background-color']).toBe(DARK_LIBERTY_COLORS.bg);
     expect(dark.layers[1]!.paint).toEqual({ 'fill-color': DARK_LIBERTY_COLORS.water, 'fill-outline-color': DARK_LIBERTY_COLORS.water });
-    expect(dark.layers[4]!.paint!['line-color']).toBe(DARK_LIBERTY_COLORS.mway);
-    expect(dark.layers[5]!.paint).toMatchObject({ 'text-color': DARK_LIBERTY_COLORS.city, 'text-halo-color': DARK_LIBERTY_COLORS.halo });
+    expect(dark.layers[5]!.paint!['line-color']).toBe(DARK_LIBERTY_COLORS.mway);
+    expect(dark.layers[6]!.paint).toMatchObject({ 'text-color': DARK_LIBERTY_COLORS.city, 'text-halo-color': DARK_LIBERTY_COLORS.halo });
     expect(liberty.layers[0]!.paint['background-color']).toBe('#fff');
   });
 
-  it('strips symbols, buildings, and minor roads when redacting Liberty style', () => {
+  it('strips symbols, buildings, and minor/secondary roads when redacting Liberty style', () => {
     const redacted = redactLibertyStyle(liberty);
     expect(redacted.layers.map((layer) => layer.id)).toEqual(['background', 'water', 'highway_motorway']);
+    expect(redacted.layers[2]!.paint).toMatchObject({ 'line-opacity': 0.45 });
     expect(redacted.layers.some((layer) => layer.type === 'symbol')).toBe(false);
-    expect(liberty.layers).toHaveLength(6);
+    expect(liberty.layers).toHaveLength(7);
   });
 
   it('uses the proxied Liberty style from the basemap config', () => {

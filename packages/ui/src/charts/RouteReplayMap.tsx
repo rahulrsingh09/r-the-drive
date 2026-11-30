@@ -151,13 +151,13 @@ export function RouteReplayMap({
           container: containerRef.current,
           style: style as never,
           bounds: bounds(route),
-          fitBoundsOptions: { padding: 44, maxZoom: 14 },
+          fitBoundsOptions: { padding: redacted ? 64 : 44, maxZoom: redacted ? 11 : 14 },
           attributionControl: false,
           cooperativeGestures: true,
           dragRotate: false,
           pitchWithRotate: false,
           touchPitch: false,
-          maxZoom: 17,
+          maxZoom: redacted ? 12 : 17,
           transformRequest: (url: string) => basemapRequest(url, tokenRef.current),
         }) as unknown as ReplayMapApi;
         mapRef.current = map;
