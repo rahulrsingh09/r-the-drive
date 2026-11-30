@@ -6,6 +6,8 @@ import { formatAppDate, formatAppTime } from '@panda/ui/lib/dateTime';
 import { formatDriveMode } from '@panda/ui/lib/driveMode';
 import { getUnitPreferences } from '@panda/ui/lib/utils';
 import { useEfficiencyUnit } from '../../r-experience/efficiencyUnit';
+import { savedPlaceAt } from '../../../lib/placeNames';
+import { redactTripTitle, usePrivacyMode } from '../../privacy/privacyMode';
 import { duration, n0, n1, shortPlace, SHORT_TRIP_MI, toActivityTrip, tripTitle, type RouteCoordinate } from '../activity/activityModel';
 import { LineChart } from '../activity/ActivityCharts';
 import { buildReplayModel, replaySamples } from '../activity/replayModel';
@@ -30,6 +32,7 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, header 
   const detail = useTripDetailData(tripId, vehicleId);
   const places = useSavedPlaces();
   const efficiency = useEfficiencyUnit();
+  const redacted = usePrivacyMode();
   const detailData = detail.data?.trip?.id === tripId ? detail.data : undefined;
   const trip = React.useMemo(
     () => (detailData ? toActivityTrip(detailData.trip, places.data ?? [], routePreview) : null),
@@ -72,7 +75,17 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, header 
   const topMph = detailData!.trip.max_speed_mph;
   const outside = detailData!.trip.outside_temp_c;
   const mode = detailData!.trip.drive_mode;
-  const approximate = [...new Set([trip.from, trip.to].filter((place) => place.approximate).map((place) => shortPlace(place.name)))];
+  const approximate = redacted ? [] : [...new Set([trip.from, trip.to].filter((place) => place.approximate).map((place) => shortPlace(place.name)))];
+  const fromPlace = savedPlaceAt(trip.trip.start_lat, trip.trip.start_lng, places.data ?? []);
+  const toPlace = savedPlaceAt(trip.trip.end_lat, trip.trip.end_lng, places.data ?? []);
+  const displayTitle = redactTripTitle(
+    tripTitle(trip),
+    {
+      from: fromPlace?.is_home ? 'home' : fromPlace?.is_work ? 'office' : 'other',
+      to: toPlace?.is_home ? 'home' : toPlace?.is_work ? 'office' : 'other',
+    },
+    redacted,
+  );
   const measuredEfficiency = trip.whPerMile != null && trip.miles >= SHORT_TRIP_MI ? efficiency.format(trip.whPerMile) : null;
 
   const details: Array<[string, string]> = [
@@ -93,7 +106,7 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, header 
         {model.route.length > 1
           ? <TripReplay model={model} store={store} startedAt={trip.start} />
           : <div className="r-act-map r-act-map-empty"><p>No route was recorded for this trip.</p></div>}
-        <h1 className="r-act-dtitle">{tripTitle(trip)}</h1>
+        <h1 className="r-act-dtitle">{displayTitle}</h1>
         <p className="muted">{formatAppDate(trip.start, { weekday: 'short', month: 'short', day: 'numeric', year: undefined })} · {formatAppTime(trip.start)} – {formatAppTime(trip.end)}</p>
         <div className="r-act-hero" data-trip-hero>
           <div><p className="r-act-label">Trip</p><p className="v num" data-testid="trip-distance">{n1(trip.miles)} <small>mi</small></p></div>

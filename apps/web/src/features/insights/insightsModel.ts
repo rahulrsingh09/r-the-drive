@@ -1,6 +1,6 @@
 import type { ChargeCurvePoint, ChargeSession, PhantomDrainPeriod, Place, Trip } from '@panda/types';
 import { chargeKind } from '../charging/detail/chargeDetailModel';
-import { chargePlace, shortPlace, tripPlace, tripTitleOf } from '../../lib/placeNames';
+import { chargePlace, savedPlaceAt, shortPlace, tripPlace, tripTitleOf } from '../../lib/placeNames';
 
 export { shortPlace };
 
@@ -182,6 +182,7 @@ export interface TripRow {
   id: string;
   day: DayKey;
   start: number;
+  end: number;
   miles: number;
   /** Wh/mi; null when the trip has no energy reading. */
   whMi: number | null;
@@ -190,6 +191,12 @@ export interface TripRow {
   socEnd: number | null;
   odoStart: number | null;
   odoEnd: number | null;
+  avgMph: number | null;
+  maxMph: number | null;
+  elevationGainM: number | null;
+  elevationLossM: number | null;
+  fromCategory: Category;
+  toCategory: Category;
   title: string;
 }
 
@@ -236,10 +243,22 @@ export function tripRows(trips: readonly Trip[], timezone: string, places: reado
       const start = new Date(trip.started_at).getTime();
       const whMi = trip.efficiency_wh_mi != null && trip.efficiency_wh_mi > 0 ? trip.efficiency_wh_mi
         : trip.energy_used_kwh != null && trip.energy_used_kwh > 0 && trip.distance_mi > 0 ? trip.energy_used_kwh * 1000 / trip.distance_mi : null;
+      const fromCategory = placeCategory(savedPlaceAt(trip.start_lat, trip.start_lng, places));
+      const toCategory = placeCategory(savedPlaceAt(trip.end_lat, trip.end_lng, places));
+      const miles = Math.max(0, trip.distance_mi);
+      const computedAvgMph = trip.duration_min > 0 && miles > 0 ? miles / (trip.duration_min / 60) : null;
+      const rawAvg = trip.avg_speed_mph != null && Number.isFinite(trip.avg_speed_mph) && trip.avg_speed_mph > 0
+        ? trip.avg_speed_mph
+        : computedAvgMph;
       return {
-        id: trip.id, day: dayKeyOf(start, timezone), start, miles: Math.max(0, trip.distance_mi), whMi,
+        id: trip.id, day: dayKeyOf(start, timezone), start, end: new Date(trip.ended_at!).getTime(), miles, whMi,
         tempC: trip.outside_temp_c ?? null, socStart: trip.soc_start, socEnd: trip.soc_end,
-        odoStart: trip.start_odometer_mi ?? null, odoEnd: trip.end_odometer_mi ?? null, title: tripTitle(trip, places),
+        odoStart: trip.start_odometer_mi ?? null, odoEnd: trip.end_odometer_mi ?? null,
+        avgMph: rawAvg,
+        maxMph: trip.max_speed_mph != null && Number.isFinite(trip.max_speed_mph) ? trip.max_speed_mph : null,
+        elevationGainM: trip.elevation_gain_m != null && Number.isFinite(trip.elevation_gain_m) ? trip.elevation_gain_m : null,
+        elevationLossM: trip.elevation_loss_m != null && Number.isFinite(trip.elevation_loss_m) ? trip.elevation_loss_m : null,
+        fromCategory, toCategory, title: tripTitle(trip, places),
       };
     })
     .sort((a, b) => a.start - b.start);
@@ -381,6 +400,109 @@ export function averageWhMi(trips: readonly TripRow[]): number | null {
 export const TRIP_LENGTH_BUCKETS: ReadonlyArray<readonly [string, number, number]> = [
   ['3–10 mi', 3, 10], ['10–20 mi', 10, 20], ['20–50 mi', 20, 50], ['50 mi +', 50, Infinity],
 ];
+
+export const SPEED_BAND_BUCKETS: ReadonlyArray<readonly [string, number, number]> = [
+  ['< 35 mph', 0, 35],
+  ['35–55 mph', 35, 55],
+  ['55–65 mph', 55, 65],
+  ['65–75 mph', 65, 75],
+  ['75+ mph', 75, Infinity],
+];
+
+const METERS_TO_FEET = 3.28084;
+
+export type ElevationBandKey = 'descent' | 'flat' | 'climb';
+export const ELEVATION_BANDS: ReadonlyArray<{ key: ElevationBandKey; label: string }> = [
+  { key: 'descent', label: 'Net descent' },
+  { key: 'flat', label: 'Mostly flat' },
+  { key: 'climb', label: 'Net climb' },
+];
+
+/** Net feet gained per mile for a trip with elevation telemetry, or null when missing. */
+export function tripNetFtPerMile(trip: Pick<TripRow, 'miles' | 'elevationGainM' | 'elevationLossM'>): number | null {
+  if (trip.miles <= 0 || trip.elevationGainM == null || trip.elevationLossM == null) return null;
+  return ((trip.elevationGainM - trip.elevationLossM) * METERS_TO_FEET) / trip.miles;
+}
+
+export function elevationBandOf(trip: Pick<TripRow, 'miles' | 'elevationGainM' | 'elevationLossM'>): ElevationBandKey | null {
+  const netFtMi = tripNetFtPerMile(trip);
+  if (netFtMi == null) return null;
+  if (netFtMi >= 25) return 'climb';
+  if (netFtMi <= -25) return 'descent';
+  return 'flat';
+}
+
+export type CapacityTempBand = 'cold' | 'mild' | 'hot' | 'unknown';
+
+export interface CapacityTrendPoint {
+  index: number;
+  day: DayKey;
+  kwh: number;
+  rolling14Kwh: number;
+  tempC: number | null;
+  tempBand: CapacityTempBand;
+}
+
+export interface CapacityTrendSummary {
+  points: CapacityTrendPoint[];
+  coldCount: number;
+  hotCount: number;
+  rollingStart: number | null;
+  rollingEnd: number | null;
+}
+
+/** Pair daily usable capacity readings with 14-day rolling trend and ambient temperature tags. */
+export function buildCapacityTrend(
+  capacity: readonly { day: DayKey; kwh: number }[],
+  trips: readonly Pick<TripRow, 'day' | 'tempC'>[],
+): CapacityTrendSummary {
+  if (!capacity.length) {
+    return { points: [], coldCount: 0, hotCount: 0, rollingStart: null, rollingEnd: null };
+  }
+
+  const dayTemps = new Map<DayKey, number[]>();
+  for (const trip of trips) {
+    if (trip.tempC == null || !Number.isFinite(trip.tempC)) continue;
+    dayTemps.set(trip.day, [...(dayTemps.get(trip.day) ?? []), trip.tempC]);
+  }
+  const avgTempFor = (day: DayKey): number | null => {
+    const direct = dayTemps.get(day);
+    const nearby = direct?.length
+      ? direct
+      : [...(dayTemps.get(addDays(day, -1)) ?? []), ...(dayTemps.get(addDays(day, 1)) ?? [])];
+    if (!nearby.length) return null;
+    return nearby.reduce((a, b) => a + b, 0) / nearby.length;
+  };
+
+  let coldCount = 0;
+  let hotCount = 0;
+  const points: CapacityTrendPoint[] = capacity.map((entry, index) => {
+    const winStart = addDays(entry.day, -13);
+    const win = capacity.filter(c => c.day >= winStart && c.day <= entry.day);
+    const rolling14Kwh = win.length
+      ? win.reduce((acc, item) => acc + item.kwh, 0) / win.length
+      : entry.kwh;
+    const tempC = avgTempFor(entry.day);
+    const tempBand: CapacityTempBand = tempC == null
+      ? 'unknown'
+      : tempC < 5
+        ? 'cold'
+        : tempC > 30
+          ? 'hot'
+          : 'mild';
+    if (tempBand === 'cold') coldCount += 1;
+    if (tempBand === 'hot') hotCount += 1;
+    return { index, day: entry.day, kwh: entry.kwh, rolling14Kwh, tempC, tempBand };
+  });
+
+  return {
+    points,
+    coldCount,
+    hotCount,
+    rollingStart: points[0]?.rolling14Kwh ?? null,
+    rollingEnd: points[points.length - 1]?.rolling14Kwh ?? null,
+  };
+}
 
 export const cToF = (c: number) => c * 9 / 5 + 32;
 

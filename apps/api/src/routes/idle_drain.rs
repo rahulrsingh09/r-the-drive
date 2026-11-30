@@ -20,6 +20,7 @@ use crate::{
     middleware::auth::{AppState, AuthUser},
 };
 
+mod events;
 mod evidence;
 mod projection;
 mod workflow;
@@ -43,7 +44,13 @@ const SOC_WINDOW_MISMATCH_TOLERANCE_PCT: f64 = 3.0;
 const RANGE_EFFICIENCY_DRIFT_TOLERANCE: f64 = 0.35;
 
 pub fn router() -> Router<AppState> {
-    super::route_table([("/vehicles/{vehicle_id}/idle-drain", get(idle_drain))])
+    super::route_table([
+        ("/vehicles/{vehicle_id}/idle-drain", get(idle_drain)),
+        (
+            "/vehicles/{vehicle_id}/idle-drain/events",
+            get(events::idle_drain_events),
+        ),
+    ])
 }
 
 #[derive(Deserialize)]

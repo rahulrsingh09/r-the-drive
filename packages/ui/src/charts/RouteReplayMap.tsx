@@ -21,6 +21,10 @@ export interface RouteReplayMapProps {
   className?: string;
   /** Accessible name of the map region. */
   label?: string;
+  /** Uses a stripped crude map style and hides place labels for screenshots. */
+  redacted?: boolean;
+  /** True when route trimming left no segments outside Home/Work buffer zones. */
+  fullyHidden?: boolean;
   mapLoader?: typeof loadMapLibre;
   styleLoader?: typeof loadLibertyStyle;
 }
@@ -78,6 +82,7 @@ function bounds(route: RouteCoordinate[]): [[number, number], [number, number]] 
  */
 export function RouteReplayMap({
   route, progress = null, mode = 'dark', basemapConfig, accessToken = null, height = 320, className, label = 'Trip route map',
+  redacted = false, fullyHidden = false,
   mapLoader = loadMapLibre, styleLoader = loadLibertyStyle,
 }: RouteReplayMapProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -131,8 +136,11 @@ export function RouteReplayMap({
     (async () => {
       try {
         const background = cssColor('--rm-bg-elevated', mode === 'dark' ? '#1b1e1d' : '#e5ede7');
-        const stylePromise: Promise<MapLibreStyleJson> = styleUrl
-          ? styleLoader(styleUrl, mode, tokenRef.current).catch((error: unknown) => {
+        const stylePromise: Promise<MapLibreStyleJson> = styleUrl && !fullyHidden
+          ? (redacted
+            ? styleLoader(styleUrl, mode, tokenRef.current, undefined, true)
+            : styleLoader(styleUrl, mode, tokenRef.current)
+          ).catch((error: unknown) => {
             reportClientError(error, { event: 'maplibre.style_load_failed', area: 'map', operation: 'route-replay-style', severity: 'error' });
             return neutralStyle(background);
           })
@@ -213,7 +221,7 @@ export function RouteReplayMap({
     };
     // The route key and style identify the map; the route array is read through the closure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeKey, mode, styleUrl, mapLoader, styleLoader]);
+  }, [routeKey, mode, styleUrl, redacted, fullyHidden, mapLoader, styleLoader]);
 
   return (
     <div
@@ -224,10 +232,26 @@ export function RouteReplayMap({
       style={{ position: 'relative', overflow: 'hidden', height }}
     >
       <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
-      {failed || route.length < 2 ? (
-        <p data-map-error style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', margin: 0, color: 'var(--rm-text-secondary)', fontSize: 13 }}>
-          {route.length < 2 ? 'No route was recorded for this trip.' : 'The map could not load.'}
+      {failed || route.length < 2 || fullyHidden ? (
+        <p data-map-error style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', margin: 0, padding: 16, textAlign: 'center', color: 'var(--rm-text-secondary)', fontSize: 13 }}>
+          {redacted && (fullyHidden || route.length < 2)
+            ? 'Route hidden inside redacted Home/Work zone.'
+            : route.length < 2
+              ? 'No route was recorded for this trip.'
+              : 'The map could not load.'}
         </p>
+      ) : null}
+      {redacted ? (
+        <span
+          data-map-redacted
+          style={{
+            position: 'absolute', zIndex: 3, left: 8, top: 8, padding: '3px 9px', borderRadius: 999, fontSize: 11, fontWeight: 600,
+            color: 'var(--rm-text-primary)', background: 'color-mix(in srgb, var(--rm-bg-surface) 86%, transparent)',
+            border: '1px solid var(--rm-border-default)', pointerEvents: 'none',
+          }}
+        >
+          Locations redacted
+        </span>
       ) : null}
       {styleUrl ? <p
         data-map-attribution

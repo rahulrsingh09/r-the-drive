@@ -227,6 +227,7 @@ a.r-act-item:hover { background: var(--r-act-s2); }
 .r-act-rt-actions { display: flex; flex: none; gap: 8px; }
 .r-act-rt-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--r-act-line); background: var(--r-act-s1); color: var(--r-act-t2); font-size: 13px; font-weight: 650; cursor: pointer; }
 .r-act-rt-btn:hover { background: var(--r-act-s2); color: var(--r-act-t1); }
+.r-act-rt-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--r-acc, #f2c14e) 16%, var(--r-act-s1)); border-color: var(--r-acc, #f2c14e); color: var(--r-acc, #f2c14e); }
 .r-act-rt-btn svg { width: 14px; height: 14px; }
 .r-act-rt-rename-form { margin-top: 10px; }
 .r-act-rt-callout { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--r-act-line); background: var(--r-act-accent-soft); color: var(--r-act-t1); font-size: 13px; text-decoration: none; }

@@ -42,6 +42,9 @@ export function normalizeTrip(raw: unknown): Trip {
     ...stringFields(row, 'start_address', 'end_address'),
     ...(row.start_odometer_mi !== undefined ? { start_odometer_mi: finiteNumber(row.start_odometer_mi) ?? null } : {}),
     ...(row.end_odometer_mi !== undefined ? { end_odometer_mi: finiteNumber(row.end_odometer_mi) ?? null } : {}),
+    ...(row.avg_speed_mph !== undefined ? { avg_speed_mph: finiteNumber(row.avg_speed_mph) ?? null } : {}),
+    ...(row.elevation_gain_m !== undefined ? { elevation_gain_m: finiteNumber(row.elevation_gain_m) ?? null } : {}),
+    ...(row.elevation_loss_m !== undefined ? { elevation_loss_m: finiteNumber(row.elevation_loss_m) ?? null } : {}),
     ...(row.outside_temp_c !== undefined ? { outside_temp_c: finiteNumber(row.outside_temp_c) ?? null } : {}),
     ...(typeof row.outside_temp_source === 'string'
       ? { outside_temp_source: row.outside_temp_source as NonNullable<Trip['outside_temp_source']> }

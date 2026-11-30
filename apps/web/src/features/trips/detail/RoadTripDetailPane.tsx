@@ -1,10 +1,12 @@
 import React from 'react';
-import { ChevronRight, Pencil, Split, TriangleAlert, Zap } from 'lucide-react';
-import { useAuth, useBasemapConfig } from '@panda/hooks';
+import { ChevronRight, Eye, EyeOff, Pencil, Split, TriangleAlert, Zap } from 'lucide-react';
+import { useAuth, useBasemapConfig, useSavedPlaces } from '@panda/hooks';
 import { RouteReplayMap } from '@panda/ui/charts';
 import { useDocumentTheme } from '@panda/ui/hooks';
 import { formatAppDate, formatAppTime } from '@panda/ui/lib/dateTime';
 import { useEfficiencyUnit } from '../../r-experience/efficiencyUnit';
+import { savedPlaceAt } from '../../../lib/placeNames';
+import { redactPlaceName, redactRoute, redactTripTitle, togglePrivacyMode, usePrivacyMode } from '../../privacy/privacyMode';
 import { CATEGORY_COLOR } from '../../charging/detail/ChargeDetailPane';
 import {
   CATEGORY_LABEL, chargeTitle, duration, n1, shiftDay, tripTitle, usd, SHORT_TRIP_MI,
@@ -31,8 +33,14 @@ function dayLabel(day: string, today: string) {
 export function RoadTripDetailPane({ roadTrip, today, search, header, onRename, onSplit }: RoadTripDetailPaneProps) {
   const accessToken = useAuth((auth) => auth.accessToken);
   const basemap = useBasemapConfig();
+  const places = useSavedPlaces();
   const isDark = useDocumentTheme();
   const efficiency = useEfficiencyUnit();
+  const redacted = usePrivacyMode();
+  const redactedResult = React.useMemo(
+    () => redactRoute(roadTrip.route, places.data ?? [], redacted),
+    [places.data, redacted, roadTrip.route],
+  );
   const [renaming, setRenaming] = React.useState(false);
   const [draftName, setDraftName] = React.useState(roadTrip.name);
 
@@ -59,13 +67,15 @@ export function RoadTripDetailPane({ roadTrip, today, search, header, onRename, 
       <div className="r-act-dbody">
         {roadTrip.route.length > 1 ? (
           <RouteReplayMap
-            route={roadTrip.route}
+            route={redactedResult.route}
             mode={isDark ? 'dark' : 'light'}
             basemapConfig={basemap.data}
             accessToken={accessToken}
+            redacted={redacted}
+            fullyHidden={redactedResult.fullyHidden}
             height="auto"
             className="r-act-map"
-            label={`Map for ${roadTrip.name}`}
+            label={`Map for ${redacted ? 'Road trip' : roadTrip.name}`}
           />
         ) : (
           <div className="r-act-map r-act-map-empty"><p>No combined route was recorded for this road trip.</p></div>
@@ -77,10 +87,20 @@ export function RoadTripDetailPane({ roadTrip, today, search, header, onRename, 
               <span className="r-act-rt-pill">Road trip</span>
               <span className="muted num">{roadTrip.trips.length} drives · {roadTrip.charges.length} charges</span>
             </div>
-            <h1 className="r-act-dtitle">{roadTrip.name}</h1>
+            <h1 className="r-act-dtitle">{redacted ? 'Road trip (locations redacted)' : roadTrip.name}</h1>
             <p className="muted">{dateRange} · {roadTrip.inferenceReason}</p>
           </div>
           <div className="r-act-rt-actions">
+            <button
+              type="button"
+              className="r-act-rt-btn"
+              aria-pressed={redacted}
+              onClick={() => togglePrivacyMode()}
+              data-road-trip-redact
+            >
+              {redacted ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+              Redact
+            </button>
             <button
               type="button"
               className="r-act-rt-btn"
@@ -175,11 +195,21 @@ export function RoadTripDetailPane({ roadTrip, today, search, header, onRename, 
               {group.events.map((event) => {
                 if (event.kind === 'trip') {
                   const eff = event.whPerMile != null && event.miles >= SHORT_TRIP_MI ? efficiency.format(event.whPerMile) : null;
+                  const fromSaved = savedPlaceAt(event.trip.start_lat, event.trip.start_lng, places.data ?? []);
+                  const toSaved = savedPlaceAt(event.trip.end_lat, event.trip.end_lng, places.data ?? []);
+                  const title = redactTripTitle(
+                    tripTitle(event),
+                    {
+                      from: fromSaved?.is_home ? 'home' : fromSaved?.is_work ? 'office' : 'other',
+                      to: toSaved?.is_home ? 'home' : toSaved?.is_work ? 'office' : 'other',
+                    },
+                    redacted,
+                  );
                   return (
                     <ActivityItemLink key={`trip-${event.id}`} item={event} search={search} className="r-act-item">
                       <span className="r-act-ig" aria-hidden="true" />
                       <span className="r-act-main">
-                        <span className="ttl">{tripTitle(event)}</span>
+                        <span className="ttl">{title}</span>
                         <span className="meta">{formatAppTime(event.start)} · {duration(event.minutes)}</span>
                       </span>
                       <span className="val num">
@@ -190,13 +220,16 @@ export function RoadTripDetailPane({ roadTrip, today, search, header, onRename, 
                   );
                 }
                 if (event.kind === 'charge') {
+                  const title = redacted
+                    ? `${event.dc ? 'DC fast · ' : ''}${redactPlaceName(event.place, { category: event.category, kind: 'charge' }, true)}`
+                    : chargeTitle(event);
                   return (
                     <ActivityItemLink key={`charge-${event.id}`} item={event} search={search} className="r-act-item">
                       <span className="r-act-ig bolt" style={{ color: CATEGORY_COLOR[event.category] }}>
                         <Zap aria-hidden="true" fill="currentColor" />
                       </span>
                       <span className="r-act-main">
-                        <span className="ttl">{chargeTitle(event)}</span>
+                        <span className="ttl">{title}</span>
                         <span className="meta">
                           {CATEGORY_LABEL[event.category]} · {formatAppTime(event.start)}
                           {event.socStart != null && event.socEnd != null ? ` · ${Math.round(event.socStart)}% → ${Math.round(event.socEnd)}%` : ''}

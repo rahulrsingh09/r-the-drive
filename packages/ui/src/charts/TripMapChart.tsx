@@ -8,6 +8,7 @@ import { isAbortError, reportClientError } from '../lib/clientDiagnostics';
 import { useThemeRevision } from '../lib/themeRuntime';
 import mapLibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { installMapInspection } from './mapInspection';
+import { loadLibertyStyle, neutralStyle } from './openFreeMap';
 
 export interface LatLng { lat: number; lng: number; }
 
@@ -59,6 +60,8 @@ export interface TripMapChartProps {
   basemapError?: string | null;
   /** Retries configuration in the connected wrapper, not in this presentation component. */
   onBasemapRetry?: () => void;
+  /** Uses a stripped crude map style and hides place labels for screenshots. */
+  redacted?: boolean;
   mapLoader?: typeof loadMapLibre;
 }
 
@@ -128,9 +131,25 @@ function buildMapLibreStyle(mode: MapStyleMode, basemap: BasemapConfig, preferen
 }
 
 
-function basemapSignature(basemap: BasemapConfig, mode: MapStyleMode, preference: MapStylePreference) {
+async function resolveMapLibreStyle(
+  mode: MapStyleMode,
+  basemap: BasemapConfig,
+  preference: MapStylePreference = 'follow-theme',
+  redacted = false,
+  accessToken: string | null = null,
+) {
+  if (!redacted) return buildMapLibreStyle(mode, basemap, preference);
+  const background = getCssColor('--rm-bg-elevated', CHART_COLORS.muted);
+  const selection = resolveStyleDescriptor(basemap, preference, mode);
+  if (basemap.enabled && selection.descriptor?.kind === 'style' && selection.url) {
+    return loadLibertyStyle(selection.url, mode, accessToken, fetch, true).catch(() => neutralStyle(background));
+  }
+  return neutralStyle(background);
+}
+
+function basemapSignature(basemap: BasemapConfig, mode: MapStyleMode, preference: MapStylePreference, redacted = false) {
   const resolved = resolveStyleDescriptor(basemap, preference, mode);
-  return `${mode}|${preference}|${basemap.enabled}|${basemap.revision}|${resolved.url}|${resolved.descriptor?.kind ?? 'raster'}`;
+  return `${mode}|${preference}|${redacted}|${basemap.enabled}|${basemap.revision}|${resolved.url}|${resolved.descriptor?.kind ?? 'raster'}`;
 }
 
 export async function loadMapLibre() {
@@ -161,6 +180,7 @@ export function TripMapChart({
   basemapConfig,
   basemapError = null,
   onBasemapRetry,
+  redacted = false,
   mapLoader = loadMapLibre,
 }: TripMapChartProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
@@ -188,7 +208,7 @@ export function TripMapChart({
   const state = React.useRef<MapSessionState>(null!);
   state.current = { track, activePoint, activePointIndex, onPointSelect, onRouteClick, inspecting,
     routes: visibleRoutes, selectedRouteIds, highlightedRouteId, signature: visibleRouteSignature,
-    basemap, mode: mapStyle, preference: mapStylePreference, accessToken };
+    basemap, mode: mapStyle, preference: mapStylePreference, accessToken, redacted };
 
   React.useEffect(() => {
     const container = containerRef.current;
@@ -197,12 +217,15 @@ export function TripMapChart({
     let session: ReturnType<typeof createMapSession> | undefined;
     const start = async () => {
       try {
-        const library = await mapLoader();
+        const current = state.current;
+        const [library, initialStyle] = await Promise.all([
+          mapLoader(),
+          resolveMapLibreStyle(current.mode, current.basemap, current.preference, current.redacted, current.accessToken),
+        ]);
         if (disposed) return;
         const first = routeList[0]!.track[0]!;
-        const initial = state.current;
         const map = new library.Map({ container, center: [first.lng, first.lat], zoom: 12,
-          style: buildMapLibreStyle(initial.mode, initial.basemap, initial.preference),
+          style: initialStyle as never,
           attributionControl: false, maxTileCacheSize: 512,
           transformRequest: url => transformBasemapRequest(url, state.current.accessToken),
         }) as MapApi;
@@ -228,7 +251,7 @@ export function TripMapChart({
     return () => observer.disconnect();
   }, []);
   React.useEffect(() => { sessionRef.current?.inspect(inspecting); }, [inspecting]);
-  React.useEffect(() => sessionRef.current?.swapStyle(), [basemap, mapStyle, mapStylePreference]);
+  React.useEffect(() => sessionRef.current?.swapStyle(), [basemap, mapStyle, mapStylePreference, redacted]);
   React.useEffect(() => { sessionRef.current?.routes(); }, [palette, themeRevision, selectedRouteIds, highlightedRouteId, visibleRouteSignature, visibleRoutes]);
   React.useEffect(() => {
     const frame = requestAnimationFrame(() => sessionRef.current?.activePoint());
@@ -245,10 +268,18 @@ export function TripMapChart({
         style={{ height }}
         className={className ?? 'w-full rounded-xl border border-border bg-bg-elevated flex items-center justify-center text-sm text-fg-tertiary'}
       >
-        No route points in this period
+        {redacted ? 'Route hidden inside redacted Home/Work zone.' : 'No route points in this period'}
       </div>
     ) : (
       <div className="relative">
+        {redacted && (
+          <span
+            data-map-redacted
+            className="pointer-events-none absolute left-2 top-2 z-10 rounded-full border border-border bg-bg-surface/85 px-2.5 py-0.5 text-[11px] font-semibold text-fg"
+          >
+            Locations redacted
+          </span>
+        )}
         {onPointSelect && <button type="button" onClick={() => setInspecting(value => !value)}
           className="absolute left-2 top-2 z-10 min-h-10 rounded-lg border border-border bg-bg-surface px-3 text-xs text-fg">
           {inspecting ? 'Pan map' : 'Inspect route'}
@@ -303,6 +334,7 @@ interface MapSessionState {
   mode: MapStyleMode;
   preference: MapStylePreference;
   accessToken: string | null;
+  redacted: boolean;
 }
 
 function transformBasemapRequest(url: string, token: string | null) {
@@ -322,7 +354,7 @@ function createMapSession(map: MapApi, read: () => MapSessionState, setError: (e
   let ready = false;
   let disposed = false;
   let routeSignature = '';
-  let appliedStyle = basemapSignature(read().basemap, read().mode, read().preference);
+  let appliedStyle = basemapSignature(read().basemap, read().mode, read().preference, read().redacted);
   let restoreStyle: (() => void) | null = null;
   const lastPoint = { current: null as LatLng | null };
   const inspection = installMapInspection(map, read);
@@ -383,18 +415,20 @@ function createMapSession(map: MapApi, read: () => MapSessionState, setError: (e
   const replaceStyle = (oneShot = false) => {
     if (restoreStyle) map.off('style.load', restoreStyle);
     const current = read();
-    appliedStyle = basemapSignature(current.basemap, current.mode, current.preference);
+    appliedStyle = basemapSignature(current.basemap, current.mode, current.preference, current.redacted);
     restoreStyle = () => {
       if (oneShot && restoreStyle) { map.off('style.load', restoreStyle); restoreStyle = null; }
       restore();
     };
     map.on('style.load', restoreStyle);
-    map.setStyle(buildMapLibreStyle(current.mode, current.basemap, current.preference));
+    void resolveMapLibreStyle(current.mode, current.basemap, current.preference, current.redacted, current.accessToken).then((nextStyle) => {
+      if (!disposed) map.setStyle(nextStyle);
+    });
   };
   const load = () => {
     restore();
     const current = read();
-    if (appliedStyle !== basemapSignature(current.basemap, current.mode, current.preference)) replaceStyle(true);
+    if (appliedStyle !== basemapSignature(current.basemap, current.mode, current.preference, current.redacted)) replaceStyle(true);
     requestAnimationFrame(() => { if (!disposed) map.resize(); });
   };
   const error = (event?: unknown) => {
@@ -420,7 +454,13 @@ function createMapSession(map: MapApi, read: () => MapSessionState, setError: (e
       replaceStyle();
       return () => { if (restoreStyle) map.off('style.load', restoreStyle); restoreStyle = null; };
     },
-    retry() { appliedStyle = ''; map.setStyle(buildMapLibreStyle(read().mode, read().basemap, read().preference)); },
+    retry() {
+      appliedStyle = '';
+      const current = read();
+      void resolveMapLibreStyle(current.mode, current.basemap, current.preference, current.redacted, current.accessToken).then((nextStyle) => {
+        if (!disposed) map.setStyle(nextStyle);
+      });
+    },
     dispose() {
       disposed = true;
       inspection();

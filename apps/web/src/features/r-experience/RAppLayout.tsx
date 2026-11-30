@@ -1,9 +1,11 @@
 import React from 'react';
 import { Link, useLocation } from '@tanstack/react-router';
+import { Eye, EyeOff } from 'lucide-react';
 import type { VehicleStatus } from '@panda/types';
 import { useThemeRuntime } from '@panda/ui/lib/theme';
 import { formatAppDate, formatAppTime } from '@panda/ui/lib/dateTime';
 import { useThemePreferenceController } from '../../hooks/useThemePreferenceController';
+import { togglePrivacyMode, usePrivacyMode } from '../privacy/privacyMode';
 import { RMark } from './RMark';
 import { useRConnection, type RConnectionBanner } from './useRConnection';
 import {
@@ -103,8 +105,20 @@ export function RThemeButton() {
 }
 
 function RTopActions({ area }: { area: RAreaKey }) {
+  const redacted = usePrivacyMode();
   return (
     <div className="r-top-actions">
+      <button
+        type="button"
+        className="r-iconbtn"
+        aria-pressed={redacted}
+        aria-label={redacted ? 'Turn off Privacy Redact Mode' : 'Turn on Privacy Redact Mode'}
+        title={redacted ? 'Privacy mode on: locations redacted' : 'Redact locations for screenshots'}
+        onClick={() => togglePrivacyMode()}
+        data-privacy-toggle
+      >
+        {redacted ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+      </button>
       {area !== 'settings' && <Link to="/settings" className="r-iconbtn r-gearbtn" aria-label="Settings"><RIconGear /></Link>}
       <RThemeButton />
     </div>

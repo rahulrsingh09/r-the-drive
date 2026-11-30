@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { ParkedEnergySample, PhantomDrainPeriod } from '@panda/types';
+import type { IdleDrainEvent, ParkedEnergySample, PhantomDrainPeriod } from '@panda/types';
 import {
   buildParkedDaySummaries,
   buildParkedOnlyTimeline,
+  diagnoseParkedDay,
+  formatServiceReport,
+  inferParkedLocation,
   pickDefaultParkedDay,
   summarizeParkedEnergy,
 } from './parkedDiagnostics';
@@ -199,5 +202,58 @@ describe('parkedDiagnostics', () => {
     );
     expect(unreported.awakeMinutes).toBe(0);
     expect(unreported.sleepPct).toBeNull();
+  });
+
+  it('infers Home/Office/Away location, distinguishes observed vs likely causes, and formats service report', () => {
+    const tripRows = [{
+      end: Date.parse('2026-10-14T07:45:00Z'),
+      toCategory: 'home' as const,
+    }];
+
+    expect(inferParkedLocation('2026-10-14T08:00:00Z', tripRows)).toBe('home');
+
+    const summary = buildParkedDaySummaries([makePeriod({
+      soc_start: 70,
+      soc_end: 66.8,
+      soc_lost_pct: 3.2,
+      avg_outside_temp_c: -2,
+      wake_count: 5,
+      doors_unlocked: true,
+    })], 'America/Los_Angeles').get('2026-10-14')!;
+
+    const timeline = buildParkedOnlyTimeline(summary, [
+      { id: 1, state: 'idle', started_at: '2026-10-14T08:00:00Z', ended_at: '2026-10-14T20:00:00Z', duration_seconds: 43200 },
+    ]);
+
+    const events: IdleDrainEvent[] = [{
+      category: 'climate',
+      started_at: '2026-10-14T13:00:00Z',
+      ended_at: '2026-10-14T13:24:00Z',
+      duration_minutes: 24,
+      sample_count: 15,
+      soc_start: 68.5,
+      soc_end: 67.3,
+      soc_delta_pct: 1.2,
+      cabin_temp_start_c: 5,
+      cabin_temp_end_c: 20,
+      outside_temp_c: -2,
+      detail: null,
+    }];
+
+    const causes = diagnoseParkedDay(summary, timeline, events, 'home', true);
+    expect(causes.some((c) => c.kind === 'observed' && c.title.includes('Cabin climate'))).toBe(true);
+    expect(causes.some((c) => c.kind === 'inferred' && c.title.includes('Phone-as-a-Key'))).toBe(true);
+    expect(causes.some((c) => c.kind === 'inferred' && c.title.includes('cold-soak'))).toBe(true);
+
+    const report = formatServiceReport(summary, timeline, events, causes, {
+      fahrenheit: true,
+      formatTime: (iso) => iso.slice(11, 16),
+      locationCategory: 'home',
+    });
+    expect(report).toContain('Rivian Parked Drain Diagnostic Summary');
+    expect(report).toContain('Location: Home');
+    expect(report).toContain('Timestamped Telemetry Events:');
+    expect(report).toContain('Cabin climate · 13:00 - 13:24 (24 min)');
+    expect(report.toLowerCase()).not.toContain('phantom');
   });
 });

@@ -1,5 +1,5 @@
-import type { ParkedEnergySample, PhantomDrainPeriod, StateTimelinePeriod } from '@panda/types';
-import { cToF, dayKeyOf, n0, n1, n2, sum, type DayKey } from './insightsModel';
+import type { IdleDrainEvent, ParkedEnergySample, PhantomDrainPeriod, StateTimelinePeriod } from '@panda/types';
+import { cToF, dayKeyOf, n0, n1, n2, sum, type DayKey, type TripRow } from './insightsModel';
 
 /** Days losing at least this much SoC while parked open full diagnostic detail. */
 export const SPIKE_LOSS_PCT = 1.5;
@@ -381,6 +381,255 @@ export function formatParkedRateCopy(day: ParkedDaySummary): string {
   if (day.sleepPct != null && day.sleepPct > 0) parts.push(`${day.sleepPct}% deep sleep`);
   if (day.avgWatts != null) parts.push(`${n0(day.avgWatts)} W avg`);
   return parts.join(' · ');
+}
+
+export type ParkedLocationCategory = 'home' | 'office' | 'away' | null;
+
+/** Match the trip ending shortly before a parked window to classify Home / Office / Away without exposing addresses. */
+export function inferParkedLocation(
+  periodStartIso: string | null | undefined,
+  trips: readonly Pick<TripRow, 'end' | 'toCategory'>[],
+): ParkedLocationCategory {
+  if (!periodStartIso) return null;
+  const parkStartMs = Date.parse(periodStartIso);
+  if (!Number.isFinite(parkStartMs)) return null;
+
+  let matched: Pick<TripRow, 'end' | 'toCategory'> | null = null;
+  let bestDeltaMs = Infinity;
+  for (const trip of trips) {
+    if (!Number.isFinite(trip.end)) continue;
+    const delta = parkStartMs - trip.end;
+    if (delta >= -5 * 60_000 && delta <= 30 * 60_000 && Math.abs(delta) < bestDeltaMs) {
+      matched = trip;
+      bestDeltaMs = Math.abs(delta);
+    }
+  }
+  if (!matched) return null;
+
+  if (matched.toCategory === 'home') return 'home';
+  if (matched.toCategory === 'office') return 'office';
+  return 'away';
+}
+
+export function formatParkedLocationLabel(category: ParkedLocationCategory): string {
+  if (category === 'home') return 'Home';
+  if (category === 'office') return 'Work';
+  if (category === 'away') return 'Away';
+  return 'Unattributed';
+}
+
+const EVENT_CATEGORY_LABELS: Record<IdleDrainEvent['category'], string> = {
+  climate: 'Cabin climate',
+  gear_guard: 'Gear Guard',
+  ota: 'OTA update',
+  closure_open: 'Open closure',
+  doors_unlocked: 'Doors unlocked',
+  twelve_volt: '12V attention',
+  plugged_in: 'Plugged in',
+};
+
+export function idleDrainEventLabel(event: IdleDrainEvent): string {
+  const base = EVENT_CATEGORY_LABELS[event.category] ?? event.category;
+  return event.detail && event.category === 'closure_open' ? `${base} (${event.detail})` : base;
+}
+
+export interface ParkedCauseItem {
+  kind: 'observed' | 'inferred';
+  severity: 'high' | 'medium' | 'info';
+  title: string;
+  detail: string;
+}
+
+/** Combine direct telemetry episodes and rule-based diagnostics into technician-ready cause items. */
+export function diagnoseParkedDay(
+  summary: ParkedDaySummary,
+  timeline: ParkedTimelineSummary | null,
+  events: readonly IdleDrainEvent[],
+  locationCategory: ParkedLocationCategory,
+  fahrenheit = true,
+): ParkedCauseItem[] {
+  const causes: ParkedCauseItem[] = [];
+  const byCategory = new Map<IdleDrainEvent['category'], IdleDrainEvent[]>();
+  for (const ev of events) {
+    byCategory.set(ev.category, [...(byCategory.get(ev.category) ?? []), ev]);
+  }
+
+  const climateEvents = byCategory.get('climate') ?? [];
+  if (climateEvents.length > 0) {
+    const mins = sum(climateEvents, e => e.duration_minutes);
+    const socDrop = sum(climateEvents, e => (e.soc_delta_pct != null && e.soc_delta_pct > 0 ? e.soc_delta_pct : 0));
+    const temps = climateEvents.find(e => e.cabin_temp_start_c != null && e.cabin_temp_end_c != null);
+    const tempCopy = temps
+      ? ` · cabin ${formatTempReading(temps.cabin_temp_start_c!, fahrenheit)} → ${formatTempReading(temps.cabin_temp_end_c!, fahrenheit)}`
+      : '';
+    const socCopy = socDrop > 0.05 ? ` · ~${n1(socDrop)}% SoC` : '';
+    causes.push({
+      kind: 'observed',
+      severity: mins >= 20 ? 'high' : 'medium',
+      title: `Cabin climate ran ${climateEvents.length} ${climateEvents.length === 1 ? 'time' : 'times'} (${formatDurationMinutes(mins)})`,
+      detail: `Observed active HVAC cycles while parked${tempCopy}${socCopy}.`,
+    });
+  } else if (summary.climateActive) {
+    causes.push({
+      kind: 'observed',
+      severity: 'medium',
+      title: 'Cabin climate was active',
+      detail: 'HVAC telemetry reported active climate conditioning during this parked window.',
+    });
+  }
+
+  const ggEvents = byCategory.get('gear_guard') ?? [];
+  if (ggEvents.length > 0 || summary.gearGuardActive) {
+    const mins = sum(ggEvents, e => e.duration_minutes);
+    causes.push({
+      kind: 'observed',
+      severity: 'medium',
+      title: ggEvents.length > 0 ? `Gear Guard active (${formatDurationMinutes(mins)})` : 'Gear Guard active',
+      detail: 'Gear Guard / video security stayed armed, which keeps camera & compute modules awake (~150–250 W).',
+    });
+  }
+
+  const otaEvents = byCategory.get('ota') ?? [];
+  if (otaEvents.length > 0 || summary.otaActive) {
+    const mins = sum(otaEvents, e => e.duration_minutes);
+    causes.push({
+      kind: 'observed',
+      severity: 'medium',
+      title: otaEvents.length > 0 ? `OTA update activity (${formatDurationMinutes(mins)})` : 'OTA update activity',
+      detail: 'Software download or installation kept vehicle controllers awake.',
+    });
+  }
+
+  const closureEvents = byCategory.get('closure_open') ?? [];
+  if (closureEvents.length > 0 || summary.openClosureDetected) {
+    const details = [...new Set(closureEvents.map(e => e.detail).filter((d): d is string => !!d))];
+    causes.push({
+      kind: 'observed',
+      severity: 'high',
+      title: details.length ? `Open closure: ${details.join(', ')}` : 'Open door or closure detected',
+      detail: 'A door, frunk, tailgate, or liftgate remained unlatched past the exit grace window, preventing deep sleep.',
+    });
+  }
+
+  const unlockEvents = byCategory.get('doors_unlocked') ?? [];
+  if (unlockEvents.length > 0 || summary.doorsUnlocked) {
+    causes.push({
+      kind: 'observed',
+      severity: 'medium',
+      title: 'Doors unlocked while parked',
+      detail: 'Unlocked cabins keep convenience/proximity subsystems in standby more often.',
+    });
+  }
+
+  const tvEvents = byCategory.get('twelve_volt') ?? [];
+  if (tvEvents.length > 0 || summary.twelveVoltAttention) {
+    causes.push({
+      kind: 'observed',
+      severity: 'high',
+      title: '12V battery health needs attention',
+      detail: 'Low-voltage system flagged attention; a weak 12V battery forces repeated HV wake-top-off cycles.',
+    });
+  }
+
+  // Rule-based likely (inferred) explanations clearly distinguished from observed events.
+  const sleepPct = timeline?.sleepPct ?? summary.sleepPct;
+  const wakes = summary.wakeCount ?? 0;
+
+  if (locationCategory === 'home' && (summary.doorsUnlocked || (sleepPct != null && sleepPct < 70) || wakes >= 4)) {
+    causes.push({
+      kind: 'inferred',
+      severity: 'medium',
+      title: 'Likely Phone-as-a-Key or walk-up wakes at Home',
+      detail: 'Parked at Home with frequent wakes or unlocked doors. Try disabling Phone-as-a-Key unlocking at Home.',
+    });
+  } else if (locationCategory === 'away' && !summary.climateActive && !summary.gearGuardActive && ((sleepPct != null && sleepPct < 75) || wakes >= 3)) {
+    causes.push({
+      kind: 'inferred',
+      severity: 'medium',
+      title: 'Likely app polling or motion wakes while away',
+      detail: 'Parked away from Home/Work with no climate/Gear Guard flag, yet modules woke repeatedly.',
+    });
+  } else if (!summary.climateActive && !summary.otaActive && (wakes >= 4 || (sleepPct != null && sleepPct < 60))) {
+    causes.push({
+      kind: 'inferred',
+      severity: 'info',
+      title: 'Likely repeated module wakes preventing deep sleep',
+      detail: 'High wake frequency without active climate or OTA points to cloud polling, key proximity, or accessory draw.',
+    });
+  }
+
+  if (summary.avgOutsideTempC != null && summary.avgOutsideTempC < 0) {
+    causes.push({
+      kind: 'inferred',
+      severity: 'info',
+      title: 'Likely cold-soak battery & thermal draw',
+      detail: `Average ambient temp was ${formatTempReading(summary.avgOutsideTempC, fahrenheit)}; cold cells and thermal care reduce resting SoC.`,
+    });
+  }
+
+  if (summary.pluggedIn && summary.loss >= 0.5) {
+    causes.push({
+      kind: 'inferred',
+      severity: 'info',
+      title: 'Likely parked load not drawn from wall power',
+      detail: 'Vehicle was plugged in while SoC declined; scheduled charging or charge limit may have paused shore power.',
+    });
+  }
+
+  return causes;
+}
+
+/** Generate a clean, PII-safe plain-text parked drain diagnostic summary for Rivian Service. */
+export function formatServiceReport(
+  summary: ParkedDaySummary,
+  timeline: ParkedTimelineSummary | null,
+  events: readonly IdleDrainEvent[],
+  causes: readonly ParkedCauseItem[],
+  opts: {
+    fahrenheit: boolean;
+    formatTime: (iso: string) => string;
+    locationCategory: ParkedLocationCategory;
+  },
+): string {
+  const startIso = summary.periods[0]?.period_start;
+  const endIso = summary.periods[summary.periods.length - 1]?.period_end;
+  const windowCopy = startIso && endIso ? `${opts.formatTime(startIso)} – ${opts.formatTime(endIso)}` : summary.day;
+  const sleepPct = timeline?.sleepPct ?? summary.sleepPct;
+  const lines: string[] = [
+    `Rivian Parked Drain Diagnostic Summary (${summary.day})`,
+    `Window: ${windowCopy} (${n0(summary.hours)} h · Location: ${formatParkedLocationLabel(opts.locationCategory)})`,
+    `SoC & energy: ${summary.socStart != null && summary.socEnd != null ? `${n0(summary.socStart)}% -> ${n0(summary.socEnd)}%` : 'N/A'} (${n1(summary.loss)}% lost · ${n1(summary.kwh)} kWh · ${summary.avgWatts != null ? `${n0(summary.avgWatts)} W avg` : 'power N/A'})`,
+    `Sleep & wakes: ${sleepPct != null ? `${sleepPct}% deep sleep` : 'sleep N/A'} · ${summary.wakeCount != null ? `${summary.wakeCount} wakes` : 'wakes N/A'}${summary.maxSleepStreakMinutes != null ? ` · max sleep streak ${formatDurationMinutes(summary.maxSleepStreakMinutes)}` : ''}`,
+    `Environment: outside ${summary.avgOutsideTempC != null ? formatTempReading(summary.avgOutsideTempC, opts.fahrenheit) : 'N/A'} · cabin ${summary.avgCabinTempC != null ? formatTempReading(summary.avgCabinTempC, opts.fahrenheit) : 'N/A'} · ${summary.pluggedIn ? 'plugged in' : 'unplugged'}`,
+  ];
+
+  if (events.length > 0) {
+    lines.push('', 'Timestamped Telemetry Events:');
+    for (const ev of events) {
+      const span = `${opts.formatTime(ev.started_at)} - ${opts.formatTime(ev.ended_at)} (${formatDurationMinutes(ev.duration_minutes)})`;
+      const parts = [idleDrainEventLabel(ev), span];
+      if (ev.cabin_temp_start_c != null && ev.cabin_temp_end_c != null) {
+        parts.push(`cabin ${formatTempReading(ev.cabin_temp_start_c, opts.fahrenheit)} -> ${formatTempReading(ev.cabin_temp_end_c, opts.fahrenheit)}`);
+      }
+      if (ev.soc_delta_pct != null && Math.abs(ev.soc_delta_pct) >= 0.05) {
+        parts.push(`SoC -${n1(Math.max(0, ev.soc_delta_pct))}%`);
+      }
+      lines.push(`- ${parts.join(' · ')}`);
+    }
+  }
+
+  const observed = causes.filter(c => c.kind === 'observed');
+  const inferred = causes.filter(c => c.kind === 'inferred');
+  if (observed.length > 0) {
+    lines.push('', 'Observed Triggers:');
+    for (const item of observed) lines.push(`- ${item.title}: ${item.detail}`);
+  }
+  if (inferred.length > 0) {
+    lines.push('', 'Likely Contributing Factors (Inferred):');
+    for (const item of inferred) lines.push(`- ${item.title}: ${item.detail}`);
+  }
+
+  return lines.join('\n');
 }
 
 export { n2 };

@@ -1037,6 +1037,18 @@ export class AuthenticatedTransport extends RequestTransport {
     });
   }
 
+  async getIdleDrainEvents(
+    vehicleId: string,
+    from: string,
+    to: string
+  ): Promise<import('@panda/types').IdleDrainEventsResponse> {
+    return this.execute({
+      method: 'GET',
+      path: `/v1/vehicles/${vehicleId}/idle-drain/events`,
+      params: { from, to },
+    });
+  }
+
   async getParkedEnergy(
     vehicleId: string,
     from: string | null,
@@ -1845,6 +1857,7 @@ export const telemetryClient = client(
   'getRange',
   'getPhantomDrain',
   'getIdleDrainPeriods',
+  'getIdleDrainEvents',
   'getParkedEnergy',
   'getDegradation',
   'getBatteryHealth',

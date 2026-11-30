@@ -38,6 +38,23 @@ export function usePhantomDrainPeriods(
   });
 }
 
+export function useIdleDrainEvents(
+  vehicleId: string | null,
+  from: string | null,
+  to: string | null,
+) {
+  return useApiQuery(
+    ['battery', 'idle-drain-events', vehicleId, from, to],
+    'getIdleDrainEvents',
+    [vehicleId!, from!, to!],
+    [vehicleId, from, to],
+    {
+      ...queryPolicies.history,
+      staleTime: 5 * 60 * 1000,
+    },
+  );
+}
+
 export function useParkedEnergy(
   vehicleId: string | null,
   from: string | null,

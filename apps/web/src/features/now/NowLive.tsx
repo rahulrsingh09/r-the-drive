@@ -2,10 +2,11 @@ import { chargePlace } from '../../lib/placeNames';
 import React from 'react';
 import type { ChargeSession, Trip, Vehicle, VehicleStatus } from '@panda/types';
 import type { LiveSession } from '@panda/hooks';
-import { useAuth, useBasemapConfig, useChargeCurve, useLiveSession, useUserPreferences } from '@panda/hooks';
+import { useAuth, useBasemapConfig, useChargeCurve, useLiveSession, useSavedPlaces, useUserPreferences } from '@panda/hooks';
 import { TripMapChart } from '@panda/ui/charts';
 import { useDocumentTheme } from '@panda/ui/hooks';
 import { formatAppTime } from '@panda/ui/lib/dateTime';
+import { redactPlaceName, redactRoute, usePrivacyMode } from '../privacy/privacyMode';
 import { chargeKind } from '../charging/detail/chargeDetailModel';
 import { CATEGORY_COLOR, LimitBar, NowHeader, NowStage } from './NowParts';
 import { NowLineChart } from './NowCharts';
@@ -38,11 +39,14 @@ export function NowLiveCharging({ vehicle, status, session, place, places, contr
 }) {
   const live = useLiveSession(vehicle.id, true);
   const curve = useChargeCurve(session?.id ?? null, vehicle.id, true);
+  const redacted = usePrivacyMode();
   const reading = liveChargeReadings(live.data, session, status);
   const limit = status?.battery_limit ?? null;
   const dc = session ? chargeKind(session) === 'dc' : /dc/i.test(live.data?.charger_type ?? '');
-  const color = session ? CATEGORY_COLOR[chargeCategory(session, places)] : 'var(--now-other)';
-  const name = session ? shortPlace(chargePlace(session, null).name) : place;
+  const category = session ? chargeCategory(session, places) : 'other';
+  const color = session ? CATEGORY_COLOR[category] : 'var(--now-other)';
+  const rawName = session ? shortPlace(chargePlace(session, null).name) : place;
+  const name = rawName ? redactPlaceName(rawName, { category, kind: 'charge' }, redacted) : rawName;
   const done = reading.battery != null && limit != null && reading.battery >= limit - 0.3;
   const estimated = (curve.data ?? []).some(point => point.power_method === 'soc_delta');
   const points = (curve.data ?? []).filter(point => finite(point.soc_pct) && finite(point.power_kw))
@@ -98,8 +102,10 @@ export function NowLiveDriving({ vehicle, status, lastTrip, control }: {
   const now = useClock(true);
   const { accessToken } = useAuth();
   const basemap = useBasemapConfig();
+  const places = useSavedPlaces();
   const preferences = useUserPreferences();
   const dark = useDocumentTheme();
+  const redacted = usePrivacyMode();
 
   const startOdometer = first(active?.start_odometer_mi, lastTrip?.end_odometer_mi);
   const odometer = status?.odometer_miles ?? null;
@@ -116,6 +122,14 @@ export function NowLiveDriving({ vehicle, status, lastTrip, control }: {
     ...samples.filter(sample => sample.lat != null && sample.lng != null).map(sample => ({ lat: sample.lat!, lng: sample.lng! })),
   ];
   const track = trail.length > 1 ? trail : position ? [position, position] : [];
+  const redactedTrack = React.useMemo(() => {
+    const result = redactRoute(
+      track.map(pt => [pt.lng, pt.lat] as [number, number]),
+      places.data ?? [],
+      redacted,
+    );
+    return result.route.map(([lng, lat]) => ({ lat, lng }));
+  }, [places.data, redacted, track]);
   const began = startedAt ? Date.parse(startedAt) : samples[0]?.at ?? now;
   const batteryPoints = [
     ...(socStart != null && startedAt ? [{ x: 0, y: socStart }] : []),
@@ -123,14 +137,15 @@ export function NowLiveDriving({ vehicle, status, lastTrip, control }: {
   ];
   const span = Math.max(1, ...batteryPoints.map(point => point.x));
   const speed = status?.speed_mph;
-  const from = lastTrip?.end_place ? `From ${shortPlace(lastTrip.end_place)}` : undefined;
+  const rawFrom = lastTrip?.end_place ? shortPlace(lastTrip.end_place) : null;
+  const from = rawFrom ? `From ${redactPlaceName(rawFrom, { kind: 'trip' }, redacted)}` : undefined;
   return <div className="now" data-activity="driving">
     <NowHeader name={vehicleName(vehicle)} chipState="driving" control={control} sub={from}
       chip={<>Driving{speed != null && speed > 0 ? <> · <span className="now-num">{n0(Math.min(speed, 120))} mph</span></> : null}</>} />
     <div className="now-grid">
       <div className="now-main">
         <div className="now-stage now-live-map">
-          {track.length > 1 ? <TripMapChart track={track} activePoint={position} height={320} className="now-map"
+          {track.length > 1 ? <TripMapChart track={redactedTrack} activePoint={redacted ? null : position} redacted={redacted} height={320} className="now-map"
             mapStyle={dark ? 'dark' : 'light'} mapStylePreference={preferences.data?.map_style ?? 'follow-theme'}
             accessToken={accessToken} basemapConfig={basemap.data}
             basemapError={basemap.isError ? 'Map configuration unavailable' : null} onBasemapRetry={() => void basemap.refetch()} />
