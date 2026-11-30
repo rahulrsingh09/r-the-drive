@@ -128,13 +128,13 @@ export type RouteLngLat = [number, number];
 
 /**
  * Strips leading and trailing route vertices inside Home or Work geofences (with a
- * minimum `radiusMeters` buffer, or an 8% start/end crop if no Home/Work places are saved).
+ * minimum `radiusMeters` buffer of 2.5 km, or a 15% start/end crop if no Home/Work places are saved).
  */
 export function redactRoute(
   route: readonly RouteLngLat[],
   places: readonly Place[],
   redacted = currentRedacted,
-  radiusMeters = 1200,
+  radiusMeters = 2500,
 ): { route: RouteLngLat[]; fullyHidden: boolean } {
   if (!redacted) {
     return { route: [...route], fullyHidden: false };
@@ -160,7 +160,7 @@ export function redactRoute(
   }
 
   const crop = route.length >= 10
-    ? Math.max(1, Math.floor(route.length * 0.08))
+    ? Math.max(1, Math.floor(route.length * 0.15))
     : route.length >= 4
       ? 1
       : route.length;

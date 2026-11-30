@@ -6,7 +6,7 @@ import { useDocumentTheme } from '@panda/ui/hooks';
 import { formatAppDate, formatAppTime } from '@panda/ui/lib/dateTime';
 import { useEfficiencyUnit } from '../../r-experience/efficiencyUnit';
 import { savedPlaceAt } from '../../../lib/placeNames';
-import { redactPlaceName, redactRoute, redactTripTitle, togglePrivacyMode, usePrivacyMode } from '../../privacy/privacyMode';
+import { redactPlaceName, redactRoute, redactTripTitle, usePrivacyMode } from '../../privacy/privacyMode';
 import { CATEGORY_COLOR } from '../../charging/detail/ChargeDetailPane';
 import {
   CATEGORY_LABEL, chargeTitle, duration, n1, shiftDay, tripTitle, usd, SHORT_TRIP_MI,
@@ -36,7 +36,9 @@ export function RoadTripDetailPane({ roadTrip, today, search, header, onRename, 
   const places = useSavedPlaces();
   const isDark = useDocumentTheme();
   const efficiency = useEfficiencyUnit();
-  const redacted = usePrivacyMode();
+  const globalRedacted = usePrivacyMode();
+  const [localRedacted, setLocalRedacted] = React.useState(false);
+  const redacted = globalRedacted || localRedacted;
   const redactedResult = React.useMemo(
     () => redactRoute(roadTrip.route, places.data ?? [], redacted),
     [places.data, redacted, roadTrip.route],
@@ -48,6 +50,10 @@ export function RoadTripDetailPane({ roadTrip, today, search, header, onRename, 
     setDraftName(roadTrip.name);
     setRenaming(false);
   }, [roadTrip.id, roadTrip.name]);
+
+  React.useEffect(() => {
+    setLocalRedacted(false);
+  }, [roadTrip.id]);
 
   const firstUnpriced = roadTrip.charges.find((charge) => charge.cost == null && !charge.active) ?? null;
   const startLabel = formatAppDate(roadTrip.start, { weekday: 'short', month: 'short', day: 'numeric', year: undefined });
@@ -91,16 +97,22 @@ export function RoadTripDetailPane({ roadTrip, today, search, header, onRename, 
             <p className="muted">{dateRange} · {roadTrip.inferenceReason}</p>
           </div>
           <div className="r-act-rt-actions">
-            <button
-              type="button"
-              className="r-act-rt-btn"
-              aria-pressed={redacted}
-              onClick={() => togglePrivacyMode()}
-              data-road-trip-redact
-            >
-              {redacted ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-              Redact
-            </button>
+            {globalRedacted ? (
+              <span className="r-act-rp-status muted" data-road-trip-redact-global>
+                Global privacy
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="r-act-rt-btn"
+                aria-pressed={localRedacted}
+                onClick={() => setLocalRedacted((v) => !v)}
+                data-road-trip-redact
+              >
+                {localRedacted ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+                {localRedacted ? 'Redacted' : 'Redact'}
+              </button>
+            )}
             <button
               type="button"
               className="r-act-rt-btn"
@@ -173,7 +185,7 @@ export function RoadTripDetailPane({ roadTrip, today, search, header, onRename, 
             <TriangleAlert aria-hidden="true" />
             <span>
               <b>{roadTrip.unpricedCount} {roadTrip.unpricedCount === 1 ? 'charge has' : 'charges have'} no cost yet.</b>
-              {' '}Edits live on individual sessions — open {chargeTitle(firstUnpriced)} to enter cost.
+              {' '}Edits live on individual sessions — open {redactPlaceName(chargeTitle(firstUnpriced), { category: firstUnpriced.category, kind: 'charge' }, redacted)} to enter cost.
             </span>
             <ChevronRight aria-hidden="true" />
           </ActivityItemLink>

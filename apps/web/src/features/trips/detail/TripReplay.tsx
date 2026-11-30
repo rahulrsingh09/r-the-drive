@@ -14,19 +14,31 @@ export interface TripReplayProps {
   model: ReplayModel;
   store: ReplayStore;
   startedAt: Date;
+  redacted?: boolean;
+  globalRedacted?: boolean;
+  onToggleLocalRedact?: () => void;
 }
 
 /** Map with replay: play or pause, scrubber, 30× / 60× / 240×, 1-tap redact toggle, and readout. */
-export function TripReplay({ model, store, startedAt }: TripReplayProps) {
+export function TripReplay({
+  model,
+  store,
+  startedAt,
+  redacted: redactedProp,
+  globalRedacted: globalRedactedProp,
+  onToggleLocalRedact,
+}: TripReplayProps) {
   const state = useReplayState(store);
   const accessToken = useAuth((auth) => auth.accessToken);
   const basemap = useBasemapConfig();
   const places = useSavedPlaces();
   const isDark = useDocumentTheme();
-  const redacted = usePrivacyMode();
+  const storeGlobalRedacted = usePrivacyMode();
+  const isGlobal = globalRedactedProp ?? storeGlobalRedacted;
+  const effectiveRedacted = redactedProp ?? isGlobal;
   const redactedResult = React.useMemo(
-    () => redactRoute(model.route, places.data ?? [], redacted),
-    [model.route, places.data, redacted],
+    () => redactRoute(model.route, places.data ?? [], effectiveRedacted),
+    [model.route, places.data, effectiveRedacted],
   );
   const reading = readingAt(model, state.minute);
   const total = model.totalMinutes;
@@ -36,16 +48,38 @@ export function TripReplay({ model, store, startedAt }: TripReplayProps) {
     <div className="r-act-replay" data-trip-replay>
       <RouteReplayMap
         route={redactedResult.route}
-        progress={redacted ? null : reading.fraction}
+        progress={effectiveRedacted ? null : reading.fraction}
         mode={isDark ? 'dark' : 'light'}
         basemapConfig={basemap.data}
         accessToken={accessToken}
-        redacted={redacted}
+        redacted={effectiveRedacted}
         fullyHidden={redactedResult.fullyHidden}
         height="auto"
         className="r-act-map"
         label="Trip route map with replay"
       />
+      <div className="r-act-rp-tools">
+        <span className="r-act-rp-status muted">
+          {isGlobal
+            ? 'Global privacy mode · all trips redacted'
+            : effectiveRedacted
+              ? 'This trip redacted'
+              : 'Full map'}
+        </span>
+        {isGlobal ? null : (
+          <button
+            type="button"
+            className="r-act-rt-btn r-act-rt-btn-sm"
+            aria-pressed={effectiveRedacted}
+            onClick={() => (onToggleLocalRedact ? onToggleLocalRedact() : togglePrivacyMode())}
+            data-replay-redact
+            aria-label={effectiveRedacted ? 'Show full map details' : 'Redact this trip'}
+          >
+            {effectiveRedacted ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+            {effectiveRedacted ? 'Redacted' : 'Redact'}
+          </button>
+        )}
+      </div>
       <div className="r-act-rp-bar">
         <button
           type="button"
@@ -76,17 +110,6 @@ export function TripReplay({ model, store, startedAt }: TripReplayProps) {
           options={REPLAY_SPEEDS.map((speed) => ({ value: String(speed), label: `${speed}×` }))}
           onChange={(value) => store.setSpeed(Number(value) as typeof REPLAY_SPEEDS[number])}
         />
-        <button
-          type="button"
-          className="r-act-rt-btn"
-          aria-pressed={redacted}
-          onClick={() => togglePrivacyMode()}
-          data-replay-redact
-          aria-label={redacted ? 'Show full map details' : 'Redact map locations'}
-        >
-          {redacted ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-          Redact
-        </button>
       </div>
       <dl className="r-act-rp-read" data-replay-readout>
         <div><dt>Time</dt><dd className="num" data-readout="time">{formatAppTime(startedAt.getTime() + state.minute * 60_000)}</dd></div>

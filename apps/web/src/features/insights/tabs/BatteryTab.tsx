@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, ChevronDown, Copy } from 'lucide-react';
 import { useIdleDrainEvents, useParkedEnergy, usePhantomDrainPeriods, useStateTimeline } from '@panda/hooks';
 import { formatAppTime } from '@panda/ui/lib/dateTime';
 import { getUnitPreferences } from '@panda/ui/lib/utils';
@@ -70,7 +70,11 @@ export function BatteryTab({ data, capacity }: { data: InsightsData; capacity: C
   const defaultDay = React.useMemo(() => pickDefaultParkedDay(days30, summaries), [days30, summaries]);
   const [pickedDay, setPickedDay] = React.useState<string | null>(null);
   const [copiedDay, setCopiedDay] = React.useState<string | null>(null);
+  const [parkLogOpen, setParkLogOpen] = React.useState(false);
   const activeDay = pickedDay && summaries.has(pickedDay) ? pickedDay : defaultDay;
+  React.useEffect(() => {
+    setParkLogOpen(false);
+  }, [activeDay]);
   const selectedSummary = activeDay ? summaries.get(activeDay) ?? null : null;
   const selectedIndex = activeDay ? days30.indexOf(activeDay) : -1;
 
@@ -515,26 +519,39 @@ export function BatteryTab({ data, capacity }: { data: InsightsData; capacity: C
             )}
 
             {dayEvents.length > 0 && (
-              <div className="ri-park-log" aria-label="What happened while parked">
-                <p className="ri-park-log-h">What happened while parked</p>
-                <ul className="ri-park-log-list">
-                  {dayEvents.map((ev, idx) => (
-                    <li key={`${ev.category}-${idx}`} className="ri-park-log-item">
-                      <span className="ri-park-log-time">
-                        {formatAppTime(ev.started_at)} – {formatAppTime(ev.ended_at)} · {idleDrainEventLabel(ev)}
-                      </span>
-                      <span className="ri-park-log-meta">
-                        {formatDurationMinutes(ev.duration_minutes)}
-                        {ev.cabin_temp_start_c != null && ev.cabin_temp_end_c != null
-                          ? ` · cabin ${formatTempReading(ev.cabin_temp_start_c, fahrenheit)} → ${formatTempReading(ev.cabin_temp_end_c, fahrenheit)}`
-                          : ''}
-                        {ev.soc_delta_pct != null && Math.abs(ev.soc_delta_pct) >= 0.05
-                          ? ` · −${n1(Math.max(0, ev.soc_delta_pct))}% SoC`
-                          : ''}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+              <div className="ri-park-log">
+                <button
+                  type="button"
+                  className="ri-park-log-toggle"
+                  aria-expanded={parkLogOpen}
+                  onClick={() => setParkLogOpen((v) => !v)}
+                >
+                  <span className="ri-park-log-h">What happened while parked</span>
+                  <span className="ri-park-log-summary">
+                    {dayEvents.length} {dayEvents.length === 1 ? 'event' : 'events'}
+                    <ChevronDown className="ri-park-log-chev" aria-hidden="true" />
+                  </span>
+                </button>
+                {parkLogOpen && (
+                  <ul className="ri-park-log-list" aria-label="What happened while parked">
+                    {dayEvents.map((ev, idx) => (
+                      <li key={`${ev.category}-${idx}`} className="ri-park-log-item">
+                        <span className="ri-park-log-time">
+                          {formatAppTime(ev.started_at)} – {formatAppTime(ev.ended_at)} · {idleDrainEventLabel(ev)}
+                        </span>
+                        <span className="ri-park-log-meta">
+                          {formatDurationMinutes(ev.duration_minutes)}
+                          {ev.cabin_temp_start_c != null && ev.cabin_temp_end_c != null
+                            ? ` · cabin ${formatTempReading(ev.cabin_temp_start_c, fahrenheit)} → ${formatTempReading(ev.cabin_temp_end_c, fahrenheit)}`
+                            : ''}
+                          {ev.soc_delta_pct != null && Math.abs(ev.soc_delta_pct) >= 0.05
+                            ? ` · −${n1(Math.max(0, ev.soc_delta_pct))}% SoC`
+                            : ''}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )}
           </div>

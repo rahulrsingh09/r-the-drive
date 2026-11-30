@@ -317,7 +317,13 @@ describe('Insights', () => {
     expect(within(parkedCard).getByText(/Deep sleep · 8h/)).toBeInTheDocument();
     expect(within(parkedCard).getByText(/Kept awake · 4h \(Gear Guard, OTA update\)/)).toBeInTheDocument();
     expect(within(parkedCard).getByText('Below freezing · extra thermal draw')).toBeInTheDocument();
-    expect(within(parkedCard).getByText('What happened while parked')).toBeInTheDocument();
+    const parkedAccordion = within(parkedCard).getByRole('button', { name: /What happened while parked/i });
+    expect(parkedAccordion).toHaveAttribute('aria-expanded', 'false');
+    expect(within(parkedCard).queryByRole('list', { name: 'What happened while parked' })).toBeNull();
+    fireEvent.click(parkedAccordion);
+    expect(parkedAccordion).toHaveAttribute('aria-expanded', 'true');
+    const parkedList = within(parkedCard).getByRole('list', { name: 'What happened while parked' });
+    expect(within(parkedList).getByText(/−1\.1% SoC/)).toBeInTheDocument();
     expect(within(parkedCard).getByText(/Cabin climate ran 1 time/)).toBeInTheDocument();
 
     fireEvent.click(within(parkedCard).getByRole('button', { name: /Copy service report/i }));

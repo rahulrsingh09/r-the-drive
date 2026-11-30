@@ -71,20 +71,32 @@ export function darkLiberty<T extends MapLibreStyleJson>(source: T): T {
 }
 
 /**
- * Strips all place labels, building footprints, and minor/local streets from a Liberty style,
- * keeping only coarse terrain/water/parks and major highways so maps are safe for screenshots.
+ * Strips all place labels, building footprints, local/primary/secondary streets, casings, and
+ * boundaries from a Liberty style, leaving only coarse terrain, water, parks, and muted highways.
  */
 export function redactLibertyStyle<T extends MapLibreStyleJson>(source: T): T {
   const style = JSON.parse(JSON.stringify(source)) as T;
-  const minorRoadPattern = /(?:street|minor|service|path|pedestrian|track|rail|alley|link|residential|living_street|unclassified)/i;
+  const hiddenLinePattern = /(?:street|minor|service|path|pedestrian|track|rail|alley|link|residential|living_street|unclassified|primary|secondary|tertiary|casing|boundary|ferry|bridge|tunnel|road)/i;
   const highwayPattern = /(?:motorway|trunk)/i;
-  style.layers = style.layers.filter((layer) => {
-    if (layer.type === 'symbol') return false;
-    if (layer.type === 'fill-extrusion') return false;
-    if (/building|poi|house|number|address|housenumber/i.test(layer.id)) return false;
-    if (layer.type === 'line' && minorRoadPattern.test(layer.id) && !highwayPattern.test(layer.id)) return false;
-    return true;
-  });
+  style.layers = style.layers.reduce<StyleLayer[]>((acc, layer) => {
+    if (layer.type === 'symbol') return acc;
+    if (layer.type === 'fill-extrusion') return acc;
+    if (/building|poi|house|number|address|housenumber|aeroway/i.test(layer.id)) return acc;
+    if (layer.type === 'line') {
+      const isMajorHighway = highwayPattern.test(layer.id) && !/casing|link/i.test(layer.id);
+      if (!isMajorHighway && hiddenLinePattern.test(layer.id)) return acc;
+      if (isMajorHighway) {
+        const clone: StyleLayer = {
+          ...layer,
+          paint: { ...(layer.paint ?? {}), 'line-opacity': 0.45 },
+        };
+        acc.push(clone);
+        return acc;
+      }
+    }
+    acc.push(layer);
+    return acc;
+  }, []);
   return style;
 }
 

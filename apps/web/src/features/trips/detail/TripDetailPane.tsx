@@ -32,7 +32,12 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, header 
   const detail = useTripDetailData(tripId, vehicleId);
   const places = useSavedPlaces();
   const efficiency = useEfficiencyUnit();
-  const redacted = usePrivacyMode();
+  const globalRedacted = usePrivacyMode();
+  const [localRedacted, setLocalRedacted] = React.useState(false);
+  React.useEffect(() => {
+    setLocalRedacted(false);
+  }, [tripId]);
+  const redacted = globalRedacted || localRedacted;
   const detailData = detail.data?.trip?.id === tripId ? detail.data : undefined;
   const trip = React.useMemo(
     () => (detailData ? toActivityTrip(detailData.trip, places.data ?? [], routePreview) : null),
@@ -104,7 +109,16 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, header 
       {header}
       <div className="r-act-dbody">
         {model.route.length > 1
-          ? <TripReplay model={model} store={store} startedAt={trip.start} />
+          ? (
+            <TripReplay
+              model={model}
+              store={store}
+              startedAt={trip.start}
+              redacted={redacted}
+              globalRedacted={globalRedacted}
+              onToggleLocalRedact={() => setLocalRedacted((v) => !v)}
+            />
+          )
           : <div className="r-act-map r-act-map-empty"><p>No route was recorded for this trip.</p></div>}
         <h1 className="r-act-dtitle">{displayTitle}</h1>
         <p className="muted">{formatAppDate(trip.start, { weekday: 'short', month: 'short', day: 'numeric', year: undefined })} · {formatAppTime(trip.start)} – {formatAppTime(trip.end)}</p>
