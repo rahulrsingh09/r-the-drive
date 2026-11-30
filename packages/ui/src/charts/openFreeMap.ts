@@ -70,6 +70,24 @@ export function darkLiberty<T extends MapLibreStyleJson>(source: T): T {
   return style;
 }
 
+/**
+ * Strips all place labels, building footprints, and minor/local streets from a Liberty style,
+ * keeping only coarse terrain/water/parks and major highways so maps are safe for screenshots.
+ */
+export function redactLibertyStyle<T extends MapLibreStyleJson>(source: T): T {
+  const style = JSON.parse(JSON.stringify(source)) as T;
+  const minorRoadPattern = /(?:street|minor|service|path|pedestrian|track|rail|alley|link|residential|living_street|unclassified)/i;
+  const highwayPattern = /(?:motorway|trunk)/i;
+  style.layers = style.layers.filter((layer) => {
+    if (layer.type === 'symbol') return false;
+    if (layer.type === 'fill-extrusion') return false;
+    if (/building|poi|house|number|address|housenumber/i.test(layer.id)) return false;
+    if (layer.type === 'line' && minorRoadPattern.test(layer.id) && !highwayPattern.test(layer.id)) return false;
+    return true;
+  });
+  return style;
+}
+
 /** The proxied Liberty style URL from the basemap config, or null when OpenFreeMap is not active. */
 export function libertyStyleUrl(config: BasemapConfig | null | undefined): string | null {
   if (!config?.enabled) return null;
@@ -100,9 +118,15 @@ export function basemapRequest(url: string, token: string | null, origin = typeo
 
 const styleCache = new Map<string, Promise<MapLibreStyleJson>>();
 
-/** Loads the Liberty style once per URL and mode. Dark mode applies `darkLiberty`. */
-export function loadLibertyStyle(url: string, mode: 'light' | 'dark', token: string | null, fetcher: typeof fetch = fetch) {
-  const key = `${mode}|${url}`;
+/** Loads the Liberty style once per URL, mode, and redaction setting. */
+export function loadLibertyStyle(
+  url: string,
+  mode: 'light' | 'dark',
+  token: string | null,
+  fetcher: typeof fetch = fetch,
+  redacted = false,
+) {
+  const key = `${mode}|${redacted ? 'redacted' : 'full'}|${url}`;
   let pending = styleCache.get(key);
   if (!pending) {
     const request = basemapRequest(url, token);
@@ -111,7 +135,10 @@ export function loadLibertyStyle(url: string, mode: 'light' | 'dark', token: str
         if (!response.ok) throw new Error(`Basemap style request failed with ${response.status}`);
         return response.json() as Promise<MapLibreStyleJson>;
       })
-      .then((json) => (mode === 'dark' ? darkLiberty(json) : json));
+      .then((json) => {
+        const themed = mode === 'dark' ? darkLiberty(json) : json;
+        return redacted ? redactLibertyStyle(themed) : themed;
+      });
     pending.catch(() => styleCache.delete(key));
     styleCache.set(key, pending);
   }

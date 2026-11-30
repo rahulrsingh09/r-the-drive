@@ -1,11 +1,12 @@
 import React from 'react';
-import { Pause, Play } from 'lucide-react';
-import { useAuth, useBasemapConfig } from '@panda/hooks';
+import { Eye, EyeOff, Pause, Play } from 'lucide-react';
+import { useAuth, useBasemapConfig, useSavedPlaces } from '@panda/hooks';
 import { RouteReplayMap } from '@panda/ui/charts';
 import { useDocumentTheme } from '@panda/ui/hooks';
 import { formatAppTime } from '@panda/ui/lib/dateTime';
 import { n0, n1 } from '../activity/activityModel';
 import { readingAt, REPLAY_SPEEDS, type ReplayModel } from '../activity/replayModel';
+import { redactRoute, togglePrivacyMode, usePrivacyMode } from '../../privacy/privacyMode';
 import { useReplayState, type ReplayStore } from './replayStore';
 import { Segmented } from '../activity/Segmented';
 
@@ -15,12 +16,18 @@ export interface TripReplayProps {
   startedAt: Date;
 }
 
-/** Map with replay: play or pause, scrubber, 30× / 60× / 240×, and a readout of time, distance, battery and speed. */
+/** Map with replay: play or pause, scrubber, 30× / 60× / 240×, 1-tap redact toggle, and readout. */
 export function TripReplay({ model, store, startedAt }: TripReplayProps) {
   const state = useReplayState(store);
   const accessToken = useAuth((auth) => auth.accessToken);
   const basemap = useBasemapConfig();
+  const places = useSavedPlaces();
   const isDark = useDocumentTheme();
+  const redacted = usePrivacyMode();
+  const redactedResult = React.useMemo(
+    () => redactRoute(model.route, places.data ?? [], redacted),
+    [model.route, places.data, redacted],
+  );
   const reading = readingAt(model, state.minute);
   const total = model.totalMinutes;
   React.useEffect(() => () => store.stop(), [store]);
@@ -28,11 +35,13 @@ export function TripReplay({ model, store, startedAt }: TripReplayProps) {
   return (
     <div className="r-act-replay" data-trip-replay>
       <RouteReplayMap
-        route={model.route}
-        progress={reading.fraction}
+        route={redactedResult.route}
+        progress={redacted ? null : reading.fraction}
         mode={isDark ? 'dark' : 'light'}
         basemapConfig={basemap.data}
         accessToken={accessToken}
+        redacted={redacted}
+        fullyHidden={redactedResult.fullyHidden}
         height="auto"
         className="r-act-map"
         label="Trip route map with replay"
@@ -67,6 +76,17 @@ export function TripReplay({ model, store, startedAt }: TripReplayProps) {
           options={REPLAY_SPEEDS.map((speed) => ({ value: String(speed), label: `${speed}×` }))}
           onChange={(value) => store.setSpeed(Number(value) as typeof REPLAY_SPEEDS[number])}
         />
+        <button
+          type="button"
+          className="r-act-rt-btn"
+          aria-pressed={redacted}
+          onClick={() => togglePrivacyMode()}
+          data-replay-redact
+          aria-label={redacted ? 'Show full map details' : 'Redact map locations'}
+        >
+          {redacted ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+          Redact
+        </button>
       </div>
       <dl className="r-act-rp-read" data-replay-readout>
         <div><dt>Time</dt><dd className="num" data-readout="time">{formatAppTime(startedAt.getTime() + state.minute * 60_000)}</dd></div>

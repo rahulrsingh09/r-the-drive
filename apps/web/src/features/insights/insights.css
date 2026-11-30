@@ -187,3 +187,35 @@ table.ri-data td:last-child, table.ri-data th:last-child { text-align: right; }
 .ri-park-tl-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .ri-park-tl-rows { display: flex; flex-wrap: wrap; gap: 8px 16px; color: var(--ri-t2); }
 .ri-park-tl-rows .ri-sw { margin-right: 6px; }
+
+/* DC session chips & efficiency granularity controls */
+.ri-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.ri-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 10px; border-radius: 16px; border: 1px solid var(--ri-line); background: var(--ri-s2); color: var(--ri-t2); font-size: 12px; font-weight: 600; cursor: pointer; transition: background .2s, border-color .2s, color .2s; }
+.ri-chip:hover { color: var(--ri-t1); border-color: var(--ri-line2); }
+.ri-chip[aria-pressed="true"] { background: var(--ri-s1); color: var(--ri-t1); border-color: var(--ri-acc); box-shadow: 0 0 0 1px var(--ri-acc-soft); }
+.ri-eff-controls { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; margin-top: 12px; }
+.ri-eff-controls .ri-unitseg { margin-top: 0; }
+.ri-granseg { max-width: 240px; }
+
+/* Phantom drain timeline markers, likely causes, timestamped event log, copy report */
+.ri-park-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ri-copybtn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 11px; border-radius: 16px; border: 1px solid var(--ri-line2); background: var(--ri-s2); color: var(--ri-t1); font-size: 12px; font-weight: 600; cursor: pointer; }
+.ri-copybtn:hover { border-color: var(--ri-acc); }
+.ri-copybtn svg { width: 14px; height: 14px; }
+.ri-park-tl-bar { position: relative; }
+.ri-park-tl-markers { position: relative; height: 8px; margin-top: 2px; }
+.ri-park-tl-mark { position: absolute; top: 0; height: 6px; min-width: 4px; border-radius: 3px; background: var(--ri-acc); opacity: .9; }
+.ri-park-causes { margin-top: 12px; display: grid; gap: 8px; }
+.ri-park-cause { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--ri-s2); border: 1px solid var(--ri-line); font-size: 13px; }
+.ri-park-cause-body { min-width: 0; display: grid; gap: 2px; }
+.ri-park-cause-body b { font-size: 13px; color: var(--ri-t1); }
+.ri-park-cause-body span { font-size: 12.5px; color: var(--ri-t2); }
+.ri-cause-tag { flex: none; padding: 2px 7px; border-radius: 8px; font-size: 11px; font-weight: 700; letter-spacing: .01em; margin-top: 1px; }
+.ri-cause-tag.observed { background: color-mix(in srgb, var(--ri-office) 18%, transparent); color: var(--ri-office); }
+.ri-cause-tag.inferred { background: var(--ri-acc-soft); color: var(--ri-acc); }
+.ri-park-log { margin-top: 12px; }
+.ri-park-log-h { font-size: 12.5px; font-weight: 650; color: var(--ri-t2); margin: 0 0 6px; }
+.ri-park-log-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ri-park-log-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; padding: 8px 10px; border-radius: 10px; background: var(--ri-s2); font-size: 12.5px; }
+.ri-park-log-time { color: var(--ri-t1); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ri-park-log-meta { color: var(--ri-t2); font-variant-numeric: tabular-nums; }

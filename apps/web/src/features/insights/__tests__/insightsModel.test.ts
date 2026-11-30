@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  activeMinutes, addDays, averageWhMi, batteryBand, byCategory, byMonth, capacityByDay, chargeRows, dayKeyOf, dayRange, drainByDay,
-  gasCost, measured, mondayOf, monthDay, niceTicks, odometerGaps, placeGroups, speedGroups, tripRows, weeksFrom,
+  activeMinutes, addDays, averageWhMi, batteryBand, buildCapacityTrend, byCategory, byMonth, capacityByDay, chargeRows, dayKeyOf, dayRange, drainByDay,
+  elevationBandOf, gasCost, measured, mondayOf, monthDay, niceTicks, odometerGaps, placeGroups, speedGroups, tripRows, weeksFrom,
 } from '../insightsModel';
 import { profileInput, profileSource, rateDetail, ratePlace } from '../placeTags';
 import { homePlace, officePlace, places, sessions, trips } from './insightsFixture';
@@ -157,5 +157,27 @@ describe('trips, battery and lifetime', () => {
     ] as never, TZ);
     expect(map.get('2026-10-06')).toEqual({ hours: 10, loss: 1, count: 1 });
     expect(map.size).toBe(1);
+  });
+
+  it('computes 14-day rolling capacity trend, ambient temp tags, and trip speed/elevation bands', () => {
+    const sampleTrips = tripRows([
+      { ...trips[0]!, started_at: '2026-10-06T16:00:00Z', ended_at: '2026-10-06T16:30:00Z', avg_speed_mph: 68, elevation_gain_m: 300, elevation_loss_m: 40, outside_temp_c: 2 },
+      { ...trips[1]!, started_at: '2026-10-09T16:00:00Z', ended_at: '2026-10-09T16:30:00Z', avg_speed_mph: 42, elevation_gain_m: 50, elevation_loss_m: 40, outside_temp_c: 32 },
+    ], TZ);
+    expect(sampleTrips[0]!.avgMph).toBe(68);
+    expect(elevationBandOf(sampleTrips[0]!)).toBe('climb');
+    expect(elevationBandOf(sampleTrips[1]!)).toBe('flat');
+
+    const trend = buildCapacityTrend(
+      [
+        { day: '2026-10-06', kwh: 90.0 },
+        { day: '2026-10-09', kwh: 92.0 },
+      ],
+      sampleTrips,
+    );
+    expect(trend.points[0]).toMatchObject({ day: '2026-10-06', rolling14Kwh: 90.0, tempBand: 'cold' });
+    expect(trend.points[1]).toMatchObject({ day: '2026-10-09', rolling14Kwh: 91.0, tempBand: 'hot' });
+    expect(trend.coldCount).toBe(1);
+    expect(trend.hotCount).toBe(1);
   });
 });

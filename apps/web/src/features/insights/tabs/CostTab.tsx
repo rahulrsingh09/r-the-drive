@@ -11,6 +11,7 @@ import {
 } from '../insightsModel';
 import { rateDetail, ratePlace, usePlaceTag } from '../placeTags';
 import { placeTagConfirm } from '../../../lib/placeTagCopy';
+import { redactPlaceName, usePrivacyMode } from '../../privacy/privacyMode';
 
 const isGas = (value: unknown): value is GasSettings =>
   !!value && typeof value === 'object' && Number.isFinite((value as GasSettings).mpg) && Number.isFinite((value as GasSettings).price)
@@ -29,6 +30,7 @@ function rateText(place: Place | null) {
 
 export function CostTab({ data }: { data: InsightsData }) {
   const { charges, trips, first, today, places, vehicleId, userId } = data;
+  const redacted = usePrivacyMode();
   const priced = charges.filter(c => c.cost != null);
   const unpriced = charges.filter(c => c.cost == null);
   const total = sum(priced, c => c.cost);
@@ -106,20 +108,21 @@ export function CostTab({ data }: { data: InsightsData }) {
           <div className="ri-places">
             {groups.map(group => {
               const singleCharge = group.charges.length === 1;
+              const displayName = redactPlaceName(group.name, { category: group.category, kind: 'place' }, redacted);
               return (
                 <div key={group.key} className="ri-place">
                   <AppLink className="ri-pl-name" href={`${ACTIVITY_PATH}?${new URLSearchParams(activityPlaceSearch(group.name))}`}>
-                    <b>{group.name}</b>
+                    <b>{displayName}</b>
                     <span className="ri-muted">{group.charges.length} {singleCharge ? 'charge' : 'charges'} · {n0(group.kwh)} kWh · {group.unpriced ? 'cost not set' : group.cost === 0 ? 'free' : usd(group.cost)}</span>
                   </AppLink>
                   {singleCharge ? (
-                    <Seg small label={`Tag ${group.name}`} value={confirm?.key === group.key ? confirm.category : group.category} options={TAG_OPTIONS}
+                    <Seg small label={`Tag ${displayName}`} value={confirm?.key === group.key ? confirm.category : group.category} options={TAG_OPTIONS}
                       disabled={tag.pending != null} onChange={category => setConfirm(category === group.category ? null : { key: group.key, category })} />
                   ) : (
                     <span className="ri-muted">{CATEGORY_LABEL[group.category]} · per charge</span>
                   )}
                   {singleCharge && confirm?.key === group.key ? (() => {
-                    const text = placeTagConfirm(group.name, group.charges.length, confirm.category, places);
+                    const text = placeTagConfirm(displayName, group.charges.length, confirm.category, places);
                     return (
                       <div className="ri-confirm" role="group" aria-label={text.title}>
                         <p><b>{text.title}</b> {text.body}</p>
@@ -159,7 +162,7 @@ export function CostTab({ data }: { data: InsightsData }) {
             return (
               <div key={category} className="ri-rate">
                 <i className="ri-sw" style={{ background: CATEGORY_COLOR[category] }} />
-                <div><b>{CATEGORY_LABEL[category]}</b><div className="ri-muted">{rateDetail(place, charges)}</div></div>
+                <div><b>{CATEGORY_LABEL[category]}</b><div className="ri-muted">{redacted ? 'Utility schedule' : rateDetail(place, charges)}</div></div>
                 <b className="ri-num">{rateText(place)}</b>
               </div>
             );

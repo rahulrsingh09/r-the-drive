@@ -147,6 +147,37 @@ export interface IdleDrainResponse {
   periods: PhantomDrainPeriod[];
 }
 
+export type IdleDrainEventCategory =
+  | 'climate'
+  | 'gear_guard'
+  | 'ota'
+  | 'closure_open'
+  | 'doors_unlocked'
+  | 'twelve_volt'
+  | 'plugged_in';
+
+export interface IdleDrainEvent {
+  category: IdleDrainEventCategory;
+  started_at: string;
+  ended_at: string;
+  duration_minutes: number;
+  sample_count: number;
+  soc_start?: number | null;
+  soc_end?: number | null;
+  soc_delta_pct?: number | null;
+  cabin_temp_start_c?: number | null;
+  cabin_temp_end_c?: number | null;
+  outside_temp_c?: number | null;
+  detail?: string | null;
+}
+
+export interface IdleDrainEventsResponse {
+  vehicle_id: string;
+  from: string;
+  to: string;
+  events: IdleDrainEvent[];
+}
+
 export type ParkedEnergyWindow = 'since_parked' | '8h' | '24h';
 
 export interface ParkedEnergySample {
@@ -184,6 +215,12 @@ export interface Trip {
   energy_used_kwh: number | null;
   efficiency_wh_mi: number | null;
   max_speed_mph: number | null;
+  /** Average speed across the trip, in mph. Null or omitted on older API rows. */
+  avg_speed_mph?: number | null;
+  /** Total elevation climbed in meters. */
+  elevation_gain_m?: number | null;
+  /** Total elevation descended in meters. */
+  elevation_loss_m?: number | null;
   drive_mode: DriveMode | null;
   soc_start: number | null;
   soc_end: number | null;

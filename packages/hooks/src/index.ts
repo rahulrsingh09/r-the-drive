@@ -33,7 +33,7 @@ export {
 	notifyVehicleCredentialsRefreshed,
 	VEHICLE_CREDENTIALS_REFRESHED_EVENT,
 } from './useVehicleStatus';
-export { useSocHistory, useRangeHistory, usePhantomDrain, usePhantomDrainPeriods, useParkedEnergy, useDegradation, useBatteryHealth, useBatteryMileage } from './useBattery';
+export { useSocHistory, useRangeHistory, usePhantomDrain, usePhantomDrainPeriods, useIdleDrainEvents, useParkedEnergy, useDegradation, useBatteryHealth, useBatteryMileage } from './useBattery';
 export { useStateTimeline } from './useStateTimeline';
 export {
 	useTrips,

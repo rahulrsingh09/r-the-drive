@@ -5,9 +5,11 @@ import { BarChart, Card, Chart, CountUp, DataTable, LineChart, tip } from '../ch
 import { Kpi, Spec } from '../controls';
 import type { InsightsData } from '../InsightsContext';
 import { byMonth, dayRange, daysBetween, inWeek, monthDay, monthName, n0, n1, odometerGaps, sum, usd, weeksFrom } from '../insightsModel';
+import { redactTripTitle, usePrivacyMode } from '../../privacy/privacyMode';
 
 export function LifetimeTab({ data }: { data: InsightsData }) {
   const { trips, charges, first, today, status, vehicleId, timezone } = data;
+  const redacted = usePrivacyMode();
   const health = useVehicleHealth(vehicleId);
   const versions = new Set((health.data?.software_history ?? []).map(entry => entry.version).filter(Boolean));
   const updates = versions.size > 1 ? versions.size - 1 : 0;
@@ -45,7 +47,7 @@ export function LifetimeTab({ data }: { data: InsightsData }) {
 
       <Spec className="ri-rise ri-wide" index={1} items={[
         { label: 'Trips', value: trips.length },
-        { label: 'Longest trip', value: longest ? `${n0(longest.miles)} mi` : '–', note: longest?.title },
+        { label: 'Longest trip', value: longest ? `${n0(longest.miles)} mi` : '–', note: longest ? redactTripTitle(longest.title, { from: longest.fromCategory, to: longest.toCategory }, redacted) : undefined },
         { label: 'Energy charged', value: `${n0(sum(charges, c => c.kwh))} kWh` },
         { label: 'Charges', value: `${charges.length - dc} AC · ${dc} DC` },
         { label: 'Spent', value: usd(cost), note: unpriced ? `${unpriced} not set` : undefined },

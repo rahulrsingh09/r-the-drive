@@ -42,7 +42,8 @@
 .r-freshness { display: inline-flex; align-items: center; gap: 6px; }
 .r-freshness-dot { width: 8px; height: 8px; border-radius: 4px; background: var(--r-good); flex: none; }
 .r-freshness[data-state="stale"] .r-freshness-dot { background: var(--r-warn); }
-.r-iconbtn { width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--r-line); background: var(--r-s1); display: grid; place-items: center; color: var(--r-t2); flex: none; text-decoration: none; }
+.r-iconbtn { width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--r-line); background: var(--r-s1); display: grid; place-items: center; color: var(--r-t2); flex: none; text-decoration: none; cursor: pointer; }
+.r-iconbtn[aria-pressed="true"] { color: var(--r-acc, #f2c14e); border-color: var(--r-acc, #f2c14e); background: var(--r-acc-soft, rgba(242, 193, 78, .14)); }
 .r-iconbtn svg { width: 20px; height: 20px; }
 .r-iconbtn:disabled { opacity: .5; }
 @media (min-width: 960px) {

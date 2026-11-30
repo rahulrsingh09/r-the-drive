@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   parks: [] as unknown[],
   parkedEnergy: [] as unknown[],
   statePeriods: [] as unknown[],
+  idleDrainEvents: [] as unknown[],
+  chargeCurves: new Map<string, Array<{ soc_pct: number; power_kw: number }>>(),
   applyChargePlaceTag: vi.fn(),
 }));
 
@@ -28,7 +30,7 @@ vi.mock('../r-experience/useRConnection', () => ({
 vi.mock('./useInsightsData', () => ({
   useAllTrips: () => ({ data: mocks.trips, isError: false }),
   useAllCharges: () => ({ data: mocks.charges, isError: false }),
-  useChargeCurves: () => ({ curves: new Map(), loading: false }),
+  useChargeCurves: () => ({ curves: mocks.chargeCurves, loading: false }),
 }));
 vi.mock('../../hooks/useThemePreferenceController', () => ({
   useThemePreferenceController: () => ({ mode: 'dark', onModeChange: vi.fn(), isPending: false }),
@@ -43,12 +45,14 @@ vi.mock('@panda/hooks', async (importOriginal) => ({
   useMe: () => ({ data: { user_id: 'u1' } }),
   useSavedPlaces: () => ({ data: places }),
   usePhantomDrainPeriods: () => ({ data: { vehicle_id: 'v1', periods: mocks.parks } }),
+  useIdleDrainEvents: () => ({ data: { vehicle_id: 'v1', from: '', to: '', events: mocks.idleDrainEvents } }),
   useParkedEnergy: () => ({ data: { vehicle_id: 'v1', generated_at: '2026-10-15T18:00:00Z', source: 'rivian_reported', samples: mocks.parkedEnergy } }),
   useStateTimeline: () => ({ data: { vehicle_id: 'v1', periods: mocks.statePeriods } }),
   useVehicleHealth: () => ({ data: { software_history: [{ version: '2026.30' }, { version: '2026.35' }] } }),
 }));
 
 import { setAppTimezone } from '@panda/ui/lib/dateTime';
+import { setPrivacyMode } from '../privacy/privacyMode';
 import { InsightsHub, type InsightTab } from './InsightsHub';
 import { RAppLayout, rFreshness } from '../r-experience/RAppLayout';
 
@@ -68,6 +72,9 @@ describe('Insights', () => {
     mocks.parks = [];
     mocks.parkedEnergy = [];
     mocks.statePeriods = [];
+    mocks.idleDrainEvents = [];
+    mocks.chargeCurves = new Map();
+    setPrivacyMode(false);
     window.localStorage.clear();
     setAppTimezone('America/Los_Angeles');
     vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
@@ -152,16 +159,30 @@ describe('Insights', () => {
     expect(JSON.parse(window.localStorage.getItem('r-insights-gas:u1')!)).toEqual({ mpg: 20, price: 4.5 });
   });
 
-  it('Charging: energy, AC and DC, cycles from usable capacity, and the calendar', () => {
+  it('Charging: energy, AC and DC, cycles from usable capacity, DC peak card, and the calendar', () => {
+    const dcCharge = sessions.find(s => s.charger_type === 'dc')!;
+    mocks.chargeCurves = new Map([[
+      dcCharge.id,
+      [
+        { soc_pct: 18, power_kw: 145 },
+        { soc_pct: 26, power_kw: 212 },
+        { soc_pct: 48, power_kw: 162 },
+        { soc_pct: 68, power_kw: 92 },
+      ],
+    ]]);
     renderTab('charging');
     expect(screen.getByText('94 kWh')).toBeInTheDocument();
     expect(screen.getByText('3 AC · 1 DC')).toBeInTheDocument();
     expect(screen.getByText('energy added ÷ 91.2 kWh')).toBeInTheDocument();
+    const dcCard = screen.getByRole('region', { name: 'DC charging curve' });
+    expect(within(dcCard).getAllByText('212 kW @ 26%').length).toBeGreaterThanOrEqual(1);
+    expect(within(dcCard).getByText('26%–48%')).toBeInTheDocument();
+    expect(within(dcCard).getByRole('button', { name: 'All (1)' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('table', { name: 'Charging calendar' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Start and end of each charge' })).toBeInTheDocument();
   });
 
-  it('Battery: health from usable capacity and the parked-loss card', () => {
+  it('Battery: health from usable capacity and the parked-loss card', async () => {
     const dayAt = (daysAgo: number, utcHour: number) => {
       const base = new Date();
       base.setUTCDate(base.getUTCDate() - daysAgo);
@@ -243,6 +264,27 @@ describe('Insights', () => {
       { id: 1, state: 'sleep', started_at: spikeStart, ended_at: spikeAwake, duration_seconds: 28800 },
       { id: 2, state: 'idle', started_at: spikeAwake, ended_at: spikeEnd, duration_seconds: 14400 },
     ];
+    mocks.idleDrainEvents = [
+      {
+        category: 'climate',
+        started_at: spikeAwake,
+        ended_at: dayAt(2, 17),
+        duration_minutes: 60,
+        sample_count: 10,
+        soc_start: 68.2,
+        soc_end: 67.1,
+        soc_delta_pct: 1.1,
+        cabin_temp_start_c: 5,
+        cabin_temp_end_c: 20,
+        outside_temp_c: -2,
+        detail: null,
+      },
+    ];
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
     mocks.parkedEnergy = [
       {
         window: '24h',
@@ -266,12 +308,21 @@ describe('Insights', () => {
     renderTab('battery');
     expect(screen.getByText('0.2 kWh below the first day', { exact: false })).toBeInTheDocument();
     expect(screen.getByText('332 mi')).toBeInTheDocument();
+    const capacityCard = screen.getByRole('region', { name: 'Usable capacity' });
+    expect(within(capacityCard).getByText('14-day avg')).toBeInTheDocument();
+    expect(within(capacityCard).getByText(/smooths daily BMS swings/)).toBeInTheDocument();
     const parkedCard = screen.getByRole('region', { name: 'Parked loss, last 30 days' });
     expect(parkedCard).toBeInTheDocument();
     expect(within(parkedCard).getByText('High drain day')).toBeInTheDocument();
     expect(within(parkedCard).getByText(/Deep sleep · 8h/)).toBeInTheDocument();
     expect(within(parkedCard).getByText(/Kept awake · 4h \(Gear Guard, OTA update\)/)).toBeInTheDocument();
     expect(within(parkedCard).getByText('Below freezing · extra thermal draw')).toBeInTheDocument();
+    expect(within(parkedCard).getByText('What happened while parked')).toBeInTheDocument();
+    expect(within(parkedCard).getByText(/Cabin climate ran 1 time/)).toBeInTheDocument();
+
+    fireEvent.click(within(parkedCard).getByRole('button', { name: /Copy service report/i }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0]![0]).toContain('Rivian Parked Drain Diagnostic Summary');
 
     // Selecting the healthy night switches the card cleanly to the calm 1-line summary.
     const normalBar = screen.getByRole('button', { name: /0\.5 percent lost/ });
@@ -287,15 +338,33 @@ describe('Insights', () => {
     expect(screen.queryByText(/phantom/i)).toBeNull();
   });
 
-  it('Efficiency: the unit switch changes every value and persists', () => {
+  it('Efficiency: the unit switch changes every value, granularity switches trend, and persists', () => {
+    mocks.trips = trips.map((t, index) => (index === 0 ? { ...t, avg_speed_mph: 60, elevation_gain_m: 260, elevation_loss_m: 20 } : t));
     renderTab('efficiency');
     const unit = screen.getByRole('group', { name: 'Efficiency unit' });
     expect(within(unit).getByRole('button', { name: 'Wh/mi' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(within(unit).getByRole('button', { name: 'mi/kWh' }));
     expect(within(unit).getByRole('button', { name: 'mi/kWh' })).toHaveAttribute('aria-pressed', 'true');
     expect(window.localStorage.getItem('r-efficiency-unit')).toBe('mi_kwh');
+    const gran = screen.getByRole('group', { name: 'Chart granularity' });
+    fireEvent.click(within(gran).getByRole('button', { name: 'By week' }));
+    expect(within(gran).getByRole('button', { name: 'By week' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('Trips under 3 miles are left out. Their battery readings are too coarse to measure.')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Average efficiency' })).toHaveTextContent('3 tripsHigher is better.');
+    expect(screen.getByRole('region', { name: 'Efficiency by speed' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Elevation impact' })).toHaveTextContent('Net climb');
+  });
+
+  it('Privacy mode toggle redacts places for screenshots while keeping Home', () => {
+    renderTab('cost');
+    const toggle = screen.getByRole('button', { name: /Privacy Redact Mode/i });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    const placesCard = screen.getByRole('region', { name: 'Places' });
+    expect(within(placesCard).getByRole('link', { name: /Home/ })).toBeInTheDocument();
+    expect(within(placesCard).getAllByText('Away location').length).toBeGreaterThanOrEqual(1);
+    expect(within(placesCard).queryByText('Mill Creek')).toBeNull();
   });
 
   it('Lifetime: miles, trip coverage and the month table', () => {

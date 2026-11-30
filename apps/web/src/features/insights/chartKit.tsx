@@ -254,15 +254,18 @@ const pathOf = (points: ReadonlyArray<{ x: number; y: number }>) =>
 const lengthOf = (points: ReadonlyArray<{ x: number; y: number }>) =>
   Math.ceil(points.reduce((s, p, i) => (i ? s + Math.hypot(p.x - points[i - 1]!.x, p.y - points[i - 1]!.y) : s), 0));
 
-export interface LinePoint { x: number; y: number; tip?: string }
+export interface LinePoint { x: number; y: number; tip?: string; color?: string }
 
 /** A line with labels inside the plot, so the axis takes no width. */
-export function LineChart({ width: w, big, label, points, xDomain, yDomain, ticks = [], tickFormat, color, area, dots, endLabels = [], xLabels = [], height = 150 }: {
+export function LineChart({ width: w, big, label, points, xDomain, yDomain, ticks = [], tickFormat, color, area, dots, endLabels = [], xLabels = [], height = 150, referenceLine, overlay, lineOpacity = 1 }: {
   width: number; big: boolean; label: string; points: readonly LinePoint[];
   xDomain?: [number, number] | undefined; yDomain: [number, number]; ticks?: readonly number[]; tickFormat?: ((v: number) => string) | undefined;
   color: string; area?: boolean; dots?: boolean; height?: number;
   endLabels?: ReadonlyArray<[number, string, 'start' | 'middle' | 'end']>;
   xLabels?: ReadonlyArray<[number, string, 'start' | 'middle' | 'end']>;
+  referenceLine?: { y: number; label: string; color?: string } | undefined;
+  overlay?: { points: readonly LinePoint[]; color: string; dashed?: boolean; width?: number } | undefined;
+  lineOpacity?: number;
 }) {
   const { show, hide } = useTip();
   const [hover, setHover] = React.useState<number | null>(null);
@@ -273,7 +276,8 @@ export function LineChart({ width: w, big, label, points, xDomain, yDomain, tick
   const [y0, y1] = yDomain;
   const X = (v: number) => (v - x0) / ((x1 - x0) || 1) * w;
   const Y = (v: number) => pt + (1 - (v - y0) / ((y1 - y0) || 1)) * (h - pt - pb);
-  const P = points.map(p => ({ x: X(p.x), y: Y(p.y), tip: p.tip }));
+  const P = points.map(p => ({ x: X(p.x), y: Y(p.y), tip: p.tip, color: p.color }));
+  const OP = overlay ? overlay.points.map(p => ({ x: X(p.x), y: Y(p.y) })) : [];
   const d = pathOf(P);
   const at = (i: number) => P[i < 0 ? P.length + i : i]!;
   const ends = endLabels.map(([i]) => at(i));
@@ -286,14 +290,25 @@ export function LineChart({ width: w, big, label, points, xDomain, yDomain, tick
     if (p.tip) show(rect.left + p.x * rect.width / w, rect.top + p.y * rect.height / h, p.tip); else hide();
   };
   const hp = hover != null ? P[hover] : null;
+  const refY = referenceLine != null ? Y(referenceLine.y) : null;
+  const refVisible = refY != null && Number.isFinite(refY) && refY >= pt - 4 && refY <= h - pb + 4;
   return (
     <svg viewBox={`0 0 ${w} ${h}`} height={h} role="img" aria-label={label}>
       <g className="ri-grid">{ticks.map(t => <line key={t} x1="0" x2={w} y1={Y(t)} y2={Y(t)} />)}</g>
+      {refVisible && referenceLine && (
+        <g className="ri-refline">
+          <line x1="0" x2={w} y1={refY} y2={refY} stroke={referenceLine.color ?? 'var(--ri-t3)'} strokeWidth="1.25" strokeDasharray="4 4" opacity=".8" />
+          <text x={w - 2} y={Math.max(pt + 9, refY - 5)} textAnchor="end" className="ri-ax">{referenceLine.label}</text>
+        </g>
+      )}
       {area && P.length > 1 && <path d={`${d}L${P[P.length - 1]!.x},${Y(y0)}L${P[0]!.x},${Y(y0)}Z`} fill={color} opacity=".12" className="ri-fade" />}
-      <path d={d} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" className="ri-draw" style={{ '--len': lengthOf(P) } as React.CSSProperties} />
-      {dots && P.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r="4" fill={color} stroke="var(--ri-s1)" strokeWidth="2" />)}
+      <path d={d} fill="none" stroke={color} strokeWidth="2" strokeOpacity={lineOpacity} strokeLinejoin="round" strokeLinecap="round" className="ri-draw" style={{ '--len': lengthOf(P) } as React.CSSProperties} />
+      {overlay && OP.length > 1 && (
+        <path d={pathOf(OP)} fill="none" stroke={overlay.color} strokeWidth={overlay.width ?? 2.25} strokeDasharray={overlay.dashed ? '5 4' : undefined} strokeLinejoin="round" strokeLinecap="round" className="ri-fade" />
+      )}
+      {dots && P.map((p, i) => <circle key={i} cx={p.x} cy={p.y} r="4" fill={p.color ?? color} stroke="var(--ri-s1)" strokeWidth="2" />)}
       {endLabels.map(([i, text, anchor], k) => { const p = at(i); return (
-        <g key={k}><circle cx={p.x} cy={p.y} r="4" fill={color} stroke="var(--ri-s1)" strokeWidth="2" />
+        <g key={k}><circle cx={p.x} cy={p.y} r="4.5" fill={p.color ?? color} stroke="var(--ri-s1)" strokeWidth="2" />
           <text className="ri-lab1" x={p.x} y={p.y - 9} textAnchor={anchor}>{text}</text></g>); })}
       <g className="ri-axis">
         {ticks.filter(t => !ends.some(p => Math.abs(p.y - Y(t)) < 16 && p.x < 70)).map(t => <text key={t} x="2" y={Y(t) - 4}>{tickFormat ? tickFormat(t) : t}</text>)}
@@ -301,7 +316,7 @@ export function LineChart({ width: w, big, label, points, xDomain, yDomain, tick
           .map((item, k) => <text key={k} x={item.x} y={h - 4} textAnchor={item.anchor}>{item.text}</text>)}
       </g>
       {hp && <><line x1={hp.x} x2={hp.x} y1={pt} y2={h - pb} stroke="var(--ri-t3)" strokeWidth="1" />
-        <circle cx={hp.x} cy={hp.y} r="5" fill={color} stroke="var(--ri-s1)" strokeWidth="2" /></>}
+        <circle cx={hp.x} cy={hp.y} r="5.5" fill={hp.color ?? color} stroke="var(--ri-s1)" strokeWidth="2" /></>}
       <rect data-line="" x="0" y="0" width={w} height={h} fill="transparent" onPointerMove={move} onPointerDown={move}
         onPointerLeave={() => { setHover(null); hide(); }} />
     </svg>
@@ -410,32 +425,136 @@ export function Scatter({ width: w, big, label, points, xDomain, yDomain, xTicks
   );
 }
 
-export interface Series { name: string; dash: string; points: readonly LinePoint[] }
+export interface Series {
+  id?: string;
+  name: string;
+  dash: string;
+  color?: string;
+  peak?: { x: number; y: number; label: string };
+  points: readonly LinePoint[];
+}
 
-export function MultiLine({ width: w, big, label, series, xDomain, yDomain, xTicks, yTicks, xUnit = '', yUnit = '', color, height = 190 }: {
+export function MultiLine({ width: w, big, label, series, xDomain, yDomain, xTicks, yTicks, xUnit = '', yUnit = '', color, height = 190, highlightIndex = null, onHoverIndex, yFormat }: {
   width: number; big: boolean; label: string; series: readonly Series[]; xDomain: [number, number]; yDomain: [number, number];
   xTicks: readonly number[]; yTicks: readonly number[]; xUnit?: string; yUnit?: string; color: string; height?: number;
+  highlightIndex?: number | null;
+  onHoverIndex?: (index: number | null) => void;
+  yFormat?: (v: number) => string;
 }) {
-  const h = scaleH(height, big); const pt = 14; const pb = 22; const [x0, x1] = xDomain; const [y0, y1] = yDomain;
+  const { show, hide } = useTip();
+  const [hover, setHover] = React.useState<{ seriesIndex: number; px: number; py: number; tip?: string | undefined } | null>(null);
+  const h = scaleH(height, big); const pt = 18; const pb = 22; const [x0, x1] = xDomain; const [y0, y1] = yDomain;
   const X = (v: number) => 4 + (v - x0) / ((x1 - x0) || 1) * (w - 8);
   const Y = (v: number) => pt + (1 - (v - y0) / ((y1 - y0) || 1)) * (h - pt - pb);
+  const mappedSeries = series.map((s, seriesIndex) => {
+    const P = s.points.filter(p => p.x >= x0 && p.x <= x1);
+    return {
+      ...s,
+      seriesIndex,
+      stroke: s.color ?? color,
+      raw: P,
+      coords: P.map(p => ({ x: X(p.x), y: Y(p.y), tip: p.tip })),
+    };
+  }).filter(s => s.coords.length >= 2);
+
+  const activeFocus = highlightIndex != null ? highlightIndex : hover?.seriesIndex ?? null;
+  const move = (event: React.PointerEvent<SVGRectElement>) => {
+    const svg = event.currentTarget.ownerSVGElement!;
+    const rect = svg.getBoundingClientRect();
+    const px = (event.clientX - rect.left) * (w / (rect.width || w));
+    const py = (event.clientY - rect.top) * (h / (rect.height || h));
+    const pool = highlightIndex != null
+      ? mappedSeries.filter(s => s.seriesIndex === highlightIndex)
+      : mappedSeries;
+    let best: { seriesIndex: number; px: number; py: number; tip?: string | undefined; dist: number } | null = null;
+    for (const s of pool) {
+      for (const c of s.coords) {
+        const dist = highlightIndex != null ? Math.abs(c.x - px) : Math.hypot(c.x - px, (c.y - py) * 0.65);
+        if (!best || dist < best.dist) best = { seriesIndex: s.seriesIndex, px: c.x, py: c.y, tip: c.tip, dist };
+      }
+    }
+    if (!best) return;
+    setHover({ seriesIndex: best.seriesIndex, px: best.px, py: best.py, tip: best.tip });
+    onHoverIndex?.(best.seriesIndex);
+    if (best.tip) show(rect.left + best.px * rect.width / w, rect.top + best.py * rect.height / h, best.tip);
+    else hide();
+  };
+
   return (
     <svg viewBox={`0 0 ${w} ${h}`} height={h} role="img" aria-label={label}>
       <g className="ri-grid">{yTicks.map(t => <line key={t} x1="0" x2={w} y1={Y(t)} y2={Y(t)} />)}</g>
       <g className="ri-axis">
-        {yTicks.map(t => <text key={t} x="2" y={Y(t) - 4}>{`${t}${yUnit}`}</text>)}
+        {yTicks.map(t => <text key={t} x="2" y={Y(t) - 4}>{yFormat ? yFormat(t) : `${t}${yUnit}`}</text>)}
         {xTicks.map((t, i) => <text key={t} x={X(t)} y={h - 4} textAnchor={i === 0 ? 'start' : i === xTicks.length - 1 ? 'end' : 'middle'}>{`${t}${xUnit}`}</text>)}
       </g>
-      {series.map((s, k) => {
-        const P = s.points.filter(p => p.x >= x0 && p.x <= x1);
-        if (P.length < 2) return null;
+      {mappedSeries.map((s) => {
+        const d = pathOf(s.coords);
+        const focused = activeFocus == null || activeFocus === s.seriesIndex;
+        const opacity = activeFocus == null ? 0.92 : focused ? 1 : 0.2;
+        const width = activeFocus === s.seriesIndex ? 2.75 : 2;
+        const showArea = activeFocus === s.seriesIndex || (activeFocus == null && mappedSeries.length === 1);
+        const peakX = s.peak ? X(s.peak.x) : null;
+        const peakY = s.peak ? Y(s.peak.y) : null;
+        const peakAnchor: 'start' | 'middle' | 'end' = peakX != null
+          ? (peakX < w * 0.2 ? 'start' : peakX > w * 0.8 ? 'end' : 'middle')
+          : 'middle';
         return (
-          <g key={k}>
-            <path d={pathOf(P.map(p => ({ x: X(p.x), y: Y(p.y) })))} fill="none" stroke={color} strokeWidth="2" strokeDasharray={s.dash || undefined} strokeLinejoin="round" className="ri-fade" />
-            {P.map((p, i) => <circle key={i} cx={X(p.x)} cy={Y(p.y)} r="7" fill="transparent" data-tip={p.tip} />)}
+          <g key={s.seriesIndex} opacity={opacity}>
+            {showArea && (
+              <path
+                d={`${d}L${s.coords[s.coords.length - 1]!.x},${Y(y0)}L${s.coords[0]!.x},${Y(y0)}Z`}
+                fill={s.stroke}
+                opacity=".1"
+                className="ri-fade"
+              />
+            )}
+            <path
+              d={d}
+              fill="none"
+              stroke={s.stroke}
+              strokeWidth={width}
+              strokeDasharray={s.dash || undefined}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              className="ri-fade"
+            />
+            {s.peak && peakX != null && peakY != null && (focused || mappedSeries.length === 1) && (
+              <g>
+                <circle cx={peakX} cy={peakY} r="4.5" fill={s.stroke} stroke="var(--ri-s1)" strokeWidth="2" />
+                {(activeFocus === s.seriesIndex || mappedSeries.length === 1) && (
+                  <text className="ri-lab1" x={peakX} y={Math.max(12, peakY - 9)} textAnchor={peakAnchor}>
+                    {s.peak.label}
+                  </text>
+                )}
+              </g>
+            )}
           </g>
         );
       })}
+      {hover && (
+        <>
+          <line x1={hover.px} x2={hover.px} y1={pt} y2={h - pb} stroke="var(--ri-t3)" strokeWidth="1" />
+          <circle
+            cx={hover.px}
+            cy={hover.py}
+            r="5.5"
+            fill={mappedSeries.find(s => s.seriesIndex === hover.seriesIndex)?.stroke ?? color}
+            stroke="var(--ri-s1)"
+            strokeWidth="2"
+          />
+        </>
+      )}
+      <rect
+        data-line=""
+        x="0"
+        y="0"
+        width={w}
+        height={h}
+        fill="transparent"
+        onPointerMove={move}
+        onPointerDown={move}
+        onPointerLeave={() => { setHover(null); onHoverIndex?.(null); hide(); }}
+      />
     </svg>
   );
 }
