@@ -45,53 +45,139 @@ pub(super) const GAP_EVIDENCE: &str = r#"WITH candidate_periods AS (
             telemetry_window.plugged_in
         FROM filtered_candidates c
         LEFT JOIN LATERAL (
-            SELECT
-                t.ts AS sample_at,
-                t.battery_level::float8 AS soc,
-                ABS(EXTRACT(EPOCH FROM (t.ts - c.period_start)))::float8 / 60.0::float8 AS gap_minutes
-            FROM timeseries.telemetry t
-            WHERE t.vehicle_id = $1
-            AND t.ts >= c.period_start - INTERVAL '72 hours'
-              AND t.ts <= c.period_start + INTERVAL '72 hours'
-              AND t.battery_level IS NOT NULL
-            ORDER BY ABS(EXTRACT(EPOCH FROM (t.ts - c.period_start))) ASC
+            SELECT sample_at, soc, gap_minutes
+            FROM (
+                (
+                    SELECT
+                        t.ts AS sample_at,
+                        t.battery_level::float8 AS soc,
+                        EXTRACT(EPOCH FROM (c.period_start - t.ts))::float8 / 60.0::float8 AS gap_minutes
+                    FROM timeseries.telemetry t
+                    WHERE t.vehicle_id = $1
+                      AND t.ts <= c.period_start
+                      AND t.ts >= c.period_start - INTERVAL '72 hours'
+                      AND t.battery_level IS NOT NULL
+                    ORDER BY t.ts DESC
+                    LIMIT 1
+                )
+                UNION ALL
+                (
+                    SELECT
+                        t.ts AS sample_at,
+                        t.battery_level::float8 AS soc,
+                        EXTRACT(EPOCH FROM (t.ts - c.period_start))::float8 / 60.0::float8 AS gap_minutes
+                    FROM timeseries.telemetry t
+                    WHERE t.vehicle_id = $1
+                      AND t.ts > c.period_start
+                      AND t.ts <= c.period_start + INTERVAL '72 hours'
+                      AND t.battery_level IS NOT NULL
+                    ORDER BY t.ts ASC
+                    LIMIT 1
+                )
+            ) nearest
+            ORDER BY gap_minutes ASC, sample_at ASC
             LIMIT 1
         ) start_soc_sample ON TRUE
         LEFT JOIN LATERAL (
-            SELECT
-                t.ts AS sample_at,
-                t.battery_level::float8 AS soc,
-                ABS(EXTRACT(EPOCH FROM (t.ts - c.period_end)))::float8 / 60.0::float8 AS gap_minutes
-            FROM timeseries.telemetry t
-            WHERE t.vehicle_id = $1
-            AND t.ts >= c.period_end - INTERVAL '72 hours'
-              AND t.ts <= c.period_end + INTERVAL '72 hours'
-              AND t.battery_level IS NOT NULL
-            ORDER BY ABS(EXTRACT(EPOCH FROM (t.ts - c.period_end))) ASC
+            SELECT sample_at, soc, gap_minutes
+            FROM (
+                (
+                    SELECT
+                        t.ts AS sample_at,
+                        t.battery_level::float8 AS soc,
+                        EXTRACT(EPOCH FROM (c.period_end - t.ts))::float8 / 60.0::float8 AS gap_minutes
+                    FROM timeseries.telemetry t
+                    WHERE t.vehicle_id = $1
+                      AND t.ts <= c.period_end
+                      AND t.ts >= c.period_end - INTERVAL '72 hours'
+                      AND t.battery_level IS NOT NULL
+                    ORDER BY t.ts DESC
+                    LIMIT 1
+                )
+                UNION ALL
+                (
+                    SELECT
+                        t.ts AS sample_at,
+                        t.battery_level::float8 AS soc,
+                        EXTRACT(EPOCH FROM (t.ts - c.period_end))::float8 / 60.0::float8 AS gap_minutes
+                    FROM timeseries.telemetry t
+                    WHERE t.vehicle_id = $1
+                      AND t.ts > c.period_end
+                      AND t.ts <= c.period_end + INTERVAL '72 hours'
+                      AND t.battery_level IS NOT NULL
+                    ORDER BY t.ts ASC
+                    LIMIT 1
+                )
+            ) nearest
+            ORDER BY gap_minutes ASC, sample_at ASC
             LIMIT 1
         ) end_soc_sample ON TRUE
         LEFT JOIN LATERAL (
-            SELECT
-                t.distance_to_empty_mi::float8 AS range_mi,
-                ABS(EXTRACT(EPOCH FROM (t.ts - c.period_start)))::float8 / 60.0::float8 AS gap_minutes
-            FROM timeseries.telemetry t
-            WHERE t.vehicle_id = $1
-            AND t.ts >= c.period_start - INTERVAL '72 hours'
-              AND t.ts <= c.period_start + INTERVAL '72 hours'
-              AND t.distance_to_empty_mi IS NOT NULL
-            ORDER BY ABS(EXTRACT(EPOCH FROM (t.ts - c.period_start))) ASC
+            SELECT range_mi, gap_minutes
+            FROM (
+                (
+                    SELECT
+                        t.ts AS sample_at,
+                        t.distance_to_empty_mi::float8 AS range_mi,
+                        EXTRACT(EPOCH FROM (c.period_start - t.ts))::float8 / 60.0::float8 AS gap_minutes
+                    FROM timeseries.telemetry t
+                    WHERE t.vehicle_id = $1
+                      AND t.ts <= c.period_start
+                      AND t.ts >= c.period_start - INTERVAL '72 hours'
+                      AND t.distance_to_empty_mi IS NOT NULL
+                    ORDER BY t.ts DESC
+                    LIMIT 1
+                )
+                UNION ALL
+                (
+                    SELECT
+                        t.ts AS sample_at,
+                        t.distance_to_empty_mi::float8 AS range_mi,
+                        EXTRACT(EPOCH FROM (t.ts - c.period_start))::float8 / 60.0::float8 AS gap_minutes
+                    FROM timeseries.telemetry t
+                    WHERE t.vehicle_id = $1
+                      AND t.ts > c.period_start
+                      AND t.ts <= c.period_start + INTERVAL '72 hours'
+                      AND t.distance_to_empty_mi IS NOT NULL
+                    ORDER BY t.ts ASC
+                    LIMIT 1
+                )
+            ) nearest
+            ORDER BY gap_minutes ASC, sample_at ASC
             LIMIT 1
         ) start_range_sample ON TRUE
         LEFT JOIN LATERAL (
-            SELECT
-                t.distance_to_empty_mi::float8 AS range_mi,
-                ABS(EXTRACT(EPOCH FROM (t.ts - c.period_end)))::float8 / 60.0::float8 AS gap_minutes
-            FROM timeseries.telemetry t
-            WHERE t.vehicle_id = $1
-            AND t.ts >= c.period_end - INTERVAL '72 hours'
-              AND t.ts <= c.period_end + INTERVAL '72 hours'
-              AND t.distance_to_empty_mi IS NOT NULL
-            ORDER BY ABS(EXTRACT(EPOCH FROM (t.ts - c.period_end))) ASC
+            SELECT range_mi, gap_minutes
+            FROM (
+                (
+                    SELECT
+                        t.ts AS sample_at,
+                        t.distance_to_empty_mi::float8 AS range_mi,
+                        EXTRACT(EPOCH FROM (c.period_end - t.ts))::float8 / 60.0::float8 AS gap_minutes
+                    FROM timeseries.telemetry t
+                    WHERE t.vehicle_id = $1
+                      AND t.ts <= c.period_end
+                      AND t.ts >= c.period_end - INTERVAL '72 hours'
+                      AND t.distance_to_empty_mi IS NOT NULL
+                    ORDER BY t.ts DESC
+                    LIMIT 1
+                )
+                UNION ALL
+                (
+                    SELECT
+                        t.ts AS sample_at,
+                        t.distance_to_empty_mi::float8 AS range_mi,
+                        EXTRACT(EPOCH FROM (t.ts - c.period_end))::float8 / 60.0::float8 AS gap_minutes
+                    FROM timeseries.telemetry t
+                    WHERE t.vehicle_id = $1
+                      AND t.ts > c.period_end
+                      AND t.ts <= c.period_end + INTERVAL '72 hours'
+                      AND t.distance_to_empty_mi IS NOT NULL
+                    ORDER BY t.ts ASC
+                    LIMIT 1
+                )
+            ) nearest
+            ORDER BY gap_minutes ASC, sample_at ASC
             LIMIT 1
         ) end_range_sample ON TRUE
         LEFT JOIN LATERAL (
