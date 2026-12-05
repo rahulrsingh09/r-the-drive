@@ -36,7 +36,7 @@ struct Completion {
 pub(super) struct ChargeCapture {
     checkpoint: Checkpoint,
     pending: Vec<CompletedChargeSession>,
-    persisted: Option<serde_json::Value>,
+    persisted: Option<String>,
 }
 
 impl ChargeCapture {
@@ -60,16 +60,16 @@ impl ChargeCapture {
     }
 
     async fn load_on(conn: &mut PgConnection, vehicle_id: Uuid) -> anyhow::Result<Option<Self>> {
-        let stored: Option<(serde_json::Value, Option<Uuid>)> = sqlx::query_as(
-            "SELECT snapshot,active_session_id FROM panda.active_charge_checkpoints WHERE vehicle_id=$1",
+        let stored: Option<(serde_json::Value, String, Option<Uuid>)> = sqlx::query_as(
+            "SELECT snapshot, snapshot::text, active_session_id FROM panda.active_charge_checkpoints WHERE vehicle_id=$1",
         )
         .bind(vehicle_id)
         .fetch_optional(&mut *conn)
         .await?;
-        let Some((value, active_id)) = stored else {
+        let Some((value, persisted_text, active_id)) = stored else {
             return Ok(None);
         };
-        let checkpoint: Checkpoint = serde_json::from_value(value.clone())
+        let checkpoint: Checkpoint = serde_json::from_value(value)
             .context("invalid charge checkpoint; refusing to discard recovery state")?;
         ensure!(
             checkpoint.version == 1,
@@ -97,7 +97,7 @@ impl ChargeCapture {
         Ok(Some(Self {
             checkpoint,
             pending: Vec::new(),
-            persisted: Some(value),
+            persisted: Some(persisted_text),
         }))
     }
 
@@ -141,7 +141,7 @@ impl ChargeCapture {
         Ok(transition)
     }
 
-    pub(super) async fn write(&self, conn: &mut PgConnection) -> anyhow::Result<serde_json::Value> {
+    pub(super) async fn write(&self, conn: &mut PgConnection) -> anyhow::Result<String> {
         let value = serde_json::to_value(&self.checkpoint)?;
         if let Some(active) = self.detector().active_snapshot() {
             let mut start = TelemetryEvent::empty(self.detector().vehicle_id(), active.started_at);
@@ -183,21 +183,28 @@ impl ChargeCapture {
                 "conflicting pending charge completion"
             );
         }
-        let saved: Option<Uuid> = sqlx::query_scalar(
+        let saved: Option<(Uuid, String)> = sqlx::query_as(
             "INSERT INTO panda.active_charge_checkpoints(vehicle_id,active_session_id,snapshot) VALUES($1,$2,$3) \
              ON CONFLICT(vehicle_id) DO UPDATE SET active_session_id=$2,snapshot=$3,updated_at=now() \
-             WHERE active_charge_checkpoints.snapshot=$4 OR active_charge_checkpoints.snapshot=$3 RETURNING vehicle_id",
+             WHERE ($4::text IS NOT NULL AND active_charge_checkpoints.snapshot::text=$4) \
+                OR active_charge_checkpoints.snapshot=$3 \
+             RETURNING vehicle_id, snapshot::text",
         )
-        .bind(self.detector().vehicle_id()).bind(self.detector().active_session_id()).bind(&value).bind(&self.persisted)
-        .fetch_optional(&mut *conn).await?;
-        ensure!(
-            saved == Some(self.detector().vehicle_id()),
-            "charge checkpoint ownership changed"
-        );
-        Ok(value)
+        .bind(self.detector().vehicle_id())
+        .bind(self.detector().active_session_id())
+        .bind(&value)
+        .bind(&self.persisted)
+        .fetch_optional(&mut *conn)
+        .await?;
+        match saved {
+            Some((saved_id, persisted_text)) if saved_id == self.detector().vehicle_id() => {
+                Ok(persisted_text)
+            }
+            _ => anyhow::bail!("charge checkpoint ownership changed"),
+        }
     }
 
-    pub(super) fn acknowledge(&mut self, value: serde_json::Value) {
+    pub(super) fn acknowledge(&mut self, value: String) {
         self.persisted = Some(value);
         self.pending.clear();
     }
@@ -206,14 +213,25 @@ impl ChargeCapture {
         &self,
         conn: &mut PgConnection,
     ) -> anyhow::Result<()> {
-        let stored: Option<serde_json::Value> = sqlx::query_scalar(
-            "SELECT snapshot FROM panda.active_charge_checkpoints WHERE vehicle_id=$1",
+        let stored: Option<String> = sqlx::query_scalar(
+            "SELECT snapshot::text FROM panda.active_charge_checkpoints WHERE vehicle_id=$1",
         )
         .bind(self.detector().vehicle_id())
-        .fetch_optional(conn)
+        .fetch_optional(&mut *conn)
+        .await?;
+        if stored == self.persisted {
+            return Ok(());
+        }
+        let expected = serde_json::to_value(&self.checkpoint)?;
+        let matches: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM panda.active_charge_checkpoints WHERE vehicle_id=$1 AND snapshot=$2)",
+        )
+        .bind(self.detector().vehicle_id())
+        .bind(&expected)
+        .fetch_one(conn)
         .await?;
         ensure!(
-            stored == self.persisted || stored == Some(serde_json::to_value(&self.checkpoint)?),
+            matches,
             "charge checkpoint advanced under another collector; refusing stale write"
         );
         Ok(())

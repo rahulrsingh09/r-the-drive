@@ -30,18 +30,22 @@ pub(super) struct TripCapture {
     replay_cutoff: Option<DateTime<Utc>>,
     recovering: bool,
     pending: Vec<CompletedTripData>,
-    persisted: Option<serde_json::Value>,
+    persisted: Option<String>,
 }
 
 impl TripCapture {
     pub(super) async fn load(pool: &PgPool, vehicle_id: Uuid) -> anyhow::Result<Self> {
-        let persisted: Option<serde_json::Value> = sqlx::query_scalar(
-            "SELECT snapshot FROM panda.active_trip_checkpoints WHERE vehicle_id=$1",
+        let row: Option<(serde_json::Value, String)> = sqlx::query_as(
+            "SELECT snapshot, snapshot::text FROM panda.active_trip_checkpoints WHERE vehicle_id=$1",
         )
         .bind(vehicle_id)
         .fetch_optional(pool)
         .await?;
-        let mut checkpoint = persisted
+        let (value, persisted) = match row {
+            Some((value, text)) => (Some(value), Some(text)),
+            None => (None, None),
+        };
+        let mut checkpoint = value
             .as_ref()
             .map(|value| {
                 Checkpoint::deserialize(value)
@@ -130,7 +134,7 @@ impl TripCapture {
         Ok(())
     }
 
-    pub(super) async fn write(&self, conn: &mut PgConnection) -> anyhow::Result<serde_json::Value> {
+    pub(super) async fn write(&self, conn: &mut PgConnection) -> anyhow::Result<String> {
         let snapshot = serde_json::to_value(&self.checkpoint)?;
         for trip in &self.pending {
             let saved: Option<Uuid> = sqlx::query_scalar(
@@ -149,25 +153,29 @@ impl TripCapture {
                 "conflicting pending trip; retaining checkpoint"
             );
         }
-        let saved: Option<Uuid> = sqlx::query_scalar(
+        let saved: Option<(Uuid, String)> = sqlx::query_as(
             "INSERT INTO panda.active_trip_checkpoints(vehicle_id,snapshot) VALUES($1,$2) \
              ON CONFLICT(vehicle_id) DO UPDATE SET snapshot=$2,updated_at=now() \
-             WHERE active_trip_checkpoints.snapshot=$3 OR active_trip_checkpoints.snapshot=$2 \
-             RETURNING vehicle_id",
+             WHERE ($3::text IS NOT NULL AND active_trip_checkpoints.snapshot::text=$3) \
+                OR active_trip_checkpoints.snapshot=$2 \
+             RETURNING vehicle_id, snapshot::text",
         )
         .bind(self.checkpoint.detector.vehicle_id())
         .bind(&snapshot)
         .bind(&self.persisted)
         .fetch_optional(&mut *conn)
         .await?;
-        ensure!(
-            saved == Some(self.checkpoint.detector.vehicle_id()),
-            "trip checkpoint ownership changed"
-        );
-        Ok(snapshot)
+        match saved {
+            Some((saved_id, persisted_text))
+                if saved_id == self.checkpoint.detector.vehicle_id() =>
+            {
+                Ok(persisted_text)
+            }
+            _ => anyhow::bail!("trip checkpoint ownership changed"),
+        }
     }
 
-    pub(super) fn acknowledge(&mut self, snapshot: serde_json::Value) {
+    pub(super) fn acknowledge(&mut self, snapshot: String) {
         self.persisted = Some(snapshot);
         self.pending.clear();
     }
@@ -176,18 +184,27 @@ impl TripCapture {
         &self,
         conn: &mut PgConnection,
     ) -> anyhow::Result<()> {
-        let stored: Option<serde_json::Value> = sqlx::query_scalar(
-            "SELECT snapshot FROM panda.active_trip_checkpoints WHERE vehicle_id=$1",
+        let stored: Option<String> = sqlx::query_scalar(
+            "SELECT snapshot::text FROM panda.active_trip_checkpoints WHERE vehicle_id=$1",
         )
         .bind(self.checkpoint.detector.vehicle_id())
-        .fetch_optional(conn)
+        .fetch_optional(&mut *conn)
         .await?;
         if stored == self.persisted {
             return Ok(());
         }
-        match stored {
-            Some(value) if value == serde_json::to_value(&self.checkpoint)? => Ok(()),
-            _ => anyhow::bail!("checkpoint advanced under another collector; refusing stale write"),
+        let expected = serde_json::to_value(&self.checkpoint)?;
+        let matches: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM panda.active_trip_checkpoints WHERE vehicle_id=$1 AND snapshot=$2)",
+        )
+        .bind(self.checkpoint.detector.vehicle_id())
+        .bind(&expected)
+        .fetch_one(conn)
+        .await?;
+        if matches {
+            Ok(())
+        } else {
+            anyhow::bail!("checkpoint advanced under another collector; refusing stale write");
         }
     }
 }
@@ -936,5 +953,21 @@ mod tests {
         assert_eq!(peak, Some(189.5));
         assert_eq!(voltage, None, "no kW in the volts column");
         db.finish().await;
+    }
+
+    #[test]
+    fn checkpoint_float_values_round_trip_without_ulp_drift() {
+        let raw = r#"{"version":1,"detector":{"gear_at":null,"in_gear":false,"last_soc":36.10000228881836,"power_max":null,"power_min":null,"last_range":118.06052652509345,"vehicle_id":"dece2521-9e9d-4109-a43c-c189174f697f","drive_modes":[],"regen_wh_acc":0.0,"soc_at_start":null,"track_points":[],"gear_odometer":null,"last_altitude":null,"last_odometer":2870.1135369442454,"last_regen_ts":null,"active_trip_id":null,"last_moving_at":null,"range_at_start":null,"start_odometer":null,"inside_temp_sum":0.0,"last_parked_fix":{"ts":"2026-12-05T07:24:34.702Z","lat":47.71354315758511,"lng":-122.2036815280841,"speed_mph":0.0,"altitude_m":null},"odometer_motion":null,"trip_started_at":null,"battery_capacity":89014.99938964844,"outside_temp_sum":0.0,"inside_temp_count":0,"elevation_gain_acc":0.0,"elevation_loss_acc":0.0,"outside_temp_count":0},"last_event_at":"2026-12-05T07:25:18.977Z"}"#;
+        let value: serde_json::Value = serde_json::from_slice(raw.as_bytes()).unwrap();
+        let reencoded = serde_json::to_string(&value).unwrap();
+        let reparsed: serde_json::Value = serde_json::from_str(&reencoded).unwrap();
+        assert_eq!(value["detector"]["last_range"], reparsed["detector"]["last_range"]);
+        assert_eq!(
+            reparsed["detector"]["last_range"].as_f64(),
+            Some(118.06052652509345)
+        );
+        let checkpoint = Checkpoint::deserialize(&value).unwrap();
+        let checkpoint_value = serde_json::to_value(&checkpoint).unwrap();
+        assert_eq!(value, checkpoint_value);
     }
 }
