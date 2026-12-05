@@ -510,7 +510,7 @@ struct VehicleRuntimeStateRow {
     auth_reason_code: Option<String>,
 }
 
-#[derive(Debug, Default, sqlx::FromRow)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, sqlx::FromRow)]
 struct VehicleStatusFieldSeenRow {
     tire_fl_psi_at: Option<chrono::DateTime<chrono::Utc>>,
     tire_fr_psi_at: Option<chrono::DateTime<chrono::Utc>>,
@@ -567,6 +567,84 @@ struct VehicleStatusFieldSeenRow {
     door_front_right_closed_at: Option<chrono::DateTime<chrono::Utc>>,
     door_rear_left_closed_at: Option<chrono::DateTime<chrono::Utc>>,
     door_rear_right_closed_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+impl VehicleStatusFieldSeenRow {
+    pub(super) fn merge(&self, newer: &Self) -> Self {
+        fn max_opt(
+            a: Option<chrono::DateTime<chrono::Utc>>,
+            b: Option<chrono::DateTime<chrono::Utc>>,
+        ) -> Option<chrono::DateTime<chrono::Utc>> {
+            match (a, b) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                (a, b) => a.or(b),
+            }
+        }
+        macro_rules! merge_fields {
+            ($($field:ident),+ $(,)?) => {
+                Self {
+                    $($field: max_opt(self.$field, newer.$field),)+
+                }
+            };
+        }
+        merge_fields!(
+            tire_fl_psi_at,
+            tire_fr_psi_at,
+            tire_rl_psi_at,
+            tire_rr_psi_at,
+            tire_fl_status_at,
+            tire_fr_status_at,
+            tire_rl_status_at,
+            tire_rr_status_at,
+            tire_fl_valid_at,
+            tire_fr_valid_at,
+            tire_rl_valid_at,
+            tire_rr_valid_at,
+            hv_thermal_event_at,
+            twelve_volt_health_at,
+            ota_current_version_at,
+            ota_available_version_at,
+            ota_status_at,
+            ota_current_status_at,
+            charge_port_open_at,
+            charger_derate_active_at,
+            cabin_precon_status_at,
+            cabin_precon_type_at,
+            pet_mode_active_at,
+            pet_mode_temp_ok_at,
+            defrost_active_at,
+            steering_wheel_heat_at,
+            seat_fl_heat_at,
+            seat_fr_heat_at,
+            seat_rl_heat_at,
+            seat_rr_heat_at,
+            seat_fl_vent_at,
+            seat_fr_vent_at,
+            tonneau_locked_at,
+            tonneau_closed_at,
+            side_bin_left_locked_at,
+            side_bin_right_locked_at,
+            side_bin_left_closed_at,
+            side_bin_right_closed_at,
+            window_fl_closed_at,
+            window_fr_closed_at,
+            window_rl_closed_at,
+            window_rr_closed_at,
+            gear_guard_locked_at,
+            gear_guard_video_status_at,
+            wiper_fluid_low_at,
+            brake_fluid_low_at,
+            alarm_active_at,
+            service_mode_at,
+            closure_frunk_closed_at,
+            closure_liftgate_closed_at,
+            closure_tailgate_closed_at,
+            door_front_left_closed_at,
+            door_front_right_closed_at,
+            door_rear_left_closed_at,
+            door_rear_right_closed_at,
+        )
+    }
 }
 
 /// Serializable response shape for `GET /v1/vehicles/:id/status`.
@@ -1663,7 +1741,7 @@ async fn vehicle_status(
     require_vehicle_access(&auth, vid)?;
     require_vehicle_read_access(&state.pool, &auth, vid).await?;
     queue_vehicle_artwork_repair(&state, vid).await;
-    let snapshot = status::Snapshot::read(&state.pool, vid).await?;
+    let snapshot = status::Snapshot::read(&state.pool, &state.resources, vid).await?;
     Ok(Json(snapshot.render(vid, Utc::now())))
 }
 

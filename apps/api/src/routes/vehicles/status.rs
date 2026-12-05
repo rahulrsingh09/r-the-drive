@@ -1,8 +1,11 @@
 //! Vehicle status snapshots, freshness and per-field availability decisions.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use chrono::{DateTime, Duration, Utc};
+
+use crate::services::resource_limits::ResourceLimits;
 
 use super::{
     normalize_remaining_range_miles, open_closures_json, rivian_renewal_state_for_auth, AppError,
@@ -154,64 +157,9 @@ pub(super) struct Snapshot {
     renewal: Option<RivianRenewalState>,
 }
 
-impl Snapshot {
-    pub(super) async fn read(pool: &sqlx::PgPool, vehicle_id: Uuid) -> Result<Self, AppError> {
-        let vehicle = sqlx::query_as::<_, (Option<f64>, String)>(
-            "SELECT battery_capacity_wh, model FROM panda.vehicles WHERE id = $1",
-        )
-        .bind(vehicle_id)
-        .fetch_optional(pool)
-        .await?;
-        let runtime = sqlx::query_as::<_, VehicleRuntimeStateRow>("SELECT is_online, last_event_at, last_payload_at, last_heartbeat_at, \
-                last_ws_received_at, last_ws_payload_received_at, last_ws_heartbeat_received_at, \
-                last_charge_history_sync_at, last_charge_history_success_at, \
-                worker_health, worker_health_msg, auth_state, auth_reason_code FROM panda.vehicle_runtime_state \
-         WHERE vehicle_id = $1").bind(vehicle_id).fetch_optional(pool).await?;
-        let issued = sqlx::query_scalar::<_, DateTime<Utc>>(
-            "SELECT token_created_at FROM panda.vehicle_credentials WHERE vehicle_id = $1",
-        )
-        .bind(vehicle_id)
-        .fetch_optional(pool)
-        .await?;
-        let renewal = issued.map(|at| {
-            rivian_renewal_state_for_auth(
-                at,
-                Utc::now(),
-                runtime.as_ref().and_then(|r| r.auth_state.as_deref()),
-            )
-        });
-        let latest = sqlx::query_as::<_, LatestVehicleTelemetry>(r#"
-        SELECT
-          ts, latitude, longitude, altitude_m, speed_mph, location_ts, speed_mph_ts,
-          battery_level, battery_capacity_wh, distance_to_empty_mi, battery_limit,
-          battery_level_ts, distance_to_empty_mi_ts, battery_limit_ts,
-          power_state, power_state_ts,
-          charger_state, charger_state_ts, charger_status, charger_status_ts,
-          time_to_end_of_charge_min, time_to_end_of_charge_min_ts,
-          drive_mode, gear_status, cabin_temp_c, driver_temp_c, outside_temp_c,
-          heading_deg, odometer_miles, odometer_miles_ts,
-          tire_fl_psi, tire_fr_psi, tire_rl_psi, tire_rr_psi,
-          tire_fl_status, tire_fr_status, tire_rl_status, tire_rr_status,
-          tire_fl_valid, tire_fr_valid, tire_rl_valid, tire_rr_valid,
-          door_front_left_locked, door_front_right_locked, door_rear_left_locked, door_rear_right_locked,
-          door_front_left_closed, door_front_right_closed, door_rear_left_closed, door_rear_right_closed,
-          closure_frunk_locked, closure_frunk_closed, closure_liftgate_locked, closure_liftgate_closed,
-          closure_tailgate_locked, closure_tailgate_closed,
-          ota_current_version, ota_available_version, ota_status, ota_current_status,
-          hv_thermal_event, twelve_volt_health,
-          charge_port_open, charger_derate_active, cabin_precon_status, cabin_precon_type,
-          pet_mode_active, pet_mode_temp_ok, defrost_active, steering_wheel_heat,
-          seat_fl_heat, seat_fr_heat, seat_rl_heat, seat_rr_heat,
-          seat_fl_vent, seat_fr_vent,
-          tonneau_locked, tonneau_closed, side_bin_left_locked, side_bin_right_locked,
-          side_bin_left_closed, side_bin_right_closed,
-          window_fl_closed, window_fr_closed, window_rl_closed, window_rr_closed,
-          gear_guard_locked, gear_guard_video_status, wiper_fluid_low, brake_fluid_low,
-          alarm_active, service_mode
-        FROM panda.vehicle_latest_status
-        WHERE vehicle_id = $1
-        "#).bind(vehicle_id).fetch_optional(pool).await?.unwrap_or_default();
-        let seen = sqlx::query_as::<_, VehicleStatusFieldSeenRow>(
+macro_rules! field_seen_sql {
+    ($where_clause:expr) => {
+        concat!(
             r#"
         SELECT
           max(ts) FILTER (WHERE tire_fl_psi IS NOT NULL) AS tire_fl_psi_at,
@@ -270,12 +218,174 @@ impl Snapshot {
           max(ts) FILTER (WHERE door_rear_left_closed IS NOT NULL) AS door_rear_left_closed_at,
           max(ts) FILTER (WHERE door_rear_right_closed IS NOT NULL) AS door_rear_right_closed_at
         FROM timeseries.telemetry
-        WHERE vehicle_id = $1
         "#,
+            $where_clause,
         )
+    };
+}
+
+const FIELD_SEEN_BASE_SQL: &str = field_seen_sql!("WHERE vehicle_id = $1");
+const FIELD_SEEN_DELTA_SQL: &str = field_seen_sql!("WHERE vehicle_id = $1 AND ts > $2");
+
+struct CachedFieldSeen {
+    owner: Weak<ResourceLimits>,
+    max_ts: DateTime<Utc>,
+    seen: VehicleStatusFieldSeenRow,
+}
+
+fn field_seen_cache() -> &'static Mutex<HashMap<(usize, Uuid), CachedFieldSeen>> {
+    static CACHE: OnceLock<Mutex<HashMap<(usize, Uuid), CachedFieldSeen>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn scope_key(scope: &Arc<ResourceLimits>, vehicle_id: Uuid) -> (usize, Uuid) {
+    (Arc::as_ptr(scope) as usize, vehicle_id)
+}
+
+fn lookup_cached_field_seen(
+    scope: &Arc<ResourceLimits>,
+    vehicle_id: Uuid,
+) -> Option<(DateTime<Utc>, VehicleStatusFieldSeenRow)> {
+    let mut cache = field_seen_cache()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let key = scope_key(scope, vehicle_id);
+    if let Some(entry) = cache.get(&key) {
+        if entry.owner.upgrade().is_some() {
+            return Some((entry.max_ts, entry.seen.clone()));
+        }
+    }
+    cache.remove(&key);
+    None
+}
+
+fn store_cached_field_seen(
+    scope: &Arc<ResourceLimits>,
+    vehicle_id: Uuid,
+    max_ts: DateTime<Utc>,
+    seen: VehicleStatusFieldSeenRow,
+) {
+    let mut cache = field_seen_cache()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    cache.retain(|_, entry| entry.owner.strong_count() > 0);
+    cache.insert(
+        scope_key(scope, vehicle_id),
+        CachedFieldSeen {
+            owner: Arc::downgrade(scope),
+            max_ts,
+            seen,
+        },
+    );
+}
+
+fn remove_cached_field_seen(scope: &Arc<ResourceLimits>, vehicle_id: Uuid) {
+    let mut cache = field_seen_cache()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    cache.remove(&scope_key(scope, vehicle_id));
+}
+
+async fn load_field_seen(
+    pool: &sqlx::PgPool,
+    scope: &Arc<ResourceLimits>,
+    vehicle_id: Uuid,
+) -> Result<VehicleStatusFieldSeenRow, AppError> {
+    let latest_ts: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT ts FROM timeseries.telemetry WHERE vehicle_id = $1 ORDER BY ts DESC LIMIT 1",
+    )
+    .bind(vehicle_id)
+    .fetch_optional(pool)
+    .await?;
+    let Some(max_ts) = latest_ts else {
+        remove_cached_field_seen(scope, vehicle_id);
+        return Ok(VehicleStatusFieldSeenRow::default());
+    };
+    if let Some((cached_max_ts, cached_seen)) = lookup_cached_field_seen(scope, vehicle_id) {
+        if cached_max_ts == max_ts {
+            return Ok(cached_seen);
+        }
+        if max_ts > cached_max_ts {
+            let delta = sqlx::query_as::<_, VehicleStatusFieldSeenRow>(FIELD_SEEN_DELTA_SQL)
+                .bind(vehicle_id)
+                .bind(cached_max_ts)
+                .fetch_one(pool)
+                .await?;
+            let merged = cached_seen.merge(&delta);
+            store_cached_field_seen(scope, vehicle_id, max_ts, merged.clone());
+            return Ok(merged);
+        }
+    }
+    let seen = sqlx::query_as::<_, VehicleStatusFieldSeenRow>(FIELD_SEEN_BASE_SQL)
         .bind(vehicle_id)
         .fetch_one(pool)
         .await?;
+    store_cached_field_seen(scope, vehicle_id, max_ts, seen.clone());
+    Ok(seen)
+}
+
+impl Snapshot {
+    pub(super) async fn read(
+        pool: &sqlx::PgPool,
+        scope: &Arc<ResourceLimits>,
+        vehicle_id: Uuid,
+    ) -> Result<Self, AppError> {
+        let vehicle = sqlx::query_as::<_, (Option<f64>, String)>(
+            "SELECT battery_capacity_wh, model FROM panda.vehicles WHERE id = $1",
+        )
+        .bind(vehicle_id)
+        .fetch_optional(pool)
+        .await?;
+        let runtime = sqlx::query_as::<_, VehicleRuntimeStateRow>("SELECT is_online, last_event_at, last_payload_at, last_heartbeat_at, \
+                last_ws_received_at, last_ws_payload_received_at, last_ws_heartbeat_received_at, \
+                last_charge_history_sync_at, last_charge_history_success_at, \
+                worker_health, worker_health_msg, auth_state, auth_reason_code FROM panda.vehicle_runtime_state \
+         WHERE vehicle_id = $1").bind(vehicle_id).fetch_optional(pool).await?;
+        let issued = sqlx::query_scalar::<_, DateTime<Utc>>(
+            "SELECT token_created_at FROM panda.vehicle_credentials WHERE vehicle_id = $1",
+        )
+        .bind(vehicle_id)
+        .fetch_optional(pool)
+        .await?;
+        let renewal = issued.map(|at| {
+            rivian_renewal_state_for_auth(
+                at,
+                Utc::now(),
+                runtime.as_ref().and_then(|r| r.auth_state.as_deref()),
+            )
+        });
+        let latest = sqlx::query_as::<_, LatestVehicleTelemetry>(r#"
+        SELECT
+          ts, latitude, longitude, altitude_m, speed_mph, location_ts, speed_mph_ts,
+          battery_level, battery_capacity_wh, distance_to_empty_mi, battery_limit,
+          battery_level_ts, distance_to_empty_mi_ts, battery_limit_ts,
+          power_state, power_state_ts,
+          charger_state, charger_state_ts, charger_status, charger_status_ts,
+          time_to_end_of_charge_min, time_to_end_of_charge_min_ts,
+          drive_mode, gear_status, cabin_temp_c, driver_temp_c, outside_temp_c,
+          heading_deg, odometer_miles, odometer_miles_ts,
+          tire_fl_psi, tire_fr_psi, tire_rl_psi, tire_rr_psi,
+          tire_fl_status, tire_fr_status, tire_rl_status, tire_rr_status,
+          tire_fl_valid, tire_fr_valid, tire_rl_valid, tire_rr_valid,
+          door_front_left_locked, door_front_right_locked, door_rear_left_locked, door_rear_right_locked,
+          door_front_left_closed, door_front_right_closed, door_rear_left_closed, door_rear_right_closed,
+          closure_frunk_locked, closure_frunk_closed, closure_liftgate_locked, closure_liftgate_closed,
+          closure_tailgate_locked, closure_tailgate_closed,
+          ota_current_version, ota_available_version, ota_status, ota_current_status,
+          hv_thermal_event, twelve_volt_health,
+          charge_port_open, charger_derate_active, cabin_precon_status, cabin_precon_type,
+          pet_mode_active, pet_mode_temp_ok, defrost_active, steering_wheel_heat,
+          seat_fl_heat, seat_fr_heat, seat_rl_heat, seat_rr_heat,
+          seat_fl_vent, seat_fr_vent,
+          tonneau_locked, tonneau_closed, side_bin_left_locked, side_bin_right_locked,
+          side_bin_left_closed, side_bin_right_closed,
+          window_fl_closed, window_fr_closed, window_rl_closed, window_rr_closed,
+          gear_guard_locked, gear_guard_video_status, wiper_fluid_low, brake_fluid_low,
+          alarm_active, service_mode
+        FROM panda.vehicle_latest_status
+        WHERE vehicle_id = $1
+        "#).bind(vehicle_id).fetch_optional(pool).await?.unwrap_or_default();
+        let seen = load_field_seen(pool, scope, vehicle_id).await?;
         let (capacity, model) =
             vehicle.map_or((None, None), |(capacity, model)| (capacity, Some(model)));
         Ok(Self {
@@ -780,5 +890,89 @@ impl Snapshot {
             telemetry_stale_reason,
             field_availability,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn field_seen_row_merge_preserves_historical_and_advances_newer() {
+        let older = Utc.with_ymd_and_hms(2026, 12, 1, 10, 0, 0).unwrap();
+        let newer = Utc.with_ymd_and_hms(2026, 12, 5, 12, 0, 0).unwrap();
+
+        let base = VehicleStatusFieldSeenRow {
+            tire_fl_psi_at: Some(older),
+            ota_status_at: Some(older),
+            ..Default::default()
+        };
+        let delta = VehicleStatusFieldSeenRow {
+            ota_status_at: Some(newer),
+            alarm_active_at: Some(newer),
+            ..Default::default()
+        };
+
+        let merged = base.merge(&delta);
+        assert_eq!(merged.tire_fl_psi_at, Some(older));
+        assert_eq!(merged.ota_status_at, Some(newer));
+        assert_eq!(merged.alarm_active_at, Some(newer));
+        assert_eq!(merged.tonneau_closed_at, None);
+        assert_eq!(delta.merge(&base).tire_fl_psi_at, Some(older));
+    }
+
+    #[test]
+    fn field_seen_cache_isolates_scopes_and_prunes_dropped_owners() {
+        let scope_a = Arc::new(ResourceLimits::default());
+        let scope_b = Arc::new(ResourceLimits::default());
+        let vehicle_id = Uuid::new_v4();
+        let ts_a = Utc.with_ymd_and_hms(2026, 12, 5, 1, 0, 0).unwrap();
+        let ts_b = Utc.with_ymd_and_hms(2026, 12, 5, 2, 0, 0).unwrap();
+
+        store_cached_field_seen(
+            &scope_a,
+            vehicle_id,
+            ts_a,
+            VehicleStatusFieldSeenRow {
+                tire_fl_psi_at: Some(ts_a),
+                ..Default::default()
+            },
+        );
+        store_cached_field_seen(
+            &scope_b,
+            vehicle_id,
+            ts_b,
+            VehicleStatusFieldSeenRow {
+                tire_fl_psi_at: Some(ts_b),
+                ..Default::default()
+            },
+        );
+
+        assert_eq!(
+            lookup_cached_field_seen(&scope_a, vehicle_id).map(|(ts, row)| (ts, row.tire_fl_psi_at)),
+            Some((ts_a, Some(ts_a)))
+        );
+        assert_eq!(
+            lookup_cached_field_seen(&scope_b, vehicle_id).map(|(ts, row)| (ts, row.tire_fl_psi_at)),
+            Some((ts_b, Some(ts_b)))
+        );
+
+        let key_a = scope_key(&scope_a, vehicle_id);
+        drop(scope_a);
+        assert!(lookup_cached_field_seen(&scope_b, vehicle_id).is_some());
+        store_cached_field_seen(&scope_b, Uuid::new_v4(), ts_b, VehicleStatusFieldSeenRow::default());
+        assert!(
+            !field_seen_cache().lock().unwrap().contains_key(&key_a),
+            "dead weak owner entry must be pruned on next store"
+        );
+    }
+
+    #[test]
+    fn incremental_field_seen_sql_constrains_time_lower_bound() {
+        assert!(FIELD_SEEN_BASE_SQL.contains("WHERE vehicle_id = $1"));
+        assert!(!FIELD_SEEN_BASE_SQL.contains("ts > $2"));
+        assert!(FIELD_SEEN_DELTA_SQL.contains("WHERE vehicle_id = $1 AND ts > $2"));
+        assert!(FIELD_SEEN_DELTA_SQL.contains("tonneau_closed_at"));
     }
 }
