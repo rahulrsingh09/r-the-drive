@@ -48,9 +48,22 @@ enum LimitIdentity<'a> {
     Peer,
 }
 
+fn websocket_bearer_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get("sec-websocket-protocol")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|proto| {
+            proto
+                .split(',')
+                .map(str::trim)
+                .find_map(|part| part.strip_prefix("bearer."))
+        })
+        .filter(|token| !token.is_empty())
+}
+
 impl<'a> LimitIdentity<'a> {
     fn select(headers: &'a HeaderMap, key: &DecodingKey) -> Self {
-        match bearer_token(headers) {
+        match bearer_token(headers).or_else(|| websocket_bearer_token(headers)) {
             Some(token) if token.starts_with("panda_") => Self::Integration(token),
             Some(token) => {
                 decode_access_claims(token, key).map_or(Self::Peer, |claims| Self::User(claims.sub))
@@ -146,5 +159,38 @@ mod tests {
             .unwrap();
 
         assert_eq!(trusted_client_ip(&req), Some(IpAddr::from([127, 0, 0, 1])));
+    }
+
+    #[test]
+    fn websocket_bearer_token_parses_subprotocol_list() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(websocket_bearer_token(&headers), None);
+
+        headers.insert(
+            "sec-websocket-protocol",
+            "bearer, bearer.".parse().unwrap(),
+        );
+        assert_eq!(websocket_bearer_token(&headers), None);
+
+        headers.insert(
+            "sec-websocket-protocol",
+            "bearer, bearer.tok123".parse().unwrap(),
+        );
+        assert_eq!(websocket_bearer_token(&headers), Some("tok123"));
+    }
+
+    #[test]
+    fn rate_limit_identifies_websocket_subprotocol_tokens() {
+        let decoding_key = DecodingKey::from_secret(b"unused-for-integration-prefix");
+        let extractor = AuthIdentityKeyExtractor::new(decoding_key.clone());
+        let req = Request::builder()
+            .uri("/v1/vehicles/live")
+            .header("sec-websocket-protocol", "bearer, bearer.panda_test_key")
+            .body(())
+            .unwrap();
+
+        assert_eq!(infer_key_type(req.headers(), &decoding_key), "api_key");
+        let extracted = extractor.extract(&req).unwrap();
+        assert!(extracted.starts_with("api:"));
     }
 }

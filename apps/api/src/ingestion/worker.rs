@@ -293,6 +293,16 @@ pub async fn run_vehicle_worker(
         }
         Err(e) => {
             tracing::error!(vehicle_id=%vehicle_id, err=%e, "collector lock failed");
+            upsert_health(
+                &pool,
+                vehicle_id,
+                false,
+                "error",
+                "Collector lock failed; retrying",
+                None,
+                None,
+            )
+            .await;
             return;
         }
     };
@@ -303,6 +313,16 @@ pub async fn run_vehicle_worker(
             tracing::error!(%vehicle_id, %error, "trip checkpoint recovery failed; collector not started");
             trip_capture::record_health(&pool, vehicle_id, Some("checkpoint_recovery_failed"))
                 .await;
+            upsert_health(
+                &pool,
+                vehicle_id,
+                false,
+                "error",
+                "Trip checkpoint recovery failed; retrying",
+                None,
+                None,
+            )
+            .await;
             return;
         }
     };
@@ -317,6 +337,22 @@ pub async fn run_vehicle_worker(
         Ok(capture) => capture,
         Err(error) => {
             tracing::error!(%vehicle_id, %error, "collector checkpoint initialization failed; recovery state retained");
+            trip_capture::record_health(
+                &pool,
+                vehicle_id,
+                Some("checkpoint_initialization_failed"),
+            )
+            .await;
+            upsert_health(
+                &pool,
+                vehicle_id,
+                false,
+                "error",
+                "Collector checkpoint initialization failed; retrying",
+                None,
+                None,
+            )
+            .await;
             return;
         }
     };

@@ -663,6 +663,14 @@ mod tests {
         assert!(sql.contains("'chrgr_sts_not_connected'"));
         assert!(sql.contains("'unknown', 'unavailable'"));
     }
+
+    #[test]
+    fn evidence_sql_uses_index_backed_nearest_neighbor_boundaries() {
+        let sql = evidence::GAP_EVIDENCE;
+        assert!(!sql.contains("ORDER BY ABS("));
+        assert!(sql.matches("ORDER BY t.ts DESC").count() >= 5);
+        assert!(sql.matches("ORDER BY t.ts ASC").count() >= 4);
+    }
 }
 
 #[cfg(test)]
