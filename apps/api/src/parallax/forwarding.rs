@@ -23,7 +23,7 @@ pub(super) fn project_and_forward(
         vehicle_id,
         &mut report.notes,
     )
-    .map_err(|_| anyhow::anyhow!("typed Parallax decoder rejected topic {topic}"))?;
+    .map_err(|error| anyhow::anyhow!("typed Parallax decoder rejected topic {topic}: {error}"))?;
     let Some(event) = event else {
         report.forward_outcome = ForwardOutcome::NoCanonicalData;
         return Ok(Some(if report.notes.is_empty() {

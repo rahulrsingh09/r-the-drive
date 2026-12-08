@@ -225,8 +225,10 @@ fn cases() -> Vec<(String, String, Vec<u8>)> {
             "energy_edge_compute.graphs.charge_session_breakdown",
             ChargeBreakdown {
                 total_kwh: total,
+                pack_kwh: None,
+                thermal_kwh: None,
+                active_charging_minutes: fallback,
                 current_power_kw: power,
-                fallback_power_kw: fallback,
                 charging_state: state,
             }
             .encode_to_vec(),
@@ -240,8 +242,8 @@ fn cases() -> Vec<(String, String, Vec<u8>)> {
                 charge_state: Some(HvChargeState {
                     soc: Some(50.0),
                     pack_energy_kwh: Some(pack),
-                    range_km: Some(200.0),
                 }),
+                thermal_event: None,
             }
             .encode_to_vec(),
         );
@@ -273,12 +275,13 @@ fn cases() -> Vec<(String, String, Vec<u8>)> {
         }
         .encode_to_vec(),
     );
-    for seconds in [-1, 0, 1, 59, 60, 61, 172800, 172801] {
+    for minutes in [-1, 0, 1, 59, 60, 61, 2880, 2881] {
         add(
-            format!("estimate/{seconds}"),
+            format!("estimate/{minutes}"),
             "charging.session.time_estimation",
             ChargingTimeEstimation {
-                remaining_seconds: Some(seconds),
+                validity: Some(1),
+                remaining_minutes: Some(minutes),
             }
             .encode_to_vec(),
         );
@@ -296,7 +299,7 @@ fn cases() -> Vec<(String, String, Vec<u8>)> {
     add(
         "cold/nonfinite".into(),
         "energy_edge_compute.graphs.cold_weather_soc",
-        ColdWeatherSoc {
+        ColdWeatherSocFloatFallback {
             available_soc_pct: Some(80),
             cold_limited_soc_pct: Some(5),
             cold_range_impact_km: Some(f32::INFINITY),

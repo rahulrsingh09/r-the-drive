@@ -43,13 +43,14 @@ use snapshot::Snapshot;
 
 const WS_URL: &str = "wss://api.rivian.com/gql-consumer-subscriptions/graphql";
 const SUBSCRIPTION_ID: &str = "panda-parallax-collector";
-const SCHEMA_VERSION: i32 = 1;
+const SCHEMA_VERSION: i32 = 2;
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 // Parked vehicles can stay quiet for hours, so a silent subscription is
 // renewed rather than treated as a failure. Renewal is cheap: Rivian also
 // ends every connection after a few minutes.
 const MAX_SUBSCRIPTION_SILENCE: Duration = Duration::from_secs(15 * 60);
 static TELEMETRY_FORWARD_DROP_LOG_COUNT: AtomicU64 = AtomicU64::new(0);
+static DECODE_ERROR_LOG_COUNT: AtomicU64 = AtomicU64::new(0);
 const VEHICLE_STATE_TOPICS: &[&str] = &[
     "vehicle.network.state",
     "dynamics.vehicle.efficiency",
@@ -58,6 +59,7 @@ const VEHICLE_STATE_TOPICS: &[&str] = &[
     "energy_edge_compute.graphs.parked_energy_distributions",
     "energy_edge_compute.graphs.charge_session_breakdown",
     "energy.high_voltage.battery_state",
+    "energy.low_voltage.battery_state",
     "energy_edge_compute.graphs.charging_graph_global",
     "charging.session.time_estimation",
     "charging.session.status",
@@ -66,12 +68,18 @@ const VEHICLE_STATE_TOPICS: &[&str] = &[
     "dynamics.vehicle.gnss",
     "dynamics.vehicle.odometer",
     "dynamics.vehicle.gear",
+    "dynamics.brakes.fluid_level",
     "body.closures.states",
     "body.locks.states",
+    "body.wipers.fluid_level",
     "dynamics.tires.state",
     "comfort.cabin.cabin_temperatures",
     "comfort.cabin.cabin_preconditioning_status",
     "comfort.cabin.defrost_defog_status",
+    "comfort.cabin.pet_mode_status",
+    "comfort.user_modes.state",
+    "security.alarm.state",
+    "security.video_monitoring.state",
 ];
 
 /// The subscription allowlist is also the decoder/persistence boundary.
@@ -207,7 +215,21 @@ async fn acquire_in_process_lease(pool: &PgPool, vehicle_id: Uuid, owner_id: Uui
     let changed = AcquisitionWrite::new("panda.parallax_collector_state")
         .field("vehicle_id", Stored::Id(vehicle_id), MergeWrite::Keep)
         .field("status", Stored::Text(Some("starting")), MergeWrite::Replace)
-        .field("schema_version", Stored::Int(Some(SCHEMA_VERSION)), MergeWrite::Keep)
+        .field("schema_version", Stored::Int(Some(SCHEMA_VERSION)), MergeWrite::Replace)
+        .field(
+            "decode_error_count",
+            Stored::Sql("0"),
+            MergeWrite::Expression(
+                "CASE WHEN COALESCE(panda.parallax_collector_state.schema_version, 0) < EXCLUDED.schema_version THEN 0 ELSE panda.parallax_collector_state.decode_error_count END",
+            ),
+        )
+        .field(
+            "empty_frame_count",
+            Stored::Sql("0"),
+            MergeWrite::Expression(
+                "CASE WHEN COALESCE(panda.parallax_collector_state.schema_version, 0) < EXCLUDED.schema_version THEN 0 ELSE panda.parallax_collector_state.empty_frame_count END",
+            ),
+        )
         .field("owner_kind", Stored::Text(Some("in_process")), MergeWrite::Replace)
         .field("owner_instance_id", Stored::Id(owner_id), MergeWrite::Replace)
         .field("last_error", Stored::Text(None), MergeWrite::Replace)
@@ -367,11 +389,15 @@ struct ParkedEnergyWindow {
 struct ChargeBreakdown {
     #[prost(float, optional, tag = "1")]
     total_kwh: Option<f32>,
-    // Tag 11 (cost display text) is intentionally omitted.
+    #[prost(float, optional, tag = "2")]
+    pack_kwh: Option<f32>,
+    #[prost(float, optional, tag = "3")]
+    thermal_kwh: Option<f32>,
+    #[prost(int32, optional, tag = "6")]
+    active_charging_minutes: Option<i32>,
+    // Tag 10 is range-added rate (km/h); tag 11 (session cost) is intentionally omitted.
     #[prost(float, optional, tag = "9")]
     current_power_kw: Option<f32>,
-    #[prost(int32, optional, tag = "10")]
-    fallback_power_kw: Option<i32>,
     #[prost(int32, optional, tag = "13")]
     charging_state: Option<i32>,
 }
@@ -380,6 +406,8 @@ struct ChargeBreakdown {
 struct HvBatteryState {
     #[prost(message, optional, tag = "1")]
     charge_state: Option<HvChargeState>,
+    #[prost(message, optional, tag = "3")]
+    thermal_event: Option<HvThermalEvent>,
 }
 
 #[derive(Clone, PartialEq, ProstMessage)]
@@ -388,8 +416,20 @@ struct HvChargeState {
     soc: Option<f64>,
     #[prost(double, optional, tag = "2")]
     pack_energy_kwh: Option<f64>,
-    #[prost(float, optional, tag = "3")]
-    range_km: Option<f32>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct HvThermalEvent {
+    #[prost(bool, optional, tag = "1")]
+    thermal_event: Option<bool>,
+    #[prost(bool, optional, tag = "2")]
+    propagation: Option<bool>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct LowVoltageBatteryState {
+    #[prost(int32, optional, tag = "1")]
+    health: Option<i32>,
 }
 
 #[derive(Clone, PartialEq, ProstMessage)]
@@ -406,12 +446,43 @@ struct GnssState {
     longitude: Option<f64>,
     #[prost(double, optional, tag = "3")]
     altitude_m: Option<f64>,
+    #[prost(float, optional, tag = "4")]
+    speed_mps: Option<f32>,
+    #[prost(float, optional, tag = "5")]
+    bearing_deg: Option<f32>,
+    #[prost(int64, optional, tag = "10")]
+    fix_time_ms: Option<i64>,
+}
+
+const GPS_EPOCH_OFFSET_MS: i64 = 315_964_800_000;
+const GPS_LEAP_SECONDS_MS: i64 = 18_000;
+
+fn gnss_fix_time(raw_ms: i64, reference: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    let as_unix = Utc.timestamp_millis_opt(raw_ms).single();
+    let as_gps = raw_ms
+        .checked_add(GPS_EPOCH_OFFSET_MS - GPS_LEAP_SECONDS_MS)
+        .and_then(|ms| Utc.timestamp_millis_opt(ms).single());
+    let distance = |at: DateTime<Utc>| (at - reference).num_milliseconds().unsigned_abs();
+    match (as_unix, as_gps) {
+        (Some(unix), Some(gps)) => Some(if distance(gps) < distance(unix) {
+            gps
+        } else {
+            unix
+        }),
+        (unix, gps) => unix.or(gps),
+    }
 }
 
 #[derive(Clone, PartialEq, ProstMessage)]
 struct GearState {
     #[prost(int32, optional, tag = "1")]
     gear: Option<i32>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct DriveModeState {
+    #[prost(int32, optional, tag = "1")]
+    mode: Option<i32>,
 }
 
 #[derive(Clone, PartialEq, ProstMessage)]
@@ -462,10 +533,14 @@ struct TireState {
     status: Option<i32>,
     #[prost(double, optional, tag = "3")]
     pressure_bar: Option<f64>,
+    #[prost(int32, optional, tag = "4")]
+    validity: Option<i32>,
 }
 
 #[derive(Clone, PartialEq, ProstMessage)]
 struct CabinTemperatures {
+    #[prost(float, optional, tag = "2")]
+    outside_c: Option<f32>,
     #[prost(float, optional, tag = "3")]
     cabin_c: Option<f32>,
     #[prost(float, optional, tag = "4")]
@@ -476,12 +551,52 @@ struct CabinTemperatures {
 struct PreconditioningState {
     #[prost(int32, optional, tag = "1")]
     status: Option<i32>,
+    #[prost(int32, optional, tag = "2")]
+    kind: Option<i32>,
 }
 
 #[derive(Clone, PartialEq, ProstMessage)]
 struct DefrostState {
     #[prost(int32, optional, tag = "1")]
     status: Option<i32>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct BrakeFluidLevel {
+    #[prost(int32, optional, tag = "1")]
+    fluid_low: Option<i32>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct WiperFluidLevel {
+    #[prost(int32, optional, tag = "2")]
+    state: Option<i32>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct AlarmState {
+    #[prost(int32, optional, tag = "1")]
+    sound_alarm: Option<i32>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct VideoMonitoringState {
+    #[prost(int32, optional, tag = "1")]
+    status: Option<i32>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct PetModeStatus {
+    #[prost(int32, optional, tag = "1")]
+    status: Option<i32>,
+    #[prost(int32, optional, tag = "2")]
+    temperature_status: Option<i32>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct UserModesState {
+    #[prost(bool, optional, tag = "1")]
+    in_service: Option<bool>,
 }
 
 /// R2 closure position with no canonical field (the rear drop glass).
@@ -523,12 +638,8 @@ pub(crate) fn decode_vehicle_telemetry_with_notes(
     reading.project(payload.is_empty(), source_at, vehicle_id, notes)
 }
 
-fn valid_temperature(value: f64) -> Result<f64> {
-    if value.is_finite() && (-80.0..=100.0).contains(&value) {
-        Ok(value)
-    } else {
-        anyhow::bail!("invalid cabin temperature")
-    }
+fn valid_temperature(value: f64) -> Option<f64> {
+    (value.is_finite() && (-80.0..=100.0).contains(&value)).then_some(value)
 }
 
 /// Canonical field for a closure position, or `None` when the position has no
@@ -570,13 +681,26 @@ fn set_lock(event: &mut TelemetryEvent, position: i32, locked: bool) -> Result<b
     Ok(true)
 }
 
+fn tire_status_label(status: i32) -> Option<&'static str> {
+    Some(match status {
+        1 => "OK",
+        2 => "warning_hard",
+        3 => "warning_soft",
+        4 => "warning_puncture",
+        _ => return None,
+    })
+}
+
 fn set_tire(
     event: &mut TelemetryEvent,
     position: i32,
-    pressure_bar: f64,
-    ok: bool,
+    pressure_bar: Option<f64>,
+    status: Option<&str>,
+    valid: bool,
 ) -> Result<bool> {
-    let (pressure, status, valid) = match position {
+    let pressure_psi = pressure_bar.map(|bar| bar * 14.503_773_8);
+    let status = status.map(str::to_owned);
+    let (psi, label, validity) = match position {
         1 => (
             &mut event.tire_fl_psi,
             &mut event.tire_fl_status,
@@ -599,9 +723,13 @@ fn set_tire(
         ),
         other => anyhow::bail!("unknown tire position {other}"),
     };
-    *pressure = Some(pressure_bar * 14.503_773_8);
-    *status = Some(if ok { "OK" } else { "Warning" }.to_owned());
-    *valid = Some(true);
+    if pressure_psi.is_some() {
+        *psi = pressure_psi;
+    }
+    if status.is_some() {
+        *label = status;
+    }
+    *validity = Some(valid);
     Ok(true)
 }
 
@@ -628,7 +756,9 @@ struct ChargingGraphSegment {
 #[derive(Clone, PartialEq, ProstMessage)]
 struct ChargingTimeEstimation {
     #[prost(int32, optional, tag = "1")]
-    remaining_seconds: Option<i32>,
+    validity: Option<i32>,
+    #[prost(int32, optional, tag = "2")]
+    remaining_minutes: Option<i32>,
 }
 
 #[derive(Clone, PartialEq, ProstMessage)]
@@ -643,6 +773,16 @@ struct ChargingStatus {
 
 #[derive(Clone, PartialEq, ProstMessage)]
 struct ColdWeatherSoc {
+    #[prost(int32, optional, tag = "1")]
+    available_soc_pct: Option<i32>,
+    #[prost(int32, optional, tag = "2")]
+    cold_limited_soc_pct: Option<i32>,
+    #[prost(int32, optional, tag = "3")]
+    cold_range_impact_km: Option<i32>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct ColdWeatherSocFloatFallback {
     #[prost(int32, optional, tag = "1")]
     available_soc_pct: Option<i32>,
     #[prost(int32, optional, tag = "2")]
@@ -802,13 +942,23 @@ where
         match receiver.next(&mut *websocket).await? {
             SubscriptionEvent::Envelope(envelope) => {
                 let context = active_sessions.borrow_and_update().clone();
-                if persist_envelope(pool, session.vehicle_id, &envelope, &context, telemetry_tx)
-                    .await
-                    .is_err()
+                if let Err(error) =
+                    persist_envelope(pool, session.vehicle_id, &envelope, &context, telemetry_tx)
+                        .await
                 {
-                    tracing::debug!(vehicle_id=%session.vehicle_id, "Parallax frame rejected by typed decoder");
-                    let _ = sqlx::query("UPDATE panda.parallax_collector_state SET decode_error_count=decode_error_count+1,last_frame_at=now(),updated_at=now() WHERE vehicle_id=$1")
-                        .bind(session.vehicle_id).execute(pool).await;
+                    let topic = envelope
+                        .get("rvm")
+                        .and_then(Value::as_str)
+                        .unwrap_or("unknown");
+                    let count = DECODE_ERROR_LOG_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
+                    if count == 1 || count.is_power_of_two() {
+                        tracing::warn!(vehicle_id=%session.vehicle_id, topic, %error, count, "Parallax frame rejected");
+                    } else {
+                        tracing::debug!(vehicle_id=%session.vehicle_id, topic, %error, "Parallax frame rejected");
+                    }
+                    let summary: String = format!("{topic}: {error}").chars().take(200).collect();
+                    let _ = sqlx::query("UPDATE panda.parallax_collector_state SET decode_error_count=decode_error_count+1,last_error=$2,last_frame_at=now(),updated_at=now() WHERE vehicle_id=$1")
+                        .bind(session.vehicle_id).bind(summary).execute(pool).await;
                 }
             }
             SubscriptionEvent::Heartbeat => {
@@ -1159,12 +1309,21 @@ fn is_canonical_telemetry_topic(topic: &str) -> bool {
             | "dynamics.vehicle.gnss"
             | "dynamics.vehicle.odometer"
             | "dynamics.vehicle.gear"
+            | "dynamics.vehicle.drive_mode"
+            | "dynamics.brakes.fluid_level"
             | "body.closures.states"
             | "body.locks.states"
+            | "body.wipers.fluid_level"
             | "dynamics.tires.state"
             | "comfort.cabin.cabin_temperatures"
             | "comfort.cabin.cabin_preconditioning_status"
             | "comfort.cabin.defrost_defog_status"
+            | "comfort.cabin.pet_mode_status"
+            | "comfort.user_modes.state"
+            | "energy.high_voltage.battery_state"
+            | "energy.low_voltage.battery_state"
+            | "security.alarm.state"
+            | "security.video_monitoring.state"
     )
 }
 
@@ -1336,6 +1495,9 @@ async fn persist_allowlisted_envelope(
         }
         Snapshot::Breakdown {
             total_kwh,
+            pack_kwh,
+            thermal_kwh,
+            active_minutes,
             power_kw: current_power_kw,
             state,
         } => {
@@ -1351,9 +1513,9 @@ async fn persist_allowlisted_envelope(
             .bind(hash)
             .bind(associated_session)
             .bind(total_kwh)
-            .bind(None::<f64>)
-            .bind(None::<f64>)
-            .bind(None::<i32>)
+            .bind(pack_kwh)
+            .bind(thermal_kwh)
+            .bind(active_minutes)
             .bind(state)
             .bind(None::<i32>)
             .bind(SCHEMA_VERSION)
@@ -1363,6 +1525,14 @@ async fn persist_allowlisted_envelope(
                 if let Some(total_kwh) = total_kwh {
                     sqlx::query("UPDATE panda.charge_sessions SET parallax_total_charged_kwh=$1,parallax_total_energy_observed_at=$4 WHERE id=$2 AND vehicle_id=$3 AND ended_at IS NULL AND (parallax_total_energy_observed_at IS NULL OR $4>=parallax_total_energy_observed_at)")
                         .bind(total_kwh).bind(session_id).bind(vehicle_id).bind(source_at).execute(pool).await?;
+                }
+                if let Some(pack_kwh) = pack_kwh {
+                    sqlx::query("UPDATE panda.charge_sessions SET parallax_pack_energy_kwh=$1,parallax_pack_energy_observed_at=$4 WHERE id=$2 AND vehicle_id=$3 AND ended_at IS NULL AND (parallax_pack_energy_observed_at IS NULL OR $4>=parallax_pack_energy_observed_at)")
+                        .bind(pack_kwh).bind(session_id).bind(vehicle_id).bind(source_at).execute(pool).await?;
+                }
+                if let Some(thermal_kwh) = thermal_kwh {
+                    sqlx::query("UPDATE panda.charge_sessions SET parallax_thermal_energy_kwh=$1,parallax_thermal_energy_observed_at=$4 WHERE id=$2 AND vehicle_id=$3 AND ended_at IS NULL AND (parallax_thermal_energy_observed_at IS NULL OR $4>=parallax_thermal_energy_observed_at)")
+                        .bind(thermal_kwh).bind(session_id).bind(vehicle_id).bind(source_at).execute(pool).await?;
                 }
                 if let Some(power_kw) = current_power_kw {
                     update_parallax_power(pool, vehicle_id, session_id, power_kw, source_at)
@@ -1432,12 +1602,14 @@ async fn persist_allowlisted_envelope(
             return Ok(EnvelopeOutcome::Rejected);
         }
         Snapshot::Empty | Snapshot::Ignored => {
-            record_empty_frame(pool, vehicle_id).await?;
-            return Ok(if matches!(snapshot, Snapshot::Empty) {
-                EnvelopeOutcome::Empty
-            } else {
-                EnvelopeOutcome::Ignored
-            });
+            if canonical_outcome != Some(EnvelopeOutcome::Decoded) {
+                record_empty_frame(pool, vehicle_id).await?;
+                return Ok(if matches!(snapshot, Snapshot::Empty) {
+                    EnvelopeOutcome::Empty
+                } else {
+                    EnvelopeOutcome::Ignored
+                });
+            }
         }
         Snapshot::Canonical => {
             let outcome = canonical_outcome.unwrap_or(EnvelopeOutcome::Ignored);
@@ -1669,6 +1841,7 @@ mod tests {
                     latitude: Some(30.0),
                     longitude: Some(longitude),
                     altitude_m: None,
+                    ..Default::default()
                 }
                 .encode_to_vec(),
                 ts,
@@ -1833,8 +2006,9 @@ mod tests {
         .unwrap();
         assert_eq!(battery.charge_state.unwrap().pack_energy_kwh, Some(25.0));
 
-        let time = ChargingTimeEstimation::decode([0x08, 0xd8, 0x13].as_slice()).unwrap();
-        assert_eq!(time.remaining_seconds, Some(2520));
+        let time = ChargingTimeEstimation::decode([0x08, 0x01, 0x10, 0x2a].as_slice()).unwrap();
+        assert_eq!(time.validity, Some(1));
+        assert_eq!(time.remaining_minutes, Some(42));
 
         let status =
             ChargingStatus::decode([0x08, 0x01, 0x10, 0x02, 0x18, 0x03].as_slice()).unwrap();
@@ -1879,6 +2053,7 @@ mod tests {
                 latitude: Some(40.0),
                 longitude: Some(-105.0),
                 altitude_m: Some(1_600.0),
+                ..Default::default()
             }
             .encode_to_vec(),
             source_at,
@@ -1933,6 +2108,7 @@ mod tests {
                     position: Some(1),
                     status: Some(1),
                     pressure_bar: Some(2.5),
+                    validity: None,
                 }],
             }
             .encode_to_vec(),
@@ -1948,6 +2124,7 @@ mod tests {
         let climate = decode_vehicle_telemetry(
             "comfort.cabin.cabin_temperatures",
             &CabinTemperatures {
+                outside_c: Some(12.5),
                 cabin_c: Some(21.5),
                 driver_c: Some(20.0),
             }
@@ -1959,6 +2136,7 @@ mod tests {
         .unwrap();
         assert_eq!(climate.cabin_temp_c, Some(21.5));
         assert_eq!(climate.driver_temp_c, Some(20.0));
+        assert_eq!(climate.outside_temp_c, Some(12.5));
     }
 
     #[test]
@@ -1978,14 +2156,17 @@ mod tests {
         for (state, expected) in [
             (0, "off"),
             (1, "initiate"),
-            (2, "initiate"),
-            (3, "off"),
-            (4, "active"),
+            (2, "active"),
+            (3, "active_warning"),
+            (4, "complete_maintain"),
+            (8, "unavailable"),
+            (9, "timeout_complete"),
         ] {
             let event = decode_vehicle_telemetry(
                 "comfort.cabin.cabin_preconditioning_status",
                 &PreconditioningState {
                     status: Some(state),
+                    kind: Some(3),
                 }
                 .encode_to_vec(),
                 source_at,
@@ -1994,6 +2175,7 @@ mod tests {
             .unwrap()
             .unwrap();
             assert_eq!(event.cabin_precon_status.as_deref(), Some(expected));
+            assert_eq!(event.cabin_precon_type.as_deref(), Some("scheduled"));
         }
     }
 
@@ -2004,14 +2186,18 @@ mod tests {
         let mut notes = Vec::new();
         assert!(decode_vehicle_telemetry_with_notes(
             "comfort.cabin.cabin_preconditioning_status",
-            &PreconditioningState { status: Some(8) }.encode_to_vec(),
+            &PreconditioningState {
+                status: Some(10),
+                kind: None,
+            }
+            .encode_to_vec(),
             source_at,
             vehicle_id,
             &mut notes,
         )
         .unwrap()
         .is_none());
-        assert_eq!(notes, vec!["skipped unknown preconditioning status 8"]);
+        assert_eq!(notes, vec!["skipped unknown preconditioning status 10"]);
 
         notes.clear();
         assert!(decode_vehicle_telemetry_with_notes(
@@ -2102,7 +2288,7 @@ mod tests {
     #[test]
     fn r1_lock_frame_keeps_mapped_locks_and_notes_extra_positions() {
         // Observed R1S frame mid-lock: doors still unlocked (2), every other
-        // position already locked (1).
+        // position already locked (1), including Gear Guard (14) and tonneau (15).
         let mut notes = Vec::new();
         let event = decode_vehicle_telemetry_with_notes(
             "body.locks.states",
@@ -2118,6 +2304,7 @@ mod tests {
                 (9, Some(1)),
                 (14, Some(1)),
                 (15, Some(1)),
+                (99, Some(1)),
             ]),
             Utc::now(),
             Uuid::new_v4(),
@@ -2132,13 +2319,9 @@ mod tests {
         assert_eq!(event.closure_tailgate_locked, Some(true));
         assert_eq!(event.side_bin_left_locked, Some(true));
         assert_eq!(event.side_bin_right_locked, Some(true));
-        assert_eq!(
-            notes,
-            [14, 15]
-                .iter()
-                .map(|p| format!("skipped unmapped lock position {p}"))
-                .collect::<Vec<_>>()
-        );
+        assert_eq!(event.gear_guard_locked, Some(true));
+        assert_eq!(event.tonneau_locked, Some(true));
+        assert_eq!(notes, vec!["skipped unmapped lock position 99"]);
 
         let mut notes = Vec::new();
         let event = decode_vehicle_telemetry_with_notes(
@@ -2408,33 +2591,308 @@ mod tests {
     }
 
     #[test]
-    fn r2_decoder_rejects_bad_values_and_ignores_unknown_topics() {
+    fn r2_decoder_skips_bad_values_without_counting_decode_errors() {
         let vehicle_id = Uuid::new_v4();
         let source_at = Utc::now();
-        assert!(decode_vehicle_telemetry(
+        let mut notes = Vec::new();
+        assert!(decode_vehicle_telemetry_with_notes(
             "dynamics.vehicle.gnss",
             &GnssState {
                 latitude: Some(91.0),
                 longitude: Some(0.0),
-                altitude_m: None
+                altitude_m: None,
+                ..Default::default()
             }
             .encode_to_vec(),
             source_at,
             vehicle_id,
+            &mut notes,
         )
-        .is_err());
-        assert!(decode_vehicle_telemetry(
+        .unwrap()
+        .is_none());
+        assert_eq!(notes, vec!["skipped invalid or incomplete GNSS position"]);
+
+        notes.clear();
+        assert!(decode_vehicle_telemetry_with_notes(
             "vehicle.power.state",
             &PowerStateMessage { state: Some(99) }.encode_to_vec(),
             source_at,
             vehicle_id,
+            &mut notes,
         )
-        .is_err());
+        .unwrap()
+        .is_none());
+        assert_eq!(notes, vec!["skipped unknown power state 99"]);
+
         assert!(
             decode_vehicle_telemetry("unlisted.topic", &[], source_at, vehicle_id)
                 .unwrap()
                 .is_none()
         );
+        assert!(
+            decode_vehicle_telemetry("vehicle.power.state", &[0x0a, 0xff], source_at, vehicle_id)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn low_voltage_hv_thermal_fluids_alarm_video_pet_and_drive_mode_decode() {
+        let vehicle_id = Uuid::new_v4();
+        let source_at = Utc::now();
+
+        let lv_normal = decode_vehicle_telemetry(
+            "energy.low_voltage.battery_state",
+            &LowVoltageBatteryState { health: Some(1) }.encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(lv_normal.twelve_volt_health.as_deref(), Some("normal"));
+
+        let lv_low = decode_vehicle_telemetry(
+            "energy.low_voltage.battery_state",
+            &LowVoltageBatteryState { health: Some(2) }.encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(lv_low.twelve_volt_health.as_deref(), Some("low"));
+
+        let mut notes = Vec::new();
+        assert!(decode_vehicle_telemetry_with_notes(
+            "energy.low_voltage.battery_state",
+            &[],
+            source_at,
+            vehicle_id,
+            &mut notes,
+        )
+        .unwrap()
+        .is_none());
+        assert_eq!(notes, vec!["skipped unspecified 12V battery health"]);
+
+        let hv_nominal = decode_vehicle_telemetry(
+            "energy.high_voltage.battery_state",
+            &HvBatteryState {
+                charge_state: Some(HvChargeState {
+                    soc: Some(58.0),
+                    pack_energy_kwh: Some(50.0),
+                }),
+                thermal_event: Some(HvThermalEvent {
+                    thermal_event: Some(false),
+                    propagation: Some(false),
+                }),
+            }
+            .encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(hv_nominal.hv_thermal_event.as_deref(), Some("none"));
+
+        let hv_detected = decode_vehicle_telemetry(
+            "energy.high_voltage.battery_state",
+            &HvBatteryState {
+                charge_state: None,
+                thermal_event: Some(HvThermalEvent {
+                    thermal_event: Some(true),
+                    propagation: None,
+                }),
+            }
+            .encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(hv_detected.hv_thermal_event.as_deref(), Some("detected"));
+
+        let brake = decode_vehicle_telemetry(
+            "dynamics.brakes.fluid_level",
+            &BrakeFluidLevel { fluid_low: Some(1) }.encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(brake.brake_fluid_low, Some(false));
+
+        let wiper = decode_vehicle_telemetry(
+            "body.wipers.fluid_level",
+            &WiperFluidLevel { state: Some(2) }.encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(wiper.wiper_fluid_low, Some(true));
+
+        let alarm = decode_vehicle_telemetry(
+            "security.alarm.state",
+            &AlarmState {
+                sound_alarm: Some(1),
+            }
+            .encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(alarm.alarm_active, Some(false));
+
+        let video = decode_vehicle_telemetry(
+            "security.video_monitoring.state",
+            &VideoMonitoringState { status: Some(3) }.encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(video.gear_guard_video_status.as_deref(), Some("active"));
+
+        let drive = decode_vehicle_telemetry(
+            "dynamics.vehicle.drive_mode",
+            &DriveModeState { mode: Some(2) }.encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            drive.drive_mode,
+            Some(crate::models::telemetry::DriveMode::AllPurpose)
+        );
+
+        let pet = decode_vehicle_telemetry(
+            "comfort.cabin.pet_mode_status",
+            &PetModeStatus {
+                status: Some(1),
+                temperature_status: Some(0),
+            }
+            .encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(pet.pet_mode_active, Some(true));
+        assert_eq!(pet.pet_mode_temp_ok, Some(true));
+
+        let service = decode_vehicle_telemetry(
+            "comfort.user_modes.state",
+            &UserModesState {
+                in_service: Some(false),
+            }
+            .encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(service.service_mode, Some(false));
+    }
+
+    #[test]
+    fn tires_validity_and_cold_weather_and_empty_canonical_frames_are_handled() {
+        let vehicle_id = Uuid::new_v4();
+        let source_at = Utc::now();
+        let mut notes = Vec::new();
+        let tire = decode_vehicle_telemetry_with_notes(
+            "dynamics.tires.state",
+            &TireStates {
+                states: vec![
+                    TireState {
+                        position: Some(1),
+                        status: Some(3),
+                        pressure_bar: Some(2.6),
+                        validity: Some(0),
+                    },
+                    TireState {
+                        position: Some(2),
+                        status: Some(1),
+                        pressure_bar: Some(2.9),
+                        validity: Some(1),
+                    },
+                    TireState {
+                        position: Some(3),
+                        status: Some(4),
+                        pressure_bar: None,
+                        validity: None,
+                    },
+                ],
+            }
+            .encode_to_vec(),
+            source_at,
+            vehicle_id,
+            &mut notes,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(tire.tire_fl_status.as_deref(), Some("warning_soft"));
+        assert_eq!(tire.tire_fl_valid, Some(true));
+        assert_eq!(tire.tire_fr_valid, Some(false));
+        assert_eq!(tire.tire_fr_psi, None);
+        assert_eq!(tire.tire_rl_status.as_deref(), Some("warning_puncture"));
+        assert_eq!(tire.tire_rl_valid, Some(true));
+
+        let context = crate::ingestion::worker::ActiveSessionContext::default();
+        let cold_varint = ColdWeatherSoc {
+            available_soc_pct: Some(72),
+            cold_limited_soc_pct: Some(6),
+            cold_range_impact_km: Some(18),
+        }
+        .encode_to_vec();
+        let Snapshot::Cold {
+            available,
+            limited,
+            impact_km,
+        } = Snapshot::decode(
+            "energy_edge_compute.graphs.cold_weather_soc",
+            &cold_varint,
+            &context,
+        )
+        .unwrap()
+        else {
+            panic!("expected cold weather snapshot");
+        };
+        assert_eq!(available, Some(72));
+        assert_eq!(limited, Some(6));
+        assert_eq!(impact_km, Some(18.0));
+
+        let cold_float = ColdWeatherSocFloatFallback {
+            available_soc_pct: Some(70),
+            cold_limited_soc_pct: Some(5),
+            cold_range_impact_km: Some(12.5),
+        }
+        .encode_to_vec();
+        let Snapshot::Cold { impact_km, .. } = Snapshot::decode(
+            "energy_edge_compute.graphs.cold_weather_soc",
+            &cold_float,
+            &context,
+        )
+        .unwrap()
+        else {
+            panic!("expected float fallback cold weather snapshot");
+        };
+        assert_eq!(impact_km, Some(12.5));
+
+        for topic in [
+            "vehicle.power.state",
+            "dynamics.vehicle.gnss",
+            "dynamics.vehicle.odometer",
+            "dynamics.vehicle.gear",
+            "comfort.cabin.defrost_defog_status",
+        ] {
+            assert!(
+                decode_vehicle_telemetry(topic, &[], source_at, vehicle_id)
+                    .unwrap()
+                    .is_none(),
+                "empty {topic} frame must not fail"
+            );
+        }
     }
 
     #[test]
@@ -2453,7 +2911,7 @@ mod tests {
         assert_eq!(
             ChargingTimeEstimation::decode(unknown.as_slice())
                 .unwrap()
-                .remaining_seconds,
+                .remaining_minutes,
             None
         );
         let status = ChargingStatus::decode(unknown.as_slice()).unwrap();
@@ -2716,5 +3174,15 @@ const LOCK_FIELDS: &[BodyField] = &[
         position: 9,
         name: "side_bin_right_locked",
         access: |event| &mut event.side_bin_right_locked,
+    },
+    BodyField {
+        position: 14,
+        name: "gear_guard_locked",
+        access: |event| &mut event.gear_guard_locked,
+    },
+    BodyField {
+        position: 15,
+        name: "tonneau_locked",
+        access: |event| &mut event.tonneau_locked,
     },
 ];
