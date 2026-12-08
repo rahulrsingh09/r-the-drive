@@ -4,6 +4,8 @@ import {
   batteryHealthPct,
   closures,
   missedCharges,
+  parallaxRows,
+  parallaxSummary,
   sampleBars,
   statusFlag,
   tireReadings,
@@ -102,5 +104,26 @@ describe('Car tab model', () => {
     expect(missedCharges({ vehicle_id: 'v', lookback_days: 30, gaps: [
       { id: 'a', started_at: '', ended_at: '', soc_start: 40, soc_end: 60 },
     ] }, false)).toMatchObject({ state: 'warn', value: '1 possible' });
+  });
+
+  it('builds Parallax stream, network, efficiency, cold reserve, and Gear Guard rows', () => {
+    const health = {
+      extended_telemetry: {
+        parallax: { status: 'connected', last_frame_at: null, last_meaningful_frame_at: null, reconnect_count: 0, decode_error_count: 0, empty_frame_count: 0, ambiguity_count: 0, last_error: null },
+        network: { source_at: '', wifi_connected: true, wifi_rssi_dbm: -58, wifi_link_speed_mbps: 72, wifi_frequency_mhz: null, wifi_channel_width_mhz: null, cellular_access_technology: 'LTE', cellular_signal_dbm: -94 },
+        efficiency: { source_at: '', reference_wh_per_km: 177, learned_wh_per_km: 182, mode_ranges_km: {} },
+        cold_weather: { source_at: '', available_soc_pct: 74, cold_limited_soc_pct: 0, cold_range_impact_km: 0 },
+      },
+    } as unknown as VehicleHealth;
+    expect(parallaxSummary(health)).toEqual({ state: 'ok', badge: 'Connected' });
+    const rows = parallaxRows(status({ gear_guard_locked: true }), health);
+    expect(rows.map((r) => [r.label, r.value])).toEqual([
+      ['Parallax stream', 'Connected'],
+      ['Wi-Fi (Parallax)', '-58 dBm'],
+      ['Cellular (Parallax)', '-94 dBm'],
+      ['Learned efficiency', '293 Wh/mi'],
+      ['Cold-weather reserve', '0% limited'],
+      ['Gear Guard', 'Armed'],
+    ]);
   });
 });

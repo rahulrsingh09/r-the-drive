@@ -45,6 +45,9 @@ vi.mock('../components/feedback/toast', () => ({ emitToast: vi.fn() }));
 vi.mock('../features/r-experience/RVehicleOrbit', () => ({
   RVehicleTurn: ({ label }: { label: string }) => <div role="slider" aria-label={label} aria-valuenow={260} />,
 }));
+vi.mock('../features/r-experience/RVehicleOverhead', () => ({
+  RVehicleOverhead: ({ fallback }: { fallback: React.ReactNode }) => <>{fallback}</>,
+}));
 vi.mock('@panda/hooks', () => ({
   useResolvedVehicleSelection: () => ({
     authReady: true,
@@ -262,5 +265,12 @@ describe('R vehicle health', () => {
     mocks.gaps = [gap];
     render(<RMissedDriveBanner vehicleId="veh-1" />);
     expect(screen.getByRole('link', { name: /1 possible missed drive/ })).toHaveAttribute('href', '/vehicle-health');
+  });
+
+  it('shows the Parallax telemetry section with connected status', () => {
+    render(<RVehicleHealth />);
+    const parallax = screen.getByRole('region', { name: 'Parallax telemetry' });
+    expect(within(parallax).getByText('Live telemetry diagnostics')).toBeInTheDocument();
+    expect(within(parallax).getAllByText('Connected').length).toBeGreaterThanOrEqual(1);
   });
 });

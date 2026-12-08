@@ -289,3 +289,63 @@ export function missedCharges(data: ChargeGapsResponse | undefined, failed: bool
   if (count === 0) return { state: 'ok', value: 'None found', checked };
   return { state: 'warn', value: `${count} possible`, checked };
 }
+
+const KM_PER_MILE = 1.609344;
+
+export function parallaxSummary(health: VehicleHealth | null | undefined): { state: RowState; badge: string } {
+  const parallax = health?.extended_telemetry?.parallax;
+  if (!parallax) return { state: 'none', badge: 'Waiting for stream' };
+  const raw = parallax.status.trim().toLowerCase();
+  if (/^(connected|active|ok|live|healthy)$/i.test(raw)) return { state: 'ok', badge: 'Connected' };
+  if (/warn|stale|reconnect|degraded|error/i.test(raw)) return { state: 'warn', badge: titleCase(raw) };
+  return { state: 'none', badge: titleCase(raw) || NOT_REPORTED };
+}
+
+export function parallaxRows(status: VehicleStatus | null | undefined, health: VehicleHealth | null | undefined): StatusRow[] {
+  const ext = health?.extended_telemetry;
+  const p = ext?.parallax;
+  const summary = parallaxSummary(health);
+  const net = ext?.network;
+  const eff = ext?.efficiency;
+  const cold = ext?.cold_weather;
+
+  const streamDetailParts: string[] = [];
+  if (p?.reconnect_count) streamDetailParts.push(`${p.reconnect_count} reconnects`);
+  if (p?.decode_error_count) streamDetailParts.push(`${p.decode_error_count} decode errors`);
+  const streamRow: StatusRow = p
+    ? { key: 'parallax-stream', label: 'Parallax stream', state: summary.state, value: summary.badge, detail: streamDetailParts.join(' · ') || undefined }
+    : { key: 'parallax-stream', label: 'Parallax stream', state: 'none', value: NOT_REPORTED };
+
+  const wifiRssi = finite(net?.wifi_rssi_dbm);
+  const wifiSpeed = finite(net?.wifi_link_speed_mbps);
+  const wifiRow: StatusRow = net?.wifi_connected
+    ? { key: 'parallax-wifi', label: 'Wi-Fi (Parallax)', state: 'ok', value: wifiRssi != null ? `${Math.round(wifiRssi)} dBm` : 'Connected', detail: wifiSpeed != null ? `${Math.round(wifiSpeed)} Mbps link` : undefined }
+    : net?.wifi_connected === false
+      ? { key: 'parallax-wifi', label: 'Wi-Fi (Parallax)', state: 'none', value: 'Disconnected' }
+      : { key: 'parallax-wifi', label: 'Wi-Fi (Parallax)', state: 'none', value: NOT_REPORTED };
+
+  const cellDbm = finite(net?.cellular_signal_dbm);
+  const cellRow: StatusRow = cellDbm != null || net?.cellular_access_technology
+    ? { key: 'parallax-cell', label: 'Cellular (Parallax)', state: cellDbm != null && cellDbm < -112 ? 'warn' : 'ok', value: cellDbm != null ? `${Math.round(cellDbm)} dBm` : 'Online', detail: net?.cellular_access_technology ?? undefined }
+    : { key: 'parallax-cell', label: 'Cellular (Parallax)', state: 'none', value: NOT_REPORTED };
+
+  const learnedWhMi = finite(eff?.learned_wh_per_km) ? Math.round(eff!.learned_wh_per_km! * KM_PER_MILE) : null;
+  const refWhMi = finite(eff?.reference_wh_per_km) ? Math.round(eff!.reference_wh_per_km! * KM_PER_MILE) : null;
+  const effRow: StatusRow = learnedWhMi != null
+    ? { key: 'parallax-eff', label: 'Learned efficiency', state: 'ok', value: `${learnedWhMi} Wh/mi`, detail: refWhMi != null ? `Ref ${refWhMi} Wh/mi` : undefined }
+    : { key: 'parallax-eff', label: 'Learned efficiency', state: 'none', value: NOT_REPORTED };
+
+  const coldPct = finite(cold?.cold_limited_soc_pct);
+  const availPct = finite(cold?.available_soc_pct);
+  const coldRow: StatusRow = cold
+    ? { key: 'parallax-cold', label: 'Cold-weather reserve', state: coldPct != null && coldPct > 0 ? 'warn' : 'ok', value: coldPct != null ? `${Math.round(coldPct)}% limited` : '0% (None)', detail: availPct != null ? `${Math.round(availPct)}% usable now` : undefined }
+    : { key: 'parallax-cold', label: 'Cold-weather reserve', state: 'none', value: NOT_REPORTED };
+
+  const ggLocked = statusFlag(status, 'gear_guard_locked');
+  const ggStatus = status?.gear_guard_video_status?.trim() || null;
+  const ggRow: StatusRow = ggLocked === null && !ggStatus
+    ? { key: 'parallax-gg', label: 'Gear Guard', state: 'none', value: NOT_REPORTED }
+    : { key: 'parallax-gg', label: 'Gear Guard', state: ggLocked === false ? 'warn' : 'ok', value: ggLocked === true ? 'Armed' : ggLocked === false ? 'Disarmed' : 'Reported', detail: ggStatus ? titleCase(ggStatus) : undefined };
+
+  return [streamRow, wifiRow, cellRow, effRow, coldRow, ggRow];
+}

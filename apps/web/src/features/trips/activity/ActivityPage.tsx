@@ -20,6 +20,7 @@ import {
 import type { ActivityRoadTrip } from './activityModel';
 import { BarStrip } from './ActivityCharts';
 import { ActivityListItem, type ActivityItemSelection } from './ActivityListItem';
+import { DayRhythmStrip } from './DayRhythmStrip';
 import { RoadTripDrawer, type DrawerMode } from './RoadTripDrawer';
 import { searchFilter, searchPeriod, withFilter, withoutRoadTrip, withPeriod, type ActivitySearch } from './activitySearch';
 import { DetailHeader, type DetailPosition } from './DetailHeader';
@@ -165,7 +166,7 @@ export function ActivityPage({ vehicleId, selection, search, canManage }: {
         </div>
       )
     ) : selected.kind === 'trip' ? (
-      <TripDetailPane key={selected.id} tripId={selected.id} vehicleId={vehicleId} routePreview={activity.routes.get(selected.id) ?? null} header={header} />
+      <TripDetailPane key={selected.id} tripId={selected.id} vehicleId={vehicleId} routePreview={activity.routes.get(selected.id) ?? null} allTrips={activity.data.trips} header={header} />
     ) : (
       <ChargeDetailPane key={selected.id} sessionId={selected.id} vehicleId={vehicleId} canManage={canManage} charges={activity.data.charges} header={header} />
     )
@@ -387,6 +388,9 @@ function ActivityList({ data, items, options, search, selected, loading, error, 
                 <h3>{dayLabel(group.day, options.today)}</h3>
                 <span className="num">{[group.miles ? `${n1(group.miles)} mi` : '', group.kwh ? `+${n0(group.kwh)} kWh` : ''].filter(Boolean).join(' · ')}</span>
               </div>
+              {options.filter === 'all' && !options.place ? (
+                <DayRhythmStrip day={group.day} items={group.items} selected={selected} search={search} onSelect={onSelect} />
+              ) : null}
               <div className="r-act-list">
                 {group.items.map((item) => (
                   <ActivityListItem

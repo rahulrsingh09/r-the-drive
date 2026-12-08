@@ -8,12 +8,13 @@ import { getUnitPreferences } from '@panda/ui/lib/utils';
 import { useEfficiencyUnit } from '../../r-experience/efficiencyUnit';
 import { savedPlaceAt } from '../../../lib/placeNames';
 import { redactTripTitle, usePrivacyMode } from '../../privacy/privacyMode';
-import { duration, n0, n1, shortPlace, SHORT_TRIP_MI, toActivityTrip, tripTitle, type RouteCoordinate } from '../activity/activityModel';
-import { LineChart } from '../activity/ActivityCharts';
+import { duration, n0, n1, shortPlace, SHORT_TRIP_MI, toActivityTrip, tripTitle, type ActivityTrip, type RouteCoordinate } from '../activity/activityModel';
 import { buildReplayModel, replaySamples } from '../activity/replayModel';
+import { compareRepeatRoute, tripWhySummary } from './repeatRouteModel';
 import { buildTimeline, regenEnergyKwh, summarizeElevation, temperatureText } from './tripDetailModel';
-import { createReplayStore, useReplayState, type ReplayStore } from './replayStore';
+import { createReplayStore } from './replayStore';
 import { TripReplay } from './TripReplay';
+import { TripTelemetryCharts } from './TripTelemetryCharts';
 
 /** Odometer readings closer than this to the trip distance match it. */
 const ODOMETER_MATCH_MI = 0.3;
@@ -24,18 +25,21 @@ export interface TripDetailPaneProps {
   vehicleId: string;
   /** Route preview from the Activity list, when it has one. */
   routePreview?: RouteCoordinate[] | null;
+  allTrips?: ActivityTrip[];
   header: React.ReactNode;
 }
 
-/** Trip detail (v5): replay map, hero, odometer check, battery chart and details. */
-export function TripDetailPane({ tripId, vehicleId, routePreview = null, header }: TripDetailPaneProps) {
+/** Trip detail (v5): replay map, hero, repeat-route comparison, odometer check, synced charts and details. */
+export function TripDetailPane({ tripId, vehicleId, routePreview = null, allTrips = [], header }: TripDetailPaneProps) {
   const detail = useTripDetailData(tripId, vehicleId);
   const places = useSavedPlaces();
   const efficiency = useEfficiencyUnit();
   const globalRedacted = usePrivacyMode();
   const [localRedacted, setLocalRedacted] = React.useState(false);
+  const [showCompare, setShowCompare] = React.useState(false);
   React.useEffect(() => {
     setLocalRedacted(false);
+    setShowCompare(false);
   }, [tripId]);
   const redacted = globalRedacted || localRedacted;
   const detailData = detail.data?.trip?.id === tripId ? detail.data : undefined;
@@ -92,6 +96,10 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, header 
     redacted,
   );
   const measuredEfficiency = trip.whPerMile != null && trip.miles >= SHORT_TRIP_MI ? efficiency.format(trip.whPerMile) : null;
+  const whyLine = tripWhySummary({ outsideC: outside, elevation, regenKwh: regen });
+  const repeatCmp = allTrips.length > 1 ? compareRepeatRoute(trip, allTrips) : null;
+  const repeatPctAbs = repeatCmp ? Math.round(Math.abs(repeatCmp.pctDiff)) : 0;
+  const repeatBestEff = repeatCmp?.bestTrip.whPerMile != null ? efficiency.format(repeatCmp.bestTrip.whPerMile) : null;
 
   const details: Array<[string, string]> = [
     ['Energy used', trip.trip.energy_used_kwh != null ? `${n1(trip.trip.energy_used_kwh)} kWh` : '–'],
@@ -132,6 +140,33 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, header 
           <div><p className="r-act-label">Battery used</p><p className="v num">{used != null ? <>{n0(used)}<small>%</small></> : '–'}</p></div>
         </div>
 
+        {whyLine ? <p className="r-act-why-line" data-trip-why>{whyLine}</p> : null}
+
+        {repeatCmp ? (
+          <div className="r-route-cmp" data-repeat-route>
+            <div className="r-route-cmp-row">
+              <span>
+                {repeatCmp.count} drives on this route ·{' '}
+                {repeatPctAbs === 0
+                  ? 'matching your usual efficiency'
+                  : repeatCmp.pctDiff < 0
+                    ? <strong className="is-good">{repeatPctAbs}% more efficient than usual</strong>
+                    : <strong className="is-high">{repeatPctAbs}% higher use than usual</strong>}
+              </span>
+              {repeatBestEff ? (
+                <button type="button" className="r-cmp-btn" aria-pressed={showCompare} onClick={() => setShowCompare((v) => !v)}>
+                  Compare with best
+                </button>
+              ) : null}
+            </div>
+            {showCompare && repeatBestEff ? (
+              <p className="r-route-cmp-best">
+                Personal best: <strong>{repeatBestEff} {efficiency.label}</strong> ({repeatCmp.bestDateLabel} · {duration(repeatCmp.bestTrip.minutes)}).
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         <h2 className="r-act-h2">Odometer check</h2>
         <section className="r-act-card pad" data-odometer-check>
           <div className="r-act-odo">
@@ -147,10 +182,14 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, header 
           <p className="r-act-note">Odometer miles, start to end of this trip. The trip distance comes from the route.</p>
         </section>
 
-        <h2 className="r-act-h2">Battery</h2>
-        <section className="r-act-card pad">
-          <TripBatteryChart store={store} total={model.totalMinutes} battery={model.battery} start={trip.start} socStart={trip.socStart} socEnd={trip.socEnd} />
-        </section>
+        <TripTelemetryCharts
+          store={store}
+          model={model}
+          timeline={timeline}
+          start={trip.start}
+          socStart={trip.socStart}
+          socEnd={trip.socEnd}
+        />
 
         <h2 className="r-act-h2">Details</h2>
         <dl className="r-act-card r-act-kv" data-trip-details>
@@ -159,37 +198,5 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, header 
         {approximate.length ? <p className="r-act-note">{approximate.join(' and ')} is the nearest town, not an address.</p> : null}
       </div>
     </div>
-  );
-}
-
-/** Battery level during the trip. The cursor follows the replay. */
-function TripBatteryChart({ store, total, battery, start, socStart, socEnd }: {
-  store: ReplayStore;
-  total: number;
-  battery: Array<[number, number]>;
-  start: Date;
-  socStart: number | null;
-  socEnd: number | null;
-}) {
-  const state = useReplayState(store);
-  const time = (minute: number) => formatAppTime(start.getTime() + minute * 60_000);
-  if (battery.length < 2) return <p className="r-act-empty">No battery samples for this trip.</p>;
-  const first = battery[0]!;
-  const last = battery.at(-1)!;
-  const showCursor = state.playing || state.minute < total;
-  return (
-    <LineChart
-      label={`Battery level during the trip, ${n0(socStart ?? first[1])}% to ${n0(socEnd ?? last[1])}%`}
-      points={battery.map(([minute, value]) => ({ x: minute, y: value, tip: `${n0(value)}% · ${time(minute)}` }))}
-      yDomain={[0, 100]}
-      ticks={[0, 50, 100]}
-      tickFormat={(value) => `${value}%`}
-      color="var(--r-act-accent)"
-      area
-      xLabels={[[first[0], time(first[0]), 'start'], [last[0], time(last[0]), 'end']]}
-      endLabels={[`${n0(first[1])}%`, `${n0(last[1])}%`]}
-      cursorX={showCursor ? state.minute : null}
-      testId="trip-battery-chart"
-    />
   );
 }

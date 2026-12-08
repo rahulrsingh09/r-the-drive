@@ -37,8 +37,10 @@ import { getFeedHealthIssue } from '../../components/layout/vehicleConnection';
 import { emitToast } from '../../components/feedback/toast';
 import { RAppLayout, RPageActions } from './RAppLayout';
 import { RMissedDrives } from './RMissedDrives';
+import { RParallaxCard } from './RParallaxCard';
 import { RSettingsEntry } from './RSettingsNavigation';
 import { RVehicleTurn } from './RVehicleOrbit';
+import { RVehicleOverhead } from './RVehicleOverhead';
 import { vehicleReading } from './readings';
 import { vehicleLockReading } from './vehicleLockReading';
 import './r-health.css';
@@ -137,7 +139,7 @@ function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHeal
 
           <section className="r-car-section" aria-labelledby="r-car-tires">
             <h2 id="r-car-tires">Tires</h2>
-            <TiresTopDown tires={tires} targetPsi={targetPsi} />
+            <TiresTopDown vehicle={vehicle} tires={tires} targetPsi={targetPsi} />
           </section>
 
           <section className="r-car-section" aria-labelledby="r-car-closures">
@@ -158,6 +160,8 @@ function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHeal
             <h2 id="r-car-vehicle-health">Vehicle health</h2>
             <StatusList rows={vehicleHealthRows(status, health, tires)} />
           </section>
+
+          <RParallaxCard status={status} health={health} />
 
           <section className="r-car-section" aria-labelledby="r-car-data-health">
             <h2 id="r-car-data-health">Data health</h2>
@@ -220,7 +224,11 @@ function pressureParts(psi: number | null) {
   return { value: formatNumber(psi, 1), unit: 'psi' };
 }
 
-function TiresTopDown({ tires, targetPsi }: { tires: TireReading[]; targetPsi: number }) {
+function TiresTopDown({ vehicle, tires, targetPsi }: {
+  vehicle: Pick<Vehicle, 'id' | 'model' | 'images'>;
+  tires: TireReading[];
+  targetPsi: number;
+}) {
   const byPosition = Object.fromEntries(tires.map(tire => [tire.position, tire])) as Record<TireReading['position'], TireReading>;
   const tire = (position: TireReading['position']) => {
     const reading = byPosition[position];
@@ -234,18 +242,23 @@ function TiresTopDown({ tires, targetPsi }: { tires: TireReading[]; targetPsi: n
     );
   };
   const wheel = (tone: TireReading['tone']) => (tone === 'success' ? 'good' : tone === 'neutral' ? 'none' : 'warn');
+  const svgFallback = (
+    <svg viewBox="0 0 120 220" aria-hidden="true" className="r-car-body">
+      <rect className="r-car-body-shell" x="22" y="8" width="76" height="204" rx="30" />
+      <rect className="r-car-body-glass" x="32" y="52" width="56" height="46" rx="10" />
+      <rect className="r-car-body-glass" x="32" y="128" width="56" height="40" rx="10" />
+      {([[10, 36, 'fl'], [98, 36, 'fr'], [10, 150, 'rl'], [98, 150, 'rr']] as const).map(([x, y, position]) => (
+        <rect key={position} className="r-car-wheel" data-state={wheel(byPosition[position].tone)} x={x} y={y} width="12" height="34" rx="5" />
+      ))}
+    </svg>
+  );
   return (
     <div className="r-car-card r-car-pad">
       <div className="r-car-topdown">
         <div className="r-car-tcol">{tire('fl')}{tire('rl')}</div>
-        <svg viewBox="0 0 120 220" aria-hidden="true" className="r-car-body">
-          <rect className="r-car-body-shell" x="22" y="8" width="76" height="204" rx="30" />
-          <rect className="r-car-body-glass" x="32" y="52" width="56" height="46" rx="10" />
-          <rect className="r-car-body-glass" x="32" y="128" width="56" height="40" rx="10" />
-          {([[10, 36, 'fl'], [98, 36, 'fr'], [10, 150, 'rl'], [98, 150, 'rr']] as const).map(([x, y, position]) => (
-            <rect key={position} className="r-car-wheel" data-state={wheel(byPosition[position].tone)} x={x} y={y} width="12" height="34" rx="5" />
-          ))}
-        </svg>
+        <div className="r-car-overhead-wrap">
+          <RVehicleOverhead vehicle={vehicle} fallback={svgFallback} />
+        </div>
         <div className="r-car-tcol">{tire('fr')}{tire('rr')}</div>
       </div>
       <p className="r-car-note">Target {targetPsi} psi</p>
