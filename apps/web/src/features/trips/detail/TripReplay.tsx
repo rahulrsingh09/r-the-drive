@@ -48,6 +48,7 @@ export function TripReplay({
     <div className="r-act-replay" data-trip-replay>
       <RouteReplayMap
         route={redactedResult.route}
+        routeSegments={effectiveRedacted || !model.segments.length ? undefined : model.segments}
         progress={effectiveRedacted ? null : reading.fraction}
         mode={isDark ? 'dark' : 'light'}
         basemapConfig={basemap.data}
@@ -111,11 +112,22 @@ export function TripReplay({
           onChange={(value) => store.setSpeed(Number(value) as typeof REPLAY_SPEEDS[number])}
         />
       </div>
-      <dl className="r-act-rp-read" data-replay-readout>
+      <dl className={`r-act-rp-read${reading.powerKw != null ? ' r-act-rp-read-5' : ''}`} data-replay-readout>
         <div><dt>Time</dt><dd className="num" data-readout="time">{formatAppTime(startedAt.getTime() + state.minute * 60_000)}</dd></div>
         <div><dt>Distance</dt><dd className="num" data-readout="distance">{n1(reading.miles)} mi</dd></div>
         <div><dt>Battery</dt><dd className="num" data-readout="battery">{reading.battery != null ? `${n0(reading.battery)}%` : '–'}</dd></div>
         <div><dt>Speed</dt><dd className="num" data-readout="speed">{reading.mph != null ? `${n0(reading.mph)} mph` : '–'}</dd></div>
+        {reading.powerKw != null ? (
+          <div>
+            <dt>Output</dt>
+            <dd
+              className={`num r-act-out-${reading.drawKind ?? 'cruise'}`}
+              data-readout="output"
+            >
+              {reading.drawKind === 'regen' ? `Regen ${n0(reading.powerKw)} kW` : `${n0(reading.powerKw)} kW`}
+            </dd>
+          </div>
+        ) : null}
       </dl>
       <p className="r-act-note">
         Replay uses the car&apos;s own timestamped positions. Speed is distance over time. Use two fingers, or Ctrl and scroll, to move the map.

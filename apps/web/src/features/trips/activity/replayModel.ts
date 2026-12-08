@@ -9,6 +9,15 @@ export interface ReplaySample {
   lat: number | null;
   lng: number | null;
   battery: number | null;
+  powerKw?: number | null;
+  regenKw?: number | null;
+}
+
+export type RouteDrawKind = 'regen' | 'cruise' | 'high';
+
+export interface RouteSegment {
+  coordinates: RouteCoordinate[];
+  kind: RouteDrawKind;
 }
 
 export const REPLAY_SPEEDS = [30, 60, 240] as const;
@@ -17,6 +26,18 @@ export type ReplaySpeed = typeof REPLAY_SPEEDS[number];
 export const SPEED_WINDOW_MIN = 5;
 const MAX_ROUTE_VERTICES = 400;
 
+export function classifyDrawKind(powerKw: number | null | undefined, regenKw: number | null | undefined): RouteDrawKind {
+  if ((regenKw != null && Math.abs(regenKw) >= 1) || (powerKw != null && powerKw <= -1)) return 'regen';
+  if (powerKw != null && powerKw >= 35) return 'high';
+  return 'cruise';
+}
+
+function netPowerKw(powerKw: number | null | undefined, regenKw: number | null | undefined): number | null {
+  if (regenKw != null && Number.isFinite(regenKw) && Math.abs(regenKw) >= 0.5) return -Math.abs(regenKw);
+  if (powerKw != null && Number.isFinite(powerKw)) return powerKw;
+  return null;
+}
+
 export function replaySamples(samples: TripDetailSamples | null | undefined): ReplaySample[] {
   if (!samples?.elapsed_s?.length) return [];
   return samples.elapsed_s.map((seconds, index) => ({
@@ -24,6 +45,8 @@ export function replaySamples(samples: TripDetailSamples | null | undefined): Re
     lat: samples.lat?.[index] ?? null,
     lng: samples.lng?.[index] ?? null,
     battery: samples.battery_level?.[index] ?? null,
+    powerKw: samples.estimated_net_power_kw?.[index] ?? samples.power_kw?.[index] ?? null,
+    regenKw: samples.regen_power_kw?.[index] ?? null,
   }));
 }
 
@@ -111,11 +134,58 @@ export function valueAt(series: Array<[number, number]>, minute: number): number
 
 export interface ReplayModel {
   route: RouteCoordinate[];
+  segments: RouteSegment[];
   timeline: ReplayTimeline;
   totalMinutes: number;
   battery: Array<[number, number]>;
+  power: Array<[number, number]>;
   /** Trip miles at a fractional route index. */
   milesAt: (fraction: number) => number;
+}
+
+function buildRouteSegments(route: RouteCoordinate[], timeline: ReplayTimeline, samples: ReplaySample[]): RouteSegment[] {
+  if (route.length < 2) return [];
+  const powerSamples = samples
+    .map((sample) => ({ minute: sample.minute, net: netPowerKw(sample.powerKw, sample.regenKw), kind: classifyDrawKind(sample.powerKw, sample.regenKw) }))
+    .filter((sample) => sample.net != null);
+  if (powerSamples.length === 0) return [];
+
+  const kindForVertex = (vertex: number): RouteDrawKind => {
+    // Estimate the minute at this vertex from the monotonic timeline, then find nearest power reading.
+    let estMin = 0;
+    if (timeline.length >= 2) {
+      let found = false;
+      for (let i = 1; i < timeline.length; i += 1) {
+        const [m0, v0] = timeline[i - 1]!;
+        const [m1, v1] = timeline[i]!;
+        if (v1 >= vertex) {
+          estMin = m0 + ((m1 - m0) * (vertex - v0)) / ((v1 - v0) || 1);
+          found = true;
+          break;
+        }
+      }
+      if (!found) estMin = timeline.at(-1)![0];
+    }
+    let best = powerSamples[0]!;
+    let bestDist = Math.abs(best.minute - estMin);
+    for (let i = 1; i < powerSamples.length; i += 1) {
+      const dist = Math.abs(powerSamples[i]!.minute - estMin);
+      if (dist < bestDist) { bestDist = dist; best = powerSamples[i]!; }
+    }
+    return best.kind;
+  };
+
+  const segments: RouteSegment[] = [];
+  for (let i = 0; i < route.length - 1; i += 1) {
+    const kind = kindForVertex(i + 0.5);
+    const prev = segments.at(-1);
+    if (prev && prev.kind === kind) {
+      prev.coordinates.push(route[i + 1]!);
+    } else {
+      segments.push({ kind, coordinates: [route[i]!, route[i + 1]!] });
+    }
+  }
+  return segments;
 }
 
 export function buildReplayModel(preview: RouteCoordinate[] | null | undefined, samples: ReplaySample[], totalMinutes: number, tripMiles: number): ReplayModel {
@@ -124,8 +194,15 @@ export function buildReplayModel(preview: RouteCoordinate[] | null | undefined, 
   const lengths = routeLengths(route);
   const scale = tripMiles / (lengths.at(-1) || 1);
   return {
-    route, timeline, totalMinutes,
+    route,
+    segments: buildRouteSegments(route, timeline, samples),
+    timeline,
+    totalMinutes,
     battery: samples.flatMap((sample) => (sample.battery != null ? [[sample.minute, sample.battery] as [number, number]] : [])),
+    power: samples.flatMap((sample) => {
+      const net = netPowerKw(sample.powerKw, sample.regenKw);
+      return net != null ? [[sample.minute, net] as [number, number]] : [];
+    }),
     milesAt: (fraction) => {
       if (route.length < 2) return 0;
       const index = Math.max(0, Math.min(lengths.length - 1, Math.floor(fraction)));
@@ -141,6 +218,8 @@ export interface ReplayReading {
   battery: number | null;
   /** Distance over the last 5 minutes; null at the ends. */
   mph: number | null;
+  powerKw: number | null;
+  drawKind: RouteDrawKind | null;
 }
 
 export function readingAt(model: ReplayModel, minute: number): ReplayReading {
@@ -149,5 +228,13 @@ export function readingAt(model: ReplayModel, minute: number): ReplayReading {
   const hours = (minute - earlier) / 60;
   const mph = minute > 0 && minute < model.totalMinutes && hours > 0
     ? Math.max(0, (model.milesAt(fraction) - model.milesAt(indexAt(model.timeline, earlier))) / hours) : null;
-  return { fraction, miles: model.milesAt(fraction), battery: valueAt(model.battery, minute), mph };
+  const powerKw = valueAt(model.power, minute);
+  return {
+    fraction,
+    miles: model.milesAt(fraction),
+    battery: valueAt(model.battery, minute),
+    mph,
+    powerKw,
+    drawKind: powerKw == null ? null : classifyDrawKind(powerKw, powerKw < 0 ? powerKw : null),
+  };
 }

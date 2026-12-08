@@ -6,8 +6,17 @@ import { reportClientError } from '../lib/clientDiagnostics';
 /** A route vertex: [longitude, latitude]. */
 export type RouteCoordinate = [number, number];
 
+export type RouteDrawKind = 'regen' | 'cruise' | 'high';
+
+export interface RouteReplaySegment {
+  coordinates: RouteCoordinate[];
+  kind: RouteDrawKind;
+}
+
 export interface RouteReplayMapProps {
   route: RouteCoordinate[];
+  /** Optional efficiency/regen color-coded segments matching the route shape. */
+  routeSegments?: RouteReplaySegment[] | undefined;
   /**
    * Replay position as a fractional route vertex index. Null, 0 or the last
    * index shows the whole route without the moving marker.
@@ -80,8 +89,22 @@ function bounds(route: RouteCoordinate[]): [[number, number], [number, number]] 
  * Liberty). Two-finger or Ctrl+scroll gestures move the map, so the page
  * scrolls normally. A moving marker and a drawn line follow `progress`.
  */
+function routeGeoJson(route: RouteCoordinate[], segments?: RouteReplaySegment[]) {
+  if (segments && segments.length > 0) {
+    return {
+      type: 'FeatureCollection',
+      features: segments.map((segment) => ({
+        type: 'Feature',
+        properties: { kind: segment.kind },
+        geometry: { type: 'LineString', coordinates: segment.coordinates },
+      })),
+    };
+  }
+  return lineFeature(route);
+}
+
 export function RouteReplayMap({
-  route, progress = null, mode = 'dark', basemapConfig, accessToken = null, height = 320, className, label = 'Trip route map',
+  route, routeSegments, progress = null, mode = 'dark', basemapConfig, accessToken = null, height = 320, className, label = 'Trip route map',
   redacted = false, fullyHidden = false,
   mapLoader = loadMapLibre, styleLoader = loadLibertyStyle,
 }: RouteReplayMapProps) {
@@ -91,7 +114,10 @@ export function RouteReplayMap({
   const loadedRef = React.useRef(false);
   const shownRef = React.useRef(false);
   const progressRef = React.useRef(progress);
+  const segmentsRef = React.useRef(routeSegments);
   const tokenRef = React.useRef(accessToken);
+  progressRef.current = progress;
+  segmentsRef.current = routeSegments;
   tokenRef.current = accessToken;
   const [failed, setFailed] = React.useState(false);
   const routeKey = route.length > 1 ? `${route.length}:${route[0]!.join(',')}:${route.at(-1)!.join(',')}` : '';
@@ -122,6 +148,13 @@ export function RouteReplayMap({
     progressRef.current = progress;
     applyProgress();
   }, [progress, applyProgress]);
+
+  React.useEffect(() => {
+    segmentsRef.current = routeSegments;
+    const map = mapRef.current;
+    if (!map || !loadedRef.current || route.length < 2) return;
+    map.getSource('replay-route')?.setData(routeGeoJson(route, routeSegments));
+  }, [route, routeSegments]);
 
   React.useEffect(() => {
     const element = containerRef.current;
@@ -174,8 +207,10 @@ export function RouteReplayMap({
         map.on('load', () => {
           if (cancelled) return;
           const accent = cssColor('--rm-chart-accent', '#f2c14e');
+          const regen = cssColor('--rm-status-positive', '#199e70');
+          const high = cssColor('--rm-status-warning', '#d95926');
           const ink = cssColor('--rm-bg-surface', mode === 'dark' ? '#101212' : '#ffffff');
-          map.addSource('replay-route', { type: 'geojson', data: lineFeature(route) });
+          map.addSource('replay-route', { type: 'geojson', data: routeGeoJson(route, segmentsRef.current) });
           map.addSource('replay-done', { type: 'geojson', data: lineFeature([route[0]!, route[0]!]) });
           map.addSource('replay-ends', {
             type: 'geojson',
@@ -189,7 +224,17 @@ export function RouteReplayMap({
           });
           const lineLayout = { 'line-cap': 'round', 'line-join': 'round' };
           map.addLayer({ id: 'replay-route-case', type: 'line', source: 'replay-route', layout: lineLayout, paint: { 'line-color': ink, 'line-width': 9, 'line-opacity': 0.7 } });
-          map.addLayer({ id: 'replay-route-line', type: 'line', source: 'replay-route', layout: lineLayout, paint: { 'line-color': accent, 'line-width': 5, 'line-opacity': 1 } });
+          map.addLayer({
+            id: 'replay-route-line',
+            type: 'line',
+            source: 'replay-route',
+            layout: lineLayout,
+            paint: {
+              'line-color': ['match', ['get', 'kind'], 'regen', regen, 'high', high, accent],
+              'line-width': 5,
+              'line-opacity': 1,
+            },
+          });
           map.addLayer({ id: 'replay-done-line', type: 'line', source: 'replay-done', layout: lineLayout, paint: { 'line-color': accent, 'line-width': 6 } });
           map.addLayer({
             id: 'replay-ends', type: 'circle', source: 'replay-ends',
@@ -252,6 +297,27 @@ export function RouteReplayMap({
         >
           Locations redacted
         </span>
+      ) : null}
+      {routeSegments && routeSegments.length > 0 && !failed && !fullyHidden ? (
+        <div
+          data-map-power-legend
+          style={{
+            position: 'absolute', zIndex: 2, right: 8, bottom: 8, display: 'inline-flex', gap: 9, padding: '4px 9px',
+            borderRadius: 999, fontSize: 10.5, fontWeight: 600, color: 'var(--rm-text-secondary)',
+            background: 'color-mix(in srgb, var(--rm-bg-surface) 82%, transparent)',
+            border: '1px solid var(--rm-border-default)', pointerEvents: 'none',
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <i style={{ width: 8, height: 3, borderRadius: 2, background: 'var(--rm-status-positive, #199e70)', display: 'inline-block' }} />Regen
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <i style={{ width: 8, height: 3, borderRadius: 2, background: 'var(--rm-chart-accent, #f2c14e)', display: 'inline-block' }} />Cruise
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <i style={{ width: 8, height: 3, borderRadius: 2, background: 'var(--rm-status-warning, #d95926)', display: 'inline-block' }} />High
+          </span>
+        </div>
       ) : null}
       {styleUrl ? <p
         data-map-attribution
