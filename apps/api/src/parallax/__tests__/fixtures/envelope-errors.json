@@ -34,7 +34,7 @@
     }
   },
   {
-    "error": "typed Parallax decoder rejected topic vehicle.power.state",
+    "error": "typed Parallax decoder rejected topic vehicle.power.state: failed to decode Protobuf message: PowerStateMessage.state: invalid wire type: LengthDelimited (expected Varint)",
     "input": {
       "payload": "Cv8=",
       "rvm": "vehicle.power.state"

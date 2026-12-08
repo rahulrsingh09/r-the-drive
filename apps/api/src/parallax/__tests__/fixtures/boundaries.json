@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "sessions": [
     {
       "seconds": -1,
@@ -46,6 +46,7 @@
           "energy_edge_compute.graphs.parked_energy_distributions",
           "energy_edge_compute.graphs.charge_session_breakdown",
           "energy.high_voltage.battery_state",
+          "energy.low_voltage.battery_state",
           "energy_edge_compute.graphs.charging_graph_global",
           "charging.session.time_estimation",
           "charging.session.status",
@@ -54,12 +55,18 @@
           "dynamics.vehicle.gnss",
           "dynamics.vehicle.odometer",
           "dynamics.vehicle.gear",
+          "dynamics.brakes.fluid_level",
           "body.closures.states",
           "body.locks.states",
+          "body.wipers.fluid_level",
           "dynamics.tires.state",
           "comfort.cabin.cabin_temperatures",
           "comfort.cabin.cabin_preconditioning_status",
-          "comfort.cabin.defrost_defog_status"
+          "comfort.cabin.defrost_defog_status",
+          "comfort.cabin.pet_mode_status",
+          "comfort.user_modes.state",
+          "security.alarm.state",
+          "security.video_monitoring.state"
         ],
         "vehicleId": "synthetic-vehicle"
       }

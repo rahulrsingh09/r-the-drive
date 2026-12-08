@@ -79,6 +79,7 @@ fn canonical_cases() -> Vec<(String, String, Vec<u8>)> {
                 latitude: lat,
                 longitude: lon,
                 altitude_m: alt,
+                ..Default::default()
             }
             .encode_to_vec(),
         );
@@ -195,6 +196,7 @@ fn canonical_cases() -> Vec<(String, String, Vec<u8>)> {
                         position,
                         status,
                         pressure_bar: Some(2.5),
+                        validity: None,
                     }],
                 }
                 .encode_to_vec(),
@@ -218,6 +220,7 @@ fn canonical_cases() -> Vec<(String, String, Vec<u8>)> {
                     position: Some(1),
                     status: Some(1),
                     pressure_bar: pressure,
+                    validity: None,
                 }],
             }
             .encode_to_vec(),
@@ -235,6 +238,7 @@ fn canonical_cases() -> Vec<(String, String, Vec<u8>)> {
             format!("temperature/{cabin:?}"),
             "comfort.cabin.cabin_temperatures",
             CabinTemperatures {
+                outside_c: None,
                 cabin_c: cabin,
                 driver_c: Some(21.5),
             }
@@ -247,6 +251,7 @@ fn canonical_cases() -> Vec<(String, String, Vec<u8>)> {
             "comfort.cabin.cabin_preconditioning_status",
             PreconditioningState {
                 status: Some(status),
+                kind: None,
             }
             .encode_to_vec(),
         );

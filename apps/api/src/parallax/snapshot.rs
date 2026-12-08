@@ -30,6 +30,9 @@ pub(super) enum Snapshot {
     Parked(Vec<(&'static str, ParkedEnergyWindow)>),
     Breakdown {
         total_kwh: Option<f64>,
+        pack_kwh: Option<f64>,
+        thermal_kwh: Option<f64>,
+        active_minutes: Option<i32>,
         power_kw: Option<f64>,
         state: Option<i32>,
     },
@@ -118,17 +121,27 @@ impl Snapshot {
             "energy_edge_compute.graphs.charge_session_breakdown" => {
                 let value = ChargeBreakdown::decode(payload)?;
                 let total_kwh = f64_opt(value.total_kwh).filter(|value| *value >= 0.0);
-                // A present invalid primary power does not select the fallback.
-                let power_kw = value
-                    .current_power_kw
-                    .map(f64::from)
-                    .or_else(|| value.fallback_power_kw.map(f64::from))
-                    .filter(|value| value.is_finite() && (0.0..=500.0).contains(value));
-                if total_kwh.is_none() && power_kw.is_none() && value.charging_state.is_none() {
+                let pack_kwh = f64_opt(value.pack_kwh).filter(|value| *value >= 0.0);
+                let thermal_kwh = f64_opt(value.thermal_kwh).filter(|value| *value >= 0.0);
+                let active_minutes = value
+                    .active_charging_minutes
+                    .filter(|minutes| (0..=10_080).contains(minutes));
+                let power_kw = f64_opt(value.current_power_kw)
+                    .filter(|value| (0.0..=500.0).contains(value));
+                if total_kwh.is_none()
+                    && pack_kwh.is_none()
+                    && thermal_kwh.is_none()
+                    && active_minutes.is_none()
+                    && power_kw.is_none()
+                    && value.charging_state.is_none()
+                {
                     Self::Empty
                 } else {
                     Self::Breakdown {
                         total_kwh,
+                        pack_kwh,
+                        thermal_kwh,
+                        active_minutes,
                         power_kw,
                         state: value.charging_state,
                     }
@@ -183,10 +196,17 @@ impl Snapshot {
                     }
                 }
             }
-            "charging.session.time_estimation" => charging_schema!(ChargingTimeEstimation)
-                .remaining_seconds
-                .filter(|seconds| (0..=172_800).contains(seconds))
-                .map_or(Self::Empty, |seconds| Self::Remaining((seconds + 59) / 60)),
+            "charging.session.time_estimation" => {
+                let value = charging_schema!(ChargingTimeEstimation);
+                if value.validity != Some(1) {
+                    Self::Empty
+                } else {
+                    value
+                        .remaining_minutes
+                        .filter(|minutes| (0..=2_880).contains(minutes))
+                        .map_or(Self::Empty, Self::Remaining)
+                }
+            }
             "charging.session.status" => {
                 let value = charging_schema!(ChargingStatus);
                 let fields = [
@@ -203,12 +223,19 @@ impl Snapshot {
                     Self::Status(format!("plug={plug};display={display};evse={evse}"))
                 }
             }
-            "energy_edge_compute.graphs.cold_weather_soc" => {
-                let value = ColdWeatherSoc::decode(payload)?;
-                Self::Cold {
+            "energy_edge_compute.graphs.cold_weather_soc" => match ColdWeatherSoc::decode(payload) {
+                Ok(value) => Self::Cold {
                     available: value.available_soc_pct,
                     limited: value.cold_limited_soc_pct,
-                    impact_km: f64_opt(value.cold_range_impact_km),
+                    impact_km: value.cold_range_impact_km.map(f64::from),
+                },
+                Err(_) => {
+                    let value = ColdWeatherSocFloatFallback::decode(payload)?;
+                    Self::Cold {
+                        available: value.available_soc_pct,
+                        limited: value.cold_limited_soc_pct,
+                        impact_km: f64_opt(value.cold_range_impact_km),
+                    }
                 }
             }
             topic if is_canonical_telemetry_topic(topic) => Self::Canonical,
