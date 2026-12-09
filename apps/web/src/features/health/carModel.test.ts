@@ -125,5 +125,7 @@ describe('Car tab model', () => {
       ['Cold-weather reserve', '0% limited'],
       ['Gear Guard', 'Armed'],
     ]);
+    const r2Rows = parallaxRows(status({ gear_guard_locked: null, gear_guard_video_status: 'enabled' }), health);
+    expect(r2Rows.find((r) => r.label === 'Gear Guard')).toMatchObject({ state: 'ok', value: 'Enabled' });
   });
 });

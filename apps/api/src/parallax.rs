@@ -43,7 +43,7 @@ use snapshot::Snapshot;
 
 const WS_URL: &str = "wss://api.rivian.com/gql-consumer-subscriptions/graphql";
 const SUBSCRIPTION_ID: &str = "panda-parallax-collector";
-const SCHEMA_VERSION: i32 = 2;
+const SCHEMA_VERSION: i32 = 3;
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 // Parked vehicles can stay quiet for hours, so a silent subscription is
 // renewed rather than treated as a failure. Renewal is cheap: Rivian also
@@ -56,12 +56,15 @@ const VEHICLE_STATE_TOPICS: &[&str] = &[
     "dynamics.vehicle.efficiency",
     "dynamics.vehicle.mass_estimate",
     "dynamics.vehicle.drive_mode",
+    "dynamics.vehicle.range",
     "energy_edge_compute.graphs.parked_energy_distributions",
     "energy_edge_compute.graphs.charge_session_breakdown",
     "energy.high_voltage.battery_state",
     "energy.low_voltage.battery_state",
     "energy_edge_compute.graphs.charging_graph_global",
+    "charging.session.power",
     "charging.session.time_estimation",
+    "charging.session.soc_slider",
     "charging.session.status",
     "energy_edge_compute.graphs.cold_weather_soc",
     "vehicle.power.state",
@@ -74,10 +77,13 @@ const VEHICLE_STATE_TOPICS: &[&str] = &[
     "body.wipers.fluid_level",
     "dynamics.tires.state",
     "comfort.cabin.cabin_temperatures",
+    "comfort.cabin.hvac_settings_status",
+    "comfort.cabin.seat_conditioning_status",
     "comfort.cabin.cabin_preconditioning_status",
     "comfort.cabin.defrost_defog_status",
     "comfort.cabin.pet_mode_status",
     "comfort.user_modes.state",
+    "ota.deployment.state",
     "security.alarm.state",
     "security.video_monitoring.state",
 ];
@@ -791,6 +797,86 @@ struct ColdWeatherSocFloatFallback {
     cold_range_impact_km: Option<f32>,
 }
 
+#[derive(Clone, PartialEq, ProstMessage)]
+struct SessionPower {
+    #[prost(float, optional, tag = "1")]
+    power_kw: Option<f32>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct SocSlider {
+    #[prost(int32, optional, tag = "1")]
+    soc_limit: Option<i32>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct RangeState {
+    #[prost(int32, optional, tag = "1")]
+    distance_to_empty_km: Option<i32>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct HvacSettingsStatus {
+    #[prost(float, optional, tag = "1")]
+    target_temperature_c: Option<f32>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct SeatConditioningStatus {
+    #[prost(message, repeated, tag = "1")]
+    surfaces: Vec<SeatSurface>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct SeatSurface {
+    #[prost(int32, optional, tag = "1")]
+    id: Option<i32>,
+    #[prost(int32, optional, tag = "2")]
+    kind: Option<i32>,
+    #[prost(int32, optional, tag = "3")]
+    level: Option<i32>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct OtaDeploymentState {
+    #[prost(message, repeated, tag = "1")]
+    deployments: Vec<OtaDeployment>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct OtaDeployment {
+    #[prost(int32, optional, tag = "1")]
+    software_category: Option<i32>,
+    #[prost(message, optional, tag = "2")]
+    version: Option<OtaVersion>,
+    #[prost(message, optional, tag = "4")]
+    progress_wrapper: Option<OtaProgressWrapper>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct OtaVersion {
+    #[prost(string, optional, tag = "1")]
+    version_string: Option<String>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct OtaProgressWrapper {
+    #[prost(string, optional, tag = "1")]
+    deployment_id: Option<String>,
+    #[prost(message, optional, tag = "2")]
+    target_version: Option<OtaVersion>,
+    #[prost(message, optional, tag = "5")]
+    progress: Option<OtaProgress>,
+}
+
+#[derive(Clone, PartialEq, ProstMessage)]
+struct OtaProgress {
+    #[prost(int32, optional, tag = "1")]
+    phase: Option<i32>,
+    #[prost(int32, optional, tag = "2")]
+    current_status: Option<i32>,
+}
+
 pub async fn run(database_url: &str) -> Result<()> {
     let pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(8)
@@ -938,27 +1024,58 @@ where
         + Unpin,
 {
     let mut receiver = SubscriptionReceiver::new(MAX_SUBSCRIPTION_SILENCE).await;
+    let mut observed_topics: std::collections::HashSet<(String, &'static str, String)> =
+        std::collections::HashSet::new();
+    const MAX_OBSERVED_TOPIC_LOGS: usize = 128;
     let end = loop {
         match receiver.next(&mut *websocket).await? {
             SubscriptionEvent::Envelope(envelope) => {
                 let context = active_sessions.borrow_and_update().clone();
-                if let Err(error) =
-                    persist_envelope(pool, session.vehicle_id, &envelope, &context, telemetry_tx)
-                        .await
+                match persist_envelope_observed(
+                    pool,
+                    session.vehicle_id,
+                    &envelope,
+                    &context,
+                    telemetry_tx,
+                )
+                .await
                 {
-                    let topic = envelope
-                        .get("rvm")
-                        .and_then(Value::as_str)
-                        .unwrap_or("unknown");
-                    let count = DECODE_ERROR_LOG_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
-                    if count == 1 || count.is_power_of_two() {
-                        tracing::warn!(vehicle_id=%session.vehicle_id, topic, %error, count, "Parallax frame rejected");
-                    } else {
-                        tracing::debug!(vehicle_id=%session.vehicle_id, topic, %error, "Parallax frame rejected");
+                    Ok(Some(obs)) => {
+                        if observed_topics.len() < MAX_OBSERVED_TOPIC_LOGS
+                            && should_log_observed_topic(&obs.topic, obs.outcome)
+                            && observed_topics.insert((
+                                obs.topic.clone(),
+                                obs.outcome,
+                                obs.wire_tags.clone(),
+                            ))
+                        {
+                            tracing::info!(
+                                vehicle_id = %session.vehicle_id,
+                                topic = %obs.topic,
+                                outcome = obs.outcome,
+                                wire_tags = %obs.wire_tags,
+                                notes = ?obs.notes,
+                                "parallax.topic_observed"
+                            );
+                        }
                     }
-                    let summary: String = format!("{topic}: {error}").chars().take(200).collect();
-                    let _ = sqlx::query("UPDATE panda.parallax_collector_state SET decode_error_count=decode_error_count+1,last_error=$2,last_frame_at=now(),updated_at=now() WHERE vehicle_id=$1")
-                        .bind(session.vehicle_id).bind(summary).execute(pool).await;
+                    Ok(None) => {}
+                    Err(error) => {
+                        let topic = envelope
+                            .get("rvm")
+                            .and_then(Value::as_str)
+                            .unwrap_or("unknown");
+                        let count = DECODE_ERROR_LOG_COUNT.fetch_add(1, Ordering::Relaxed) + 1;
+                        if count == 1 || count.is_power_of_two() {
+                            tracing::warn!(vehicle_id=%session.vehicle_id, topic, %error, count, "Parallax frame rejected");
+                        } else {
+                            tracing::debug!(vehicle_id=%session.vehicle_id, topic, %error, "Parallax frame rejected");
+                        }
+                        let summary: String =
+                            format!("{topic}: {error}").chars().take(200).collect();
+                        let _ = sqlx::query("UPDATE panda.parallax_collector_state SET decode_error_count=decode_error_count+1,last_error=$2,last_frame_at=now(),updated_at=now() WHERE vehicle_id=$1")
+                            .bind(session.vehicle_id).bind(summary).execute(pool).await;
+                    }
                 }
             }
             SubscriptionEvent::Heartbeat => {
@@ -1310,23 +1427,62 @@ fn is_canonical_telemetry_topic(topic: &str) -> bool {
             | "dynamics.vehicle.odometer"
             | "dynamics.vehicle.gear"
             | "dynamics.vehicle.drive_mode"
+            | "dynamics.vehicle.range"
             | "dynamics.brakes.fluid_level"
             | "body.closures.states"
             | "body.locks.states"
             | "body.wipers.fluid_level"
             | "dynamics.tires.state"
             | "comfort.cabin.cabin_temperatures"
+            | "comfort.cabin.hvac_settings_status"
+            | "comfort.cabin.seat_conditioning_status"
             | "comfort.cabin.cabin_preconditioning_status"
             | "comfort.cabin.defrost_defog_status"
             | "comfort.cabin.pet_mode_status"
             | "comfort.user_modes.state"
+            | "charging.session.power"
+            | "charging.session.time_estimation"
+            | "charging.session.soc_slider"
             | "energy.high_voltage.battery_state"
             | "energy.low_voltage.battery_state"
+            | "ota.deployment.state"
             | "security.alarm.state"
             | "security.video_monitoring.state"
     )
 }
 
+struct ObservedEnvelope {
+    topic: String,
+    outcome: &'static str,
+    wire_tags: String,
+    notes: Vec<String>,
+}
+
+fn should_log_observed_topic(topic: &str, outcome: &str) -> bool {
+    matches!(outcome, "empty" | "ignored")
+        || matches!(
+            topic,
+            "energy.low_voltage.battery_state"
+                | "energy.high_voltage.battery_state"
+                | "dynamics.brakes.fluid_level"
+                | "body.wipers.fluid_level"
+                | "security.alarm.state"
+                | "security.video_monitoring.state"
+                | "comfort.cabin.cabin_temperatures"
+                | "comfort.cabin.hvac_settings_status"
+                | "comfort.cabin.seat_conditioning_status"
+                | "comfort.cabin.pet_mode_status"
+                | "comfort.user_modes.state"
+                | "charging.session.power"
+                | "charging.session.time_estimation"
+                | "charging.session.soc_slider"
+                | "dynamics.vehicle.range"
+                | "ota.deployment.state"
+                | "dynamics.vehicle.mass_estimate"
+        )
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
 async fn persist_envelope(
     pool: &PgPool,
     vehicle_id: Uuid,
@@ -1334,6 +1490,18 @@ async fn persist_envelope(
     active_session: &crate::ingestion::worker::ActiveSessionContext,
     telemetry_tx: Option<&mpsc::Sender<(String, TelemetryEvent)>>,
 ) -> Result<()> {
+    persist_envelope_observed(pool, vehicle_id, envelope, active_session, telemetry_tx)
+        .await
+        .map(|_| ())
+}
+
+async fn persist_envelope_observed(
+    pool: &PgPool,
+    vehicle_id: Uuid,
+    envelope: &Value,
+    active_session: &crate::ingestion::worker::ActiveSessionContext,
+    telemetry_tx: Option<&mpsc::Sender<(String, TelemetryEvent)>>,
+) -> Result<Option<ObservedEnvelope>> {
     let topic = envelope
         .get("rvm")
         .and_then(Value::as_str)
@@ -1388,7 +1556,13 @@ async fn persist_envelope(
             &report,
         );
     }
-    result.map(|_| ())
+    let outcome = result?;
+    Ok(payload.as_deref().map(|bytes| ObservedEnvelope {
+        topic: topic.to_owned(),
+        outcome,
+        wire_tags: projection::protobuf_wire_tags(bytes),
+        notes: report.notes,
+    }))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1561,6 +1735,11 @@ async fn persist_allowlisted_envelope(
                 if let Some(session_id) = matching_active_session(active_session, observed_at) {
                     update_parallax_power(pool, vehicle_id, session_id, power, observed_at).await?;
                 }
+            }
+        }
+        Snapshot::LivePower(power_kw) => {
+            if let Some(session_id) = associated_session {
+                update_parallax_power(pool, vehicle_id, session_id, power_kw, source_at).await?;
             }
         }
         Snapshot::Remaining(minutes) => {
@@ -3036,6 +3215,188 @@ mod tests {
         assert!(crate::ingestion::ws_client::is_rivian_connection_ttl_expired(frame.as_ref()));
         assert_eq!(envelopes, 4);
         peer.await.unwrap();
+    }
+
+    #[test]
+    fn r2_charging_seat_ota_hvac_and_wire_probe_decode() {
+        let vehicle_id = Uuid::new_v4();
+        let source_at = Utc::now();
+        let context = crate::ingestion::worker::ActiveSessionContext::default();
+
+        // charging.session.time_estimation: R2 omits validity (tag 1) and sends minutes (tag 2)
+        let r2_eta = ChargingTimeEstimation {
+            validity: None,
+            remaining_minutes: Some(37),
+        }
+        .encode_to_vec();
+        let eta_event = decode_vehicle_telemetry(
+            "charging.session.time_estimation",
+            &r2_eta,
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(eta_event.time_to_end_of_charge_min, Some(37));
+        assert!(matches!(
+            Snapshot::decode("charging.session.time_estimation", &r2_eta, &context).unwrap(),
+            Snapshot::Remaining(37)
+        ));
+
+        let invalid_eta = ChargingTimeEstimation {
+            validity: Some(2),
+            remaining_minutes: Some(37),
+        }
+        .encode_to_vec();
+        assert!(decode_vehicle_telemetry(
+            "charging.session.time_estimation",
+            &invalid_eta,
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .is_none());
+        assert!(matches!(
+            Snapshot::decode("charging.session.time_estimation", &invalid_eta, &context).unwrap(),
+            Snapshot::Empty
+        ));
+
+        let live_pwr = SessionPower {
+            power_kw: Some(154.25),
+        }
+        .encode_to_vec();
+        let pwr_event = decode_vehicle_telemetry(
+            "charging.session.power",
+            &live_pwr,
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(pwr_event.power_kw, Some(154.25));
+        assert!(matches!(
+            Snapshot::decode("charging.session.power", &live_pwr, &context).unwrap(),
+            Snapshot::LivePower(kw) if (kw - 154.25).abs() < 0.01
+        ));
+
+        let slider = decode_vehicle_telemetry(
+            "charging.session.soc_slider",
+            &SocSlider {
+                soc_limit: Some(80),
+            }
+            .encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(slider.battery_limit, Some(80.0));
+
+        let range = decode_vehicle_telemetry(
+            "dynamics.vehicle.range",
+            &RangeState {
+                distance_to_empty_km: Some(380),
+            }
+            .encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert!((range.distance_to_empty_mi.unwrap() - 236.121).abs() < 0.01);
+
+        let hvac = decode_vehicle_telemetry(
+            "comfort.cabin.hvac_settings_status",
+            &HvacSettingsStatus {
+                target_temperature_c: Some(21.5),
+            }
+            .encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(hvac.driver_temp_c, Some(21.5));
+
+        assert!(decode_vehicle_telemetry(
+            "comfort.cabin.hvac_settings_status",
+            &HvacSettingsStatus {
+                target_temperature_c: Some(63.5),
+            }
+            .encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .is_none());
+
+        let seats = decode_vehicle_telemetry(
+            "comfort.cabin.seat_conditioning_status",
+            &SeatConditioningStatus {
+                surfaces: vec![
+                    SeatSurface {
+                        id: Some(1),
+                        kind: Some(1),
+                        level: Some(1),
+                    },
+                    SeatSurface {
+                        id: Some(5),
+                        kind: Some(2),
+                        level: Some(3),
+                    },
+                    SeatSurface {
+                        id: Some(7),
+                        kind: Some(1),
+                        level: None,
+                    },
+                ],
+            }
+            .encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(seats.steering_wheel_heat, Some(1));
+        assert_eq!(seats.seat_fl_vent, Some(3));
+        assert_eq!(seats.seat_fr_heat, Some(0));
+
+        let ota = decode_vehicle_telemetry(
+            "ota.deployment.state",
+            &OtaDeploymentState {
+                deployments: vec![OtaDeployment {
+                    software_category: Some(1),
+                    version: Some(OtaVersion {
+                        version_string: Some("2026.41.0".into()),
+                    }),
+                    progress_wrapper: Some(OtaProgressWrapper {
+                        deployment_id: Some("dep-1".into()),
+                        target_version: Some(OtaVersion {
+                            version_string: Some("2026.45.0".into()),
+                        }),
+                        progress: Some(OtaProgress {
+                            phase: Some(8),
+                            current_status: Some(1),
+                        }),
+                    }),
+                }],
+            }
+            .encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(ota.ota_current_version.as_deref(), Some("2026.41.0"));
+        assert_eq!(ota.ota_available_version.as_deref(), Some("2026.45.0"));
+        assert_eq!(ota.ota_status.as_deref(), Some("Ready_To_Install"));
+        assert_eq!(ota.ota_current_status.as_deref(), Some("Install_Success"));
+
+        assert_eq!(projection::protobuf_wire_tags(&[]), "empty");
+        assert_eq!(
+            projection::protobuf_wire_tags(&[0x08, 0x01, 0x15, 0x00, 0x00, 0x20, 0x41]),
+            "1:varint,2:fixed32"
+        );
     }
 }
 

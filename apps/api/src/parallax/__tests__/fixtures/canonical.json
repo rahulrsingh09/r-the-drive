@@ -182,6 +182,50 @@
   {
     "body_entries": null,
     "capture_payload_allowed": true,
+    "name": "dynamics.vehicle.range/empty",
+    "notes": [],
+    "output": {
+      "event": null
+    },
+    "topic": "dynamics.vehicle.range",
+    "wire_hex": ""
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "dynamics.vehicle.range/unknown-tag",
+    "notes": [],
+    "output": {
+      "event": null
+    },
+    "topic": "dynamics.vehicle.range",
+    "wire_hex": "a00601"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "dynamics.vehicle.range/malformed",
+    "notes": [],
+    "output": {
+      "error": "failed to decode Protobuf message: RangeState.distance_to_empty_km: invalid wire type: LengthDelimited (expected Varint)"
+    },
+    "topic": "dynamics.vehicle.range",
+    "wire_hex": "0aff"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "dynamics.vehicle.range/zero-tag",
+    "notes": [],
+    "output": {
+      "error": "failed to decode Protobuf message: invalid tag value: 0"
+    },
+    "topic": "dynamics.vehicle.range",
+    "wire_hex": "00"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
     "name": "energy_edge_compute.graphs.parked_energy_distributions/empty",
     "notes": [],
     "output": {
@@ -406,6 +450,50 @@
   {
     "body_entries": null,
     "capture_payload_allowed": true,
+    "name": "charging.session.power/empty",
+    "notes": [],
+    "output": {
+      "event": null
+    },
+    "topic": "charging.session.power",
+    "wire_hex": ""
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "charging.session.power/unknown-tag",
+    "notes": [],
+    "output": {
+      "event": null
+    },
+    "topic": "charging.session.power",
+    "wire_hex": "a00601"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "charging.session.power/malformed",
+    "notes": [],
+    "output": {
+      "error": "failed to decode Protobuf message: SessionPower.power_kw: invalid wire type: LengthDelimited (expected ThirtyTwoBit)"
+    },
+    "topic": "charging.session.power",
+    "wire_hex": "0aff"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "charging.session.power/zero-tag",
+    "notes": [],
+    "output": {
+      "error": "failed to decode Protobuf message: invalid tag value: 0"
+    },
+    "topic": "charging.session.power",
+    "wire_hex": "00"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
     "name": "charging.session.time_estimation/empty",
     "notes": [],
     "output": {
@@ -431,7 +519,7 @@
     "name": "charging.session.time_estimation/malformed",
     "notes": [],
     "output": {
-      "event": null
+      "error": "failed to decode Protobuf message: ChargingTimeEstimation.validity: invalid wire type: LengthDelimited (expected Varint)"
     },
     "topic": "charging.session.time_estimation",
     "wire_hex": "0aff"
@@ -442,9 +530,53 @@
     "name": "charging.session.time_estimation/zero-tag",
     "notes": [],
     "output": {
-      "event": null
+      "error": "failed to decode Protobuf message: invalid tag value: 0"
     },
     "topic": "charging.session.time_estimation",
+    "wire_hex": "00"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "charging.session.soc_slider/empty",
+    "notes": [],
+    "output": {
+      "event": null
+    },
+    "topic": "charging.session.soc_slider",
+    "wire_hex": ""
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "charging.session.soc_slider/unknown-tag",
+    "notes": [],
+    "output": {
+      "event": null
+    },
+    "topic": "charging.session.soc_slider",
+    "wire_hex": "a00601"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "charging.session.soc_slider/malformed",
+    "notes": [],
+    "output": {
+      "error": "failed to decode Protobuf message: SocSlider.soc_limit: invalid wire type: LengthDelimited (expected Varint)"
+    },
+    "topic": "charging.session.soc_slider",
+    "wire_hex": "0aff"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "charging.session.soc_slider/zero-tag",
+    "notes": [],
+    "output": {
+      "error": "failed to decode Protobuf message: invalid tag value: 0"
+    },
+    "topic": "charging.session.soc_slider",
     "wire_hex": "00"
   },
   {
@@ -998,6 +1130,94 @@
   {
     "body_entries": null,
     "capture_payload_allowed": true,
+    "name": "comfort.cabin.hvac_settings_status/empty",
+    "notes": [],
+    "output": {
+      "event": null
+    },
+    "topic": "comfort.cabin.hvac_settings_status",
+    "wire_hex": ""
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "comfort.cabin.hvac_settings_status/unknown-tag",
+    "notes": [],
+    "output": {
+      "event": null
+    },
+    "topic": "comfort.cabin.hvac_settings_status",
+    "wire_hex": "a00601"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "comfort.cabin.hvac_settings_status/malformed",
+    "notes": [],
+    "output": {
+      "error": "failed to decode Protobuf message: HvacSettingsStatus.target_temperature_c: invalid wire type: LengthDelimited (expected ThirtyTwoBit)"
+    },
+    "topic": "comfort.cabin.hvac_settings_status",
+    "wire_hex": "0aff"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "comfort.cabin.hvac_settings_status/zero-tag",
+    "notes": [],
+    "output": {
+      "error": "failed to decode Protobuf message: invalid tag value: 0"
+    },
+    "topic": "comfort.cabin.hvac_settings_status",
+    "wire_hex": "00"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "comfort.cabin.seat_conditioning_status/empty",
+    "notes": [],
+    "output": {
+      "event": null
+    },
+    "topic": "comfort.cabin.seat_conditioning_status",
+    "wire_hex": ""
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "comfort.cabin.seat_conditioning_status/unknown-tag",
+    "notes": [],
+    "output": {
+      "event": null
+    },
+    "topic": "comfort.cabin.seat_conditioning_status",
+    "wire_hex": "a00601"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "comfort.cabin.seat_conditioning_status/malformed",
+    "notes": [],
+    "output": {
+      "error": "failed to decode Protobuf message: SeatConditioningStatus.surfaces: invalid varint"
+    },
+    "topic": "comfort.cabin.seat_conditioning_status",
+    "wire_hex": "0aff"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "comfort.cabin.seat_conditioning_status/zero-tag",
+    "notes": [],
+    "output": {
+      "error": "failed to decode Protobuf message: invalid tag value: 0"
+    },
+    "topic": "comfort.cabin.seat_conditioning_status",
+    "wire_hex": "00"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
     "name": "comfort.cabin.cabin_preconditioning_status/empty",
     "notes": [],
     "output": {
@@ -1273,6 +1493,50 @@
       "error": "failed to decode Protobuf message: invalid tag value: 0"
     },
     "topic": "comfort.user_modes.state",
+    "wire_hex": "00"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "ota.deployment.state/empty",
+    "notes": [],
+    "output": {
+      "event": null
+    },
+    "topic": "ota.deployment.state",
+    "wire_hex": ""
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "ota.deployment.state/unknown-tag",
+    "notes": [],
+    "output": {
+      "event": null
+    },
+    "topic": "ota.deployment.state",
+    "wire_hex": "a00601"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "ota.deployment.state/malformed",
+    "notes": [],
+    "output": {
+      "error": "failed to decode Protobuf message: OtaDeploymentState.deployments: invalid varint"
+    },
+    "topic": "ota.deployment.state",
+    "wire_hex": "0aff"
+  },
+  {
+    "body_entries": null,
+    "capture_payload_allowed": true,
+    "name": "ota.deployment.state/zero-tag",
+    "notes": [],
+    "output": {
+      "error": "failed to decode Protobuf message: invalid tag value: 0"
+    },
+    "topic": "ota.deployment.state",
     "wire_hex": "00"
   },
   {

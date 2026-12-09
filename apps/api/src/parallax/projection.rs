@@ -3,6 +3,10 @@ use super::*;
 
 #[path = "projection_helpers.rs"]
 mod projection_helpers;
+#[path = "projection_extended.rs"]
+mod projection_extended;
+pub(super) use projection_extended::protobuf_wire_tags;
+use projection_extended::{project_ota_deployment, project_seat_conditioning};
 use projection_helpers::{
     project_closures, project_drive_mode, project_gnss, project_locks, project_odometer,
     project_power, project_preconditioning, project_tires,
@@ -28,6 +32,13 @@ pub(super) enum CanonicalReading {
     VideoMonitoring(VideoMonitoringState),
     PetMode(PetModeStatus),
     UserModes(UserModesState),
+    HvacSettings(HvacSettingsStatus),
+    SeatConditioning(SeatConditioningStatus),
+    OtaDeployment(OtaDeploymentState),
+    SessionPowerReading(SessionPower),
+    SessionTimeEstimation(ChargingTimeEstimation),
+    SessionSocSlider(SocSlider),
+    Range(RangeState),
 }
 
 impl CanonicalReading {
@@ -60,6 +71,19 @@ impl CanonicalReading {
             }
             "comfort.cabin.pet_mode_status" => Self::PetMode(PetModeStatus::decode(payload)?),
             "comfort.user_modes.state" => Self::UserModes(UserModesState::decode(payload)?),
+            "comfort.cabin.hvac_settings_status" => {
+                Self::HvacSettings(HvacSettingsStatus::decode(payload)?)
+            }
+            "comfort.cabin.seat_conditioning_status" => {
+                Self::SeatConditioning(SeatConditioningStatus::decode(payload)?)
+            }
+            "ota.deployment.state" => Self::OtaDeployment(OtaDeploymentState::decode(payload)?),
+            "charging.session.power" => Self::SessionPowerReading(SessionPower::decode(payload)?),
+            "charging.session.time_estimation" => {
+                Self::SessionTimeEstimation(ChargingTimeEstimation::decode(payload)?)
+            }
+            "charging.session.soc_slider" => Self::SessionSocSlider(SocSlider::decode(payload)?),
+            "dynamics.vehicle.range" => Self::Range(RangeState::decode(payload)?),
             _ => return Ok(None),
         }))
     }
@@ -263,6 +287,61 @@ impl CanonicalReading {
             Self::UserModes(value) => {
                 if let Some(in_service) = value.in_service {
                     event.service_mode = Some(in_service);
+                    meaningful = true;
+                }
+            }
+            Self::HvacSettings(value) => {
+                if let Some(target_c) = value.target_temperature_c.map(f64::from) {
+                    if target_c.is_finite() && (10.0..=40.0).contains(&target_c) {
+                        event.driver_temp_c = Some(target_c);
+                        meaningful = true;
+                    } else if (target_c - 63.5).abs() > 0.25 {
+                        notes.push("skipped out-of-range HVAC target temperature".into());
+                    }
+                }
+            }
+            Self::SeatConditioning(value) => {
+                meaningful |= project_seat_conditioning(value, &mut event, notes);
+            }
+            Self::OtaDeployment(value) => {
+                meaningful |= project_ota_deployment(value, &mut event, notes);
+            }
+            Self::SessionPowerReading(value) => {
+                if let Some(power_kw) = value.power_kw.map(f64::from) {
+                    if power_kw.is_finite() && (0.0..=500.0).contains(&power_kw) {
+                        event.power_kw = Some(power_kw);
+                        meaningful = true;
+                    } else {
+                        notes.push("skipped invalid session power".into());
+                    }
+                }
+            }
+            Self::SessionTimeEstimation(value) => {
+                if matches!(value.validity, None | Some(1)) {
+                    if let Some(minutes) = value
+                        .remaining_minutes
+                        .filter(|minutes| (0..=2_880).contains(minutes))
+                    {
+                        event.time_to_end_of_charge_min = Some(minutes);
+                        event.time_to_end_of_charge_min_ts = Some(source_at);
+                        meaningful = true;
+                    }
+                }
+            }
+            Self::SessionSocSlider(value) => {
+                if let Some(limit) = value.soc_limit.filter(|limit| (1..=100).contains(limit)) {
+                    event.battery_limit = Some(f64::from(limit));
+                    event.battery_limit_ts = Some(source_at);
+                    meaningful = true;
+                }
+            }
+            Self::Range(value) => {
+                if let Some(km) = value
+                    .distance_to_empty_km
+                    .filter(|km| (1..=2_000).contains(km))
+                {
+                    event.distance_to_empty_mi = Some(f64::from(km) * 1000.0 / 1609.344);
+                    event.distance_to_empty_mi_ts = Some(source_at);
                     meaningful = true;
                 }
             }

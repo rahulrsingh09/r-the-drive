@@ -345,7 +345,9 @@ export function parallaxRows(status: VehicleStatus | null | undefined, health: V
   const ggStatus = status?.gear_guard_video_status?.trim() || null;
   const ggRow: StatusRow = ggLocked === null && !ggStatus
     ? { key: 'parallax-gg', label: 'Gear Guard', state: 'none', value: NOT_REPORTED }
-    : { key: 'parallax-gg', label: 'Gear Guard', state: ggLocked === false ? 'warn' : 'ok', value: ggLocked === true ? 'Armed' : ggLocked === false ? 'Disarmed' : 'Reported', detail: ggStatus ? titleCase(ggStatus) : undefined };
+    : ggLocked !== null
+      ? { key: 'parallax-gg', label: 'Gear Guard', state: ggLocked === false ? 'warn' : 'ok', value: ggLocked ? 'Armed' : 'Disarmed', detail: ggStatus ? titleCase(ggStatus) : undefined }
+      : { key: 'parallax-gg', label: 'Gear Guard', state: /fault|disabled|off/i.test(ggStatus!) ? 'warn' : 'ok', value: titleCase(ggStatus!) };
 
   return [streamRow, wifiRow, cellRow, effRow, coldRow, ggRow];
 }

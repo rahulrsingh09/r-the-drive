@@ -64,8 +64,8 @@ macro_rules! telemetry_fields {
             ota_available_version: text, payload, changed, (arrival), (field);
             ota_status: text, payload, changed, (arrival), (field);
             ota_current_status: text, payload, changed, (arrival), (field);
-            hv_thermal_event: text, payload, passive, (arrival), (field);
-            twelve_volt_health: text, payload, passive, (arrival), (field);
+            hv_thermal_event: text, payload, changed, (arrival), (field);
+            twelve_volt_health: text, payload, changed, (arrival), (field);
             is_online: scalar, payload, changed, (skip), (skip);
             charge_port_open: scalar, payload, changed, (arrival), (field);
             charger_derate_active: scalar, payload, changed, (arrival), (field);
