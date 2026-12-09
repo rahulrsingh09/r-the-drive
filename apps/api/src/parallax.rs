@@ -603,6 +603,10 @@ struct PetModeStatus {
 struct UserModesState {
     #[prost(bool, optional, tag = "1")]
     in_service: Option<bool>,
+    #[prost(int32, optional, tag = "4")]
+    camp_mode: Option<i32>,
+    #[prost(int32, optional, tag = "7")]
+    factory_mode: Option<i32>,
 }
 
 /// R2 closure position with no canonical field (the rear drop glass).
@@ -1024,8 +1028,12 @@ where
         + Unpin,
 {
     let mut receiver = SubscriptionReceiver::new(MAX_SUBSCRIPTION_SILENCE).await;
-    let mut observed_topics: std::collections::HashSet<(String, &'static str, String)> =
-        std::collections::HashSet::new();
+    let mut observed_topics: std::collections::HashSet<(
+        String,
+        &'static str,
+        &'static str,
+        String,
+    )> = std::collections::HashSet::new();
     const MAX_OBSERVED_TOPIC_LOGS: usize = 128;
     let end = loop {
         match receiver.next(&mut *websocket).await? {
@@ -1046,6 +1054,7 @@ where
                             && observed_topics.insert((
                                 obs.topic.clone(),
                                 obs.outcome,
+                                obs.forward,
                                 obs.wire_tags.clone(),
                             ))
                         {
@@ -1053,6 +1062,7 @@ where
                                 vehicle_id = %session.vehicle_id,
                                 topic = %obs.topic,
                                 outcome = obs.outcome,
+                                forward = obs.forward,
                                 wire_tags = %obs.wire_tags,
                                 notes = ?obs.notes,
                                 "parallax.topic_observed"
@@ -1454,6 +1464,7 @@ fn is_canonical_telemetry_topic(topic: &str) -> bool {
 struct ObservedEnvelope {
     topic: String,
     outcome: &'static str,
+    forward: &'static str,
     wire_tags: String,
     notes: Vec<String>,
 }
@@ -1560,6 +1571,7 @@ async fn persist_envelope_observed(
     Ok(payload.as_deref().map(|bytes| ObservedEnvelope {
         topic: topic.to_owned(),
         outcome,
+        forward: report.forward_outcome.as_str(),
         wire_tags: projection::protobuf_wire_tags(bytes),
         notes: report.notes,
     }))
@@ -2963,6 +2975,7 @@ mod tests {
             "comfort.user_modes.state",
             &UserModesState {
                 in_service: Some(false),
+                ..Default::default()
             }
             .encode_to_vec(),
             source_at,
@@ -2971,6 +2984,21 @@ mod tests {
         .unwrap()
         .unwrap();
         assert_eq!(service.service_mode, Some(false));
+
+        let omitted_service = decode_vehicle_telemetry(
+            "comfort.user_modes.state",
+            &UserModesState {
+                in_service: None,
+                camp_mode: Some(1),
+                factory_mode: Some(1),
+            }
+            .encode_to_vec(),
+            source_at,
+            vehicle_id,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(omitted_service.service_mode, Some(false));
     }
 
     #[test]
