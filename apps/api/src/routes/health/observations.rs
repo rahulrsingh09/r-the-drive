@@ -39,8 +39,8 @@ pub(super) async fn fetch(pool: &sqlx::PgPool, vehicle: Uuid) -> Result<Observat
     let row = sqlx::query_as::<_, SelectedRows>(
         r#"SELECT
           latest.ts AS latest_ts,
-          latest.twelve_volt_health AS latest_twelve_volt_health,
-          latest.hv_thermal_event AS latest_hv_thermal_event,
+          COALESCE(latest.twelve_volt_health, vls.twelve_volt_health) AS latest_twelve_volt_health,
+          COALESCE(latest.hv_thermal_event, vls.hv_thermal_event) AS latest_hv_thermal_event,
           latest.ota_current_version AS latest_ota_current_version,
           latest.ota_available_version AS latest_ota_available_version,
           latest.ota_status AS latest_ota_status,
@@ -69,6 +69,7 @@ pub(super) async fn fetch(pool: &sqlx::PgPool, vehicle: Uuid) -> Result<Observat
             WHERE vehicle_id = $1 AND (twelve_volt_health IS NOT NULL OR hv_thermal_event IS NOT NULL OR ota_current_version IS NOT NULL OR ota_available_version IS NOT NULL OR ota_status IS NOT NULL OR ota_current_status IS NOT NULL OR is_online IS NOT NULL)
             ORDER BY ts DESC LIMIT 1
         ) latest ON true
+        LEFT JOIN panda.vehicle_latest_status vls ON vls.vehicle_id = $1
         LEFT JOIN LATERAL (
             SELECT ts, tire_fl_psi, tire_fr_psi, tire_rl_psi, tire_rr_psi, tire_fl_status, tire_fr_status, tire_rl_status, tire_rr_status FROM timeseries.telemetry
             WHERE vehicle_id = $1 AND (tire_fl_psi IS NOT NULL OR tire_fr_psi IS NOT NULL OR tire_rl_psi IS NOT NULL OR tire_rr_psi IS NOT NULL)

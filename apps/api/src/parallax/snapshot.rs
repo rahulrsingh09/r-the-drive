@@ -41,6 +41,7 @@ pub(super) enum Snapshot {
         points: Vec<CurvePoint>,
         latest_power: Option<(DateTime<Utc>, f64)>,
     },
+    LivePower(f64),
     Remaining(i32),
     Status(String),
     Cold {
@@ -196,9 +197,12 @@ impl Snapshot {
                     }
                 }
             }
+            "charging.session.power" => f64_opt(charging_schema!(SessionPower).power_kw)
+                .filter(|kw| (0.0..=500.0).contains(kw))
+                .map_or(Self::Empty, Self::LivePower),
             "charging.session.time_estimation" => {
                 let value = charging_schema!(ChargingTimeEstimation);
-                if value.validity != Some(1) {
+                if !matches!(value.validity, None | Some(1)) {
                     Self::Empty
                 } else {
                     value

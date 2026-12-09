@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "sessions": [
     {
       "seconds": -1,
@@ -43,12 +43,15 @@
           "dynamics.vehicle.efficiency",
           "dynamics.vehicle.mass_estimate",
           "dynamics.vehicle.drive_mode",
+          "dynamics.vehicle.range",
           "energy_edge_compute.graphs.parked_energy_distributions",
           "energy_edge_compute.graphs.charge_session_breakdown",
           "energy.high_voltage.battery_state",
           "energy.low_voltage.battery_state",
           "energy_edge_compute.graphs.charging_graph_global",
+          "charging.session.power",
           "charging.session.time_estimation",
+          "charging.session.soc_slider",
           "charging.session.status",
           "energy_edge_compute.graphs.cold_weather_soc",
           "vehicle.power.state",
@@ -61,10 +64,13 @@
           "body.wipers.fluid_level",
           "dynamics.tires.state",
           "comfort.cabin.cabin_temperatures",
+          "comfort.cabin.hvac_settings_status",
+          "comfort.cabin.seat_conditioning_status",
           "comfort.cabin.cabin_preconditioning_status",
           "comfort.cabin.defrost_defog_status",
           "comfort.cabin.pet_mode_status",
           "comfort.user_modes.state",
+          "ota.deployment.state",
           "security.alarm.state",
           "security.video_monitoring.state"
         ],
