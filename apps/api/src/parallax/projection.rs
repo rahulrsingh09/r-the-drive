@@ -288,6 +288,9 @@ impl CanonicalReading {
                 if let Some(in_service) = value.in_service {
                     event.service_mode = Some(in_service);
                     meaningful = true;
+                } else if value.camp_mode.is_some() || value.factory_mode.is_some() {
+                    event.service_mode = Some(false);
+                    meaningful = true;
                 }
             }
             Self::HvacSettings(value) => {
