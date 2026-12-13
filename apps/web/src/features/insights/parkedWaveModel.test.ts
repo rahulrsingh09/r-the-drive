@@ -21,6 +21,10 @@ const baseSummary = (overrides: Partial<ParkedDaySummary> = {}): ParkedDaySummar
   rangeEndMi: null,
   primaryPeriodStart: null,
   primaryPeriodEnd: null,
+  primaryHours: 4.5,
+  primaryKwh: 0.4,
+  primaryTrueKwh: null,
+  primaryBmsRecalSocPct: null,
   periodCount: 1,
   primaryLoss: 0.5,
   periods: [],
@@ -163,6 +167,61 @@ describe('parkedWaveModel', () => {
     expect(unattr!.label).toBe('Unknown');
     expect(unattr!.kwh).toBeCloseTo(1.03, 2);
     expect(unattr!.color).toBe('var(--ri-t3)');
+    // All kWh pill shares must normalize to ~100% total (never 75% + 25% + 84% = 184%).
+    const shareTotal = pills.reduce((acc, p) => acc + (p.sharePct ?? 0), 0);
+    expect(shareTotal).toBeGreaterThanOrEqual(99);
+    expect(shareTotal).toBeLessThanOrEqual(101);
+  });
+
+  it('never leaks park #2 awake slices past plotRight or turns park #2 energy into fake Unknown', () => {
+    const startMs = Date.parse('2026-12-03T18:26:00Z');
+    const endMs = Date.parse('2026-12-04T00:18:00Z');
+    const summary = baseSummary({
+      day: '2026-12-03',
+      hours: 21.7,
+      loss: 1.7,
+      kwh: 1.53,
+      trueKwh: 0.45,
+      primaryHours: 5.9,
+      primaryLoss: 0.8,
+      primaryKwh: 0.72,
+      primaryTrueKwh: 0.25,
+      periodCount: 2,
+      socStart: 53.1,
+      socEnd: 52.3,
+    });
+    const dayEnergy = selectDayParkedEnergy(
+      [emptyEnergy({
+        source_at: '2026-12-04T00:20:34Z',
+        parked_started_at: '2026-12-03T18:25:00Z',
+        duration_minutes: 355,
+        total_kwh: 0.4,
+        vehicle_systems_kwh: 0.3,
+        gear_guard_kwh: 0.1,
+      })],
+      startMs,
+      endMs,
+    );
+    const pills = buildParkedCausePills(summary, null, [], dayEnergy, 90, true);
+    expect(pills.find((p) => p.id === 'unattributed')).toBeUndefined();
+
+    const timelineWithPark2: ParkedTimelineSummary = {
+      slices: [
+        { kind: 'awake', startMs: endMs + 60 * 60_000, endMs: endMs + 90 * 60_000, minutes: 30, label: 'Awake' },
+      ],
+      sleepMinutes: 300,
+      awakeMinutes: 30,
+      unreportedMinutes: 0,
+      totalMinutes: 330,
+      sleepPct: 91,
+      awakeTriggers: [],
+    };
+    const chart = buildBatteryDropChart(summary, timelineWithPark2, [], [], startMs, endMs, true);
+    expect(chart.bands).toHaveLength(0);
+    for (const band of chart.bands) {
+      expect(band.x1).toBeGreaterThanOrEqual(chart.plotLeft);
+      expect(band.x2).toBeLessThanOrEqual(chart.plotRight);
+    }
   });
 
   it('builds a Battery % line with shaded cause bands and BMS recalibration reference', () => {

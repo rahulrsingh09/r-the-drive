@@ -153,8 +153,12 @@ export function ParkedDrainWave(props: ParkedDrainWaveProps) {
   const firstPt = chart?.points[0] ?? null;
   const lastPt = chart?.points[chart.points.length - 1] ?? null;
 
+  const primaryLoss = selectedSummary ? (selectedSummary.primaryLoss ?? selectedSummary.loss) : 0;
+  const primaryHours = selectedSummary ? (selectedSummary.primaryHours > 0 ? selectedSummary.primaryHours : selectedSummary.hours) : 0;
+  const firstFocusedBandId = chart?.bands.find((b) => b.causeId === focusCauseId)?.id ?? null;
+
   return (
-    <section className="ri-card ri-pad ri-rise ri-wide" style={{ '--i': 3 } as React.CSSProperties} aria-label="Parked loss, last 30 days">
+    <section className="ri-card ri-pad ri-rise ri-wide" style={{ '--i': 1 } as React.CSSProperties} aria-label="Parked loss, last 30 days">
       {/* 1. Header + Minimal Green/Yellow/Red Stem Selector */}
       <div className="ri-sw-head">
         <div className="ri-sw-kpi">
@@ -220,13 +224,13 @@ export function ParkedDrainWave(props: ParkedDrainWaveProps) {
                 <span className="ri-muted ri-small">
                   {statusTag}
                   {locationCategory ? ` · ${formatParkedLocationLabel(locationCategory)}` : ''}
-                  {selectedSummary.periodCount > 1 ? ` · ${selectedSummary.periodCount} parks` : ''}
+                  {selectedSummary.periodCount > 1 ? ` · ${selectedSummary.periodCount} parks (showing largest)` : ''}
                 </span>
               </div>
               <div className="ri-sw-readout ri-num">
                 {scrubSample
                   ? <><b className="ri-t1">{scrubSample.clockLabel}</b> · <b className="ri-t1">{n1(scrubSample.soc)}%</b> · {scrubSample.stateLabel}</>
-                  : `${n1(chart.startSoc)}% → ${n1(chart.endSoc)}% (${n1(selectedSummary.loss)}% · ${n0(selectedSummary.hours)} h)`}
+                  : `${n1(chart.startSoc)}% → ${n1(chart.endSoc)}% (${n1(primaryLoss)}% · ${n0(primaryHours)} h)`}
               </div>
             </div>
 
@@ -288,8 +292,8 @@ export function ParkedDrainWave(props: ParkedDrainWaveProps) {
                       />
                       <line x1={band.cx} x2={band.cx} y1={chart.plotTop} y2={chart.plotBottom} stroke={band.color} strokeOpacity={sel ? 0.85 : 0.45} strokeWidth={sel ? 1.5 : 1} strokeDasharray="3 3" />
                       <circle cx={band.cx} cy={chart.plotTop} r={sel ? 5 : 4} fill={band.color} stroke="var(--ri-s1)" strokeWidth="1.5" />
-                      {sel && (
-                        <text x={band.cx} y={13} textAnchor={anchor} className="ri-lab1">{band.label}</text>
+                      {sel && band.id === firstFocusedBandId && (
+                        <text x={band.cx} y={13} textAnchor={anchor} className="ri-sw-bandlab">{band.label}</text>
                       )}
                     </g>
                   );
