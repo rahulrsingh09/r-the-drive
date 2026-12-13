@@ -89,6 +89,52 @@ impl DrainEnergy {
     }
 }
 
+pub(super) struct BmsCapacityAdjustment {
+    pub(super) capacity_start_kwh: Option<f64>,
+    pub(super) capacity_end_kwh: Option<f64>,
+    pub(super) bms_recal_soc_pct: Option<f64>,
+    pub(super) true_energy_drained_kwh: Option<f64>,
+}
+
+impl BmsCapacityAdjustment {
+    pub(super) fn project(
+        soc_start: Option<f64>,
+        soc_end: Option<f64>,
+        soc_loss: Option<f64>,
+        capacity_start_wh: Option<f64>,
+        capacity_end_wh: Option<f64>,
+    ) -> Self {
+        let (Some(start), Some(end), Some(loss), Some(cap_s_wh), Some(cap_e_wh)) = (
+            finite_optional(soc_start),
+            finite_optional(soc_end),
+            finite_optional(soc_loss),
+            finite_optional(capacity_start_wh).filter(|v| *v > 10000.0),
+            finite_optional(capacity_end_wh).filter(|v| *v > 10000.0),
+        ) else {
+            return Self {
+                capacity_start_kwh: None,
+                capacity_end_kwh: None,
+                bms_recal_soc_pct: None,
+                true_energy_drained_kwh: None,
+            };
+        };
+        let cap_s = cap_s_wh / 1000.0;
+        let cap_e = cap_e_wh / 1000.0;
+        let true_kwh = ((start / 100.0) * cap_s - (end / 100.0) * cap_e).max(0.0);
+        let recal_pct = if cap_e - cap_s >= 0.25 {
+            (start * (1.0 - cap_s / cap_e)).clamp(0.0, loss.max(0.0))
+        } else {
+            0.0
+        };
+        Self {
+            capacity_start_kwh: Some(cap_s),
+            capacity_end_kwh: Some(cap_e),
+            bms_recal_soc_pct: Some(recal_pct),
+            true_energy_drained_kwh: Some(true_kwh),
+        }
+    }
+}
+
 pub(super) fn per_hour(value: Option<f64>, hours: f64) -> Option<f64> {
     value.filter(|_| hours > 0.0).map(|value| value / hours)
 }

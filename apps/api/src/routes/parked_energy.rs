@@ -91,7 +91,27 @@ impl ParkedEvidencePlan {
     ) -> Result<Vec<ParkedEnergySample>, AppError> {
         Ok(sqlx::query_as::<_, ParkedEnergySample>(
             "WITH evidence AS (
-                SELECT *, row_number() OVER (PARTITION BY period_window ORDER BY source_at DESC) AS rank
+                SELECT *, row_number() OVER (
+                    PARTITION BY period_window
+                    ORDER BY (
+                        total_kwh IS NOT NULL
+                        OR vehicle_systems_kwh IS NOT NULL
+                        OR climate_kwh IS NOT NULL
+                        OR gear_guard_kwh IS NOT NULL
+                        OR outlets_kwh IS NOT NULL
+                    ) DESC,
+                    CASE
+                        WHEN period_window = 'since_parked' AND ($3 - $2) <= INTERVAL '7 days'
+                        THEN (parked_started_at IS NULL OR parked_started_at <= $2 + INTERVAL '30 minutes')
+                        ELSE TRUE
+                    END DESC,
+                    CASE
+                        WHEN period_window = 'since_parked' AND ($3 - $2) <= INTERVAL '7 days'
+                        THEN COALESCE(duration_minutes, -1)
+                        ELSE 0
+                    END DESC,
+                    source_at DESC
+                ) AS rank
                 FROM timeseries.parallax_parked_energy_samples
                 WHERE vehicle_id=$1 AND source_at >= $2 AND source_at <= $3
              )

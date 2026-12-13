@@ -314,33 +314,31 @@ describe('Insights', () => {
     const parkedCard = screen.getByRole('region', { name: 'Parked loss, last 30 days' });
     expect(parkedCard).toBeInTheDocument();
     expect(within(parkedCard).getByText('High drain day')).toBeInTheDocument();
-    expect(within(parkedCard).getByText(/Deep sleep · 8h/)).toBeInTheDocument();
-    expect(within(parkedCard).getByText(/Kept awake · 4h \(Gear Guard, OTA update\)/)).toBeInTheDocument();
-    expect(within(parkedCard).getByText('Below freezing · extra thermal draw')).toBeInTheDocument();
-    const parkedAccordion = within(parkedCard).getByRole('button', { name: /What happened while parked/i });
+    expect(within(parkedCard).getByRole('img', { name: /^Battery percentage while parked/ })).toBeInTheDocument();
+    expect(within(parkedCard).getByText('Vehicle systems')).toBeInTheDocument();
+    expect(within(parkedCard).getByText('Gear Guard')).toBeInTheDocument();
+    expect(within(parkedCard).getByText('Cabin climate')).toBeInTheDocument();
+    expect(within(parkedCard).getByText(/Below freezing · extra thermal draw/)).toBeInTheDocument();
+    expect(within(parkedCard).getByText('12V healthy')).toBeInTheDocument();
+    const parkedAccordion = within(parkedCard).getByRole('button', { name: /Activity log/i });
     expect(parkedAccordion).toHaveAttribute('aria-expanded', 'false');
     expect(within(parkedCard).queryByRole('list', { name: 'What happened while parked' })).toBeNull();
     fireEvent.click(parkedAccordion);
     expect(parkedAccordion).toHaveAttribute('aria-expanded', 'true');
     const parkedList = within(parkedCard).getByRole('list', { name: 'What happened while parked' });
     expect(within(parkedList).getByText(/−1\.1% SoC/)).toBeInTheDocument();
-    expect(within(parkedCard).getByText(/Cabin climate ran 1 time/)).toBeInTheDocument();
 
-    fireEvent.click(within(parkedCard).getByRole('button', { name: /Copy service report/i }));
+    fireEvent.click(within(parkedCard).getByRole('button', { name: /Copy report/i }));
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
     expect(writeText.mock.calls[0]![0]).toContain('Rivian Parked Drain Diagnostic Summary');
 
-    // Selecting the healthy night switches the card cleanly to the calm 1-line summary.
-    const normalBar = screen.getByRole('button', { name: /0\.5 percent lost/ });
-    fireEvent.click(normalBar);
+    // Selecting the healthy night switches the card cleanly to the calm summary.
+    const normalStem = screen.getByRole('button', { name: /0\.5 percent lost/ });
+    fireEvent.click(normalStem);
     expect(within(parkedCard).getByText('Healthy sleep')).toBeInTheDocument();
-    expect(within(parkedCard).getByText(/Normal overnight sleep/)).toBeInTheDocument();
+    expect(within(parkedCard).getByText(/Calm sleep/)).toBeInTheDocument();
 
-    const breakdownCard = screen.getByRole('region', { name: 'Where parked energy went' });
-    expect(within(breakdownCard).getByText(/Latest 24h report · 3\.0 kWh total/)).toBeInTheDocument();
-    expect(within(breakdownCard).getByText(/~6\.2 mi range impact/)).toBeInTheDocument();
-    expect(within(breakdownCard).getByText('Vehicle systems')).toBeInTheDocument();
-    expect(within(breakdownCard).getByText('Gear Guard')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Where parked energy went' })).toBeNull();
     expect(screen.queryByText(/phantom/i)).toBeNull();
   });
 

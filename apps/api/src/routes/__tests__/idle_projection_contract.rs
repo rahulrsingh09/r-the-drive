@@ -16,6 +16,7 @@ fn row() -> PhantomCandidateRow {
         range_end_mi: Some(236.0),
         start_range_gap_minutes: Some(5.0),
         end_range_gap_minutes: Some(4.0),
+        capacity_start_wh: None,
         capacity_wh: Some(131000.0),
         sample_count: 8,
         battery_sample_count: 6,

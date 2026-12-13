@@ -106,6 +106,10 @@ export interface PhantomDrainPeriod {
   range_lost_mi: number | null;
   range_lost_per_hour_mi: number | null;
   energy_drained_kwh: number | null;
+  true_energy_drained_kwh?: number | null;
+  capacity_start_kwh?: number | null;
+  capacity_end_kwh?: number | null;
+  bms_recal_soc_pct?: number | null;
   avg_power_w: number | null;
   has_reduced_range: boolean | null;
   validation_status: 'validated' | 'excluded';
@@ -171,11 +175,17 @@ export interface IdleDrainEvent {
   detail?: string | null;
 }
 
+export interface IdleDrainSocPoint {
+  ts: string;
+  soc: number;
+}
+
 export interface IdleDrainEventsResponse {
   vehicle_id: string;
   from: string;
   to: string;
   events: IdleDrainEvent[];
+  soc_points?: IdleDrainSocPoint[];
 }
 
 export type ParkedEnergyWindow = 'since_parked' | '8h' | '24h';

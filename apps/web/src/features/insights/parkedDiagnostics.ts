@@ -9,6 +9,14 @@ export interface ParkedDaySummary {
   hours: number;
   loss: number;
   kwh: number;
+  trueKwh: number | null;
+  bmsRecalSocPct: number | null;
+  capacityStartKwh: number | null;
+  capacityEndKwh: number | null;
+  rangeStartMi: number | null;
+  rangeEndMi: number | null;
+  primaryPeriodStart: string | null;
+  primaryPeriodEnd: string | null;
   periodCount: number;
   primaryLoss: number | null;
   periods: PhantomDrainPeriod[];
@@ -136,12 +144,26 @@ export function buildParkedDaySummaries(
       (periodLoss(b) ?? 0) - (periodLoss(a) ?? 0)
       || (b.duration_hours ?? 0) - (a.duration_hours ?? 0)
     ))[0] ?? ordered[0]!;
+    const trueKwhVals = ordered
+      .map((p) => p.true_energy_drained_kwh)
+      .filter((v): v is number => v != null && Number.isFinite(v) && v >= 0);
+    const bmsRecalVals = ordered
+      .map((p) => p.bms_recal_soc_pct)
+      .filter((v): v is number => v != null && Number.isFinite(v) && v >= 0);
 
     out.set(day, {
       day,
       hours,
       loss,
       kwh,
+      trueKwh: trueKwhVals.length ? trueKwhVals.reduce((a, b) => a + b, 0) : null,
+      bmsRecalSocPct: bmsRecalVals.length ? bmsRecalVals.reduce((a, b) => a + b, 0) : null,
+      capacityStartKwh: primary.capacity_start_kwh ?? null,
+      capacityEndKwh: primary.capacity_end_kwh ?? null,
+      rangeStartMi: primary.range_start_mi ?? null,
+      rangeEndMi: primary.range_end_mi ?? null,
+      primaryPeriodStart: primary.period_start ?? null,
+      primaryPeriodEnd: primary.period_end ?? null,
       periodCount: ordered.length,
       primaryLoss: periodLoss(primary),
       periods: ordered,
