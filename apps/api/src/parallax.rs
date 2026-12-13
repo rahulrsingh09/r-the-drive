@@ -43,7 +43,7 @@ use snapshot::Snapshot;
 
 const WS_URL: &str = "wss://api.rivian.com/gql-consumer-subscriptions/graphql";
 const SUBSCRIPTION_ID: &str = "panda-parallax-collector";
-const SCHEMA_VERSION: i32 = 3;
+const SCHEMA_VERSION: i32 = 4;
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 // Parked vehicles can stay quiet for hours, so a silent subscription is
 // renewed rather than treated as a failure. Renewal is cheap: Rivian also
@@ -370,21 +370,21 @@ struct ParkedEnergyWindow {
     #[prost(float, optional, tag = "1")]
     total_kwh: Option<f32>,
     #[prost(float, optional, tag = "2")]
-    vehicle_systems_kwh: Option<f32>,
+    climate_kwh: Option<f32>,
     #[prost(float, optional, tag = "3")]
     outlets_kwh: Option<f32>,
     #[prost(float, optional, tag = "4")]
-    climate_kwh: Option<f32>,
+    vehicle_systems_kwh: Option<f32>,
     #[prost(float, optional, tag = "5")]
     gear_guard_kwh: Option<f32>,
     #[prost(float, optional, tag = "6")]
     total_range_impact_km: Option<f32>,
     #[prost(float, optional, tag = "7")]
-    vehicle_systems_range_impact_km: Option<f32>,
+    climate_range_impact_km: Option<f32>,
     #[prost(float, optional, tag = "8")]
     outlets_range_impact_km: Option<f32>,
     #[prost(float, optional, tag = "9")]
-    climate_range_impact_km: Option<f32>,
+    vehicle_systems_range_impact_km: Option<f32>,
     #[prost(float, optional, tag = "10")]
     gear_guard_range_impact_km: Option<f32>,
     #[prost(int32, optional, tag = "11")]
@@ -2068,24 +2068,25 @@ mod tests {
 
     #[test]
     fn parked_energy_wire_contract_decodes_units() {
-        let window = ParkedEnergyWindow {
-            total_kwh: Some(1.25),
-            vehicle_systems_kwh: Some(0.75),
-            climate_kwh: Some(0.5),
-            total_range_impact_km: Some(4.2),
-            duration_minutes: Some(480),
-            ..Default::default()
-        };
-        let payload = ParkedEnergyDistributions {
-            hours_8: Some(window),
-            ..Default::default()
-        }
-        .encode_to_vec();
+        let mut inner = Vec::new();
+        prost::encoding::float::encode(1, &1.25_f32, &mut inner);
+        prost::encoding::float::encode(2, &0.5_f32, &mut inner);
+        prost::encoding::float::encode(4, &0.75_f32, &mut inner);
+        prost::encoding::float::encode(6, &4.2_f32, &mut inner);
+        prost::encoding::float::encode(7, &1.7_f32, &mut inner);
+        prost::encoding::float::encode(9, &2.5_f32, &mut inner);
+        prost::encoding::int32::encode(11, &480, &mut inner);
+        let mut payload = Vec::new();
+        prost::encoding::bytes::encode(2, &inner, &mut payload);
         let decoded = ParkedEnergyDistributions::decode(payload.as_slice()).unwrap();
         let decoded = decoded.hours_8.unwrap();
         assert_eq!(decoded.duration_minutes, Some(480));
         assert_eq!(decoded.total_kwh, Some(1.25));
+        assert_eq!(decoded.climate_kwh, Some(0.5));
+        assert_eq!(decoded.vehicle_systems_kwh, Some(0.75));
         assert_eq!(decoded.total_range_impact_km, Some(4.2));
+        assert_eq!(decoded.climate_range_impact_km, Some(1.7));
+        assert_eq!(decoded.vehicle_systems_range_impact_km, Some(2.5));
     }
 
     #[test]

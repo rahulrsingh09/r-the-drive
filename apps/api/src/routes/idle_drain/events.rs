@@ -46,12 +46,20 @@ pub struct IdleDrainEvent {
     pub detail: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct IdleDrainSocPoint {
+    pub ts: DateTime<Utc>,
+    pub soc: f64,
+}
+
 #[derive(Serialize)]
 pub(super) struct IdleDrainEventsResponse {
     vehicle_id: Uuid,
     from: DateTime<Utc>,
     to: DateTime<Utc>,
     events: Vec<IdleDrainEvent>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    soc_points: Vec<IdleDrainSocPoint>,
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -132,12 +140,50 @@ pub(super) async fn idle_drain_events(
     .await?;
 
     let events = collapse_idle_drain_events(&rows, params.from, bounded_to);
+    let soc_points = collect_soc_points(&rows);
     Ok(Json(IdleDrainEventsResponse {
         vehicle_id: request.id,
         from: params.from,
         to: bounded_to,
         events,
+        soc_points,
     }))
+}
+
+pub(super) fn collect_soc_points(rows: &[TelemetryEventSampleRow]) -> Vec<IdleDrainSocPoint> {
+    let valid: Vec<IdleDrainSocPoint> = rows
+        .iter()
+        .filter_map(|row| {
+            let soc = finite(row.battery_level)?;
+            (soc > 0.5 && soc <= 100.0).then_some(IdleDrainSocPoint { ts: row.ts, soc })
+        })
+        .collect();
+    if valid.len() <= 2 {
+        return valid;
+    }
+    let mut out: Vec<IdleDrainSocPoint> = Vec::with_capacity(valid.len().min(96));
+    let last_idx = valid.len() - 1;
+    for (idx, pt) in valid.iter().enumerate() {
+        let must_keep = idx == 0 || idx == last_idx;
+        let keep = match out.last() {
+            None => true,
+            Some(prev) => {
+                must_keep
+                    || (pt.soc - prev.soc).abs() >= 0.05
+                    || (pt.ts - prev.ts).num_seconds() >= 30 * 60
+            }
+        };
+        if keep {
+            out.push(pt.clone());
+        }
+    }
+    if out.len() <= 96 {
+        return out;
+    }
+    let step = (out.len() - 1) as f64 / 95.0;
+    (0..96)
+        .map(|i| out[(i as f64 * step).round() as usize].clone())
+        .collect()
 }
 
 fn is_inactive_gear_guard(value: Option<&str>) -> bool {
@@ -520,5 +566,20 @@ mod tests {
         let base = Utc.with_ymd_and_hms(2026, 11, 16, 2, 0, 0).unwrap();
         let events = collapse_idle_drain_events(&[], base, base + Duration::hours(1));
         assert!(events.is_empty());
+    }
+
+    #[test]
+    fn soc_points_skip_zero_boot_glitches_and_keep_transitions() {
+        let base = Utc.with_ymd_and_hms(2026, 12, 9, 23, 30, 0).unwrap();
+        let mut s1 = sample(base);
+        s1.battery_level = Some(53.6);
+        let mut glitch = sample(base + Duration::hours(4));
+        glitch.battery_level = Some(0.0);
+        let mut s2 = sample(base + Duration::hours(4) + Duration::seconds(2));
+        s2.battery_level = Some(52.7);
+        let pts = collect_soc_points(&[s1, glitch, s2]);
+        assert_eq!(pts.len(), 2);
+        assert_eq!(pts[0].soc, 53.6);
+        assert_eq!(pts[1].soc, 52.7);
     }
 }

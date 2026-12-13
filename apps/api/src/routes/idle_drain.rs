@@ -117,6 +117,14 @@ pub struct PhantomPeriod {
     pub range_lost_mi: Option<f64>,
     pub range_lost_per_hour_mi: Option<f64>,
     pub energy_drained_kwh: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub true_energy_drained_kwh: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capacity_start_kwh: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capacity_end_kwh: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bms_recal_soc_pct: Option<f64>,
     pub avg_power_w: Option<f64>,
     pub has_reduced_range: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -172,6 +180,7 @@ struct PhantomCandidateRow {
     range_end_mi: Option<f64>,
     start_range_gap_minutes: Option<f64>,
     end_range_gap_minutes: Option<f64>,
+    capacity_start_wh: Option<f64>,
     capacity_wh: Option<f64>,
     sample_count: i64,
     battery_sample_count: i64,
@@ -284,6 +293,13 @@ fn derive_phantom_period(row: PhantomCandidateRow) -> PhantomPeriod {
         ValidationStatus::Validated
     };
     let energy = projection::DrainEnergy::project(soc.loss, row.capacity_wh, duration_hours);
+    let bms = projection::BmsCapacityAdjustment::project(
+        soc.start,
+        soc.end,
+        soc.loss,
+        row.capacity_start_wh,
+        row.capacity_wh,
+    );
     let range_lost_mi = compute_range_loss(&row, soc.start, soc.end, soc.loss);
     let range_lost_per_hour_mi = projection::per_hour(range_lost_mi, duration_hours);
 
@@ -302,6 +318,10 @@ fn derive_phantom_period(row: PhantomCandidateRow) -> PhantomPeriod {
         range_lost_mi,
         range_lost_per_hour_mi,
         energy_drained_kwh: energy.kwh,
+        true_energy_drained_kwh: bms.true_energy_drained_kwh,
+        capacity_start_kwh: bms.capacity_start_kwh,
+        capacity_end_kwh: bms.capacity_end_kwh,
+        bms_recal_soc_pct: bms.bms_recal_soc_pct,
         avg_power_w: energy.average_watts,
         has_reduced_range: row.has_reduced_range,
         avg_outside_temp_c: finite_optional(row.avg_outside_temp_c),
@@ -438,6 +458,7 @@ mod tests {
             range_end_mi: Some(236.0),
             start_range_gap_minutes: Some(5.0),
             end_range_gap_minutes: Some(4.0),
+            capacity_start_wh: None,
             capacity_wh: Some(131000.0),
             sample_count: 8,
             battery_sample_count: 6,
@@ -662,6 +683,29 @@ mod tests {
         assert!(sql.contains("c.period_end - INTERVAL '2 minutes'"));
         assert!(sql.contains("'chrgr_sts_not_connected'"));
         assert!(sql.contains("'unknown', 'unavailable'"));
+    }
+
+    #[test]
+    fn bms_capacity_recalibration_separates_true_energy_from_soc_shift() {
+        let mut dec9 = candidate_row();
+        dec9.soc_start = Some(53.6);
+        dec9.soc_end = Some(52.4);
+        dec9.capacity_start_wh = Some(88670.0);
+        dec9.capacity_wh = Some(89970.0);
+        let period = derive_phantom_period(dec9);
+        assert!((period.true_energy_drained_kwh.unwrap() - 0.382).abs() < 0.02);
+        assert!((period.bms_recal_soc_pct.unwrap() - 0.774).abs() < 0.03);
+        assert_eq!(period.capacity_start_kwh, Some(88.67));
+        assert_eq!(period.capacity_end_kwh, Some(89.97));
+
+        let mut dec5 = candidate_row();
+        dec5.soc_start = Some(70.3);
+        dec5.soc_end = Some(66.7);
+        dec5.capacity_start_wh = Some(90260.0);
+        dec5.capacity_wh = Some(89540.0);
+        let long_park = derive_phantom_period(dec5);
+        assert!((long_park.true_energy_drained_kwh.unwrap() - 3.73).abs() < 0.02);
+        assert_eq!(long_park.bms_recal_soc_pct, Some(0.0));
     }
 
     #[test]

@@ -19,6 +19,7 @@ pub(super) const GAP_EVIDENCE: &str = r#"WITH candidate_periods AS (
             end_range_sample.range_mi AS range_end_mi,
             start_range_sample.gap_minutes AS start_range_gap_minutes,
             end_range_sample.gap_minutes AS end_range_gap_minutes,
+            start_cap_sample.capacity_wh AS capacity_start_wh,
             cap_sample.capacity_wh AS capacity_wh,
             COALESCE(telemetry_window.sample_count, 0) AS sample_count,
             COALESCE(telemetry_window.battery_sample_count, 0) AS battery_sample_count,
@@ -57,6 +58,7 @@ pub(super) const GAP_EVIDENCE: &str = r#"WITH candidate_periods AS (
                       AND t.ts <= c.period_start
                       AND t.ts >= c.period_start - INTERVAL '72 hours'
                       AND t.battery_level IS NOT NULL
+                      AND t.battery_level > 0
                     ORDER BY t.ts DESC
                     LIMIT 1
                 )
@@ -71,6 +73,7 @@ pub(super) const GAP_EVIDENCE: &str = r#"WITH candidate_periods AS (
                       AND t.ts > c.period_start
                       AND t.ts <= c.period_start + INTERVAL '72 hours'
                       AND t.battery_level IS NOT NULL
+                      AND t.battery_level > 0
                     ORDER BY t.ts ASC
                     LIMIT 1
                 )
@@ -91,6 +94,7 @@ pub(super) const GAP_EVIDENCE: &str = r#"WITH candidate_periods AS (
                       AND t.ts <= c.period_end
                       AND t.ts >= c.period_end - INTERVAL '72 hours'
                       AND t.battery_level IS NOT NULL
+                      AND t.battery_level > 0
                     ORDER BY t.ts DESC
                     LIMIT 1
                 )
@@ -105,6 +109,7 @@ pub(super) const GAP_EVIDENCE: &str = r#"WITH candidate_periods AS (
                       AND t.ts > c.period_end
                       AND t.ts <= c.period_end + INTERVAL '72 hours'
                       AND t.battery_level IS NOT NULL
+                      AND t.battery_level > 0
                     ORDER BY t.ts ASC
                     LIMIT 1
                 )
@@ -181,10 +186,46 @@ pub(super) const GAP_EVIDENCE: &str = r#"WITH candidate_periods AS (
             LIMIT 1
         ) end_range_sample ON TRUE
         LEFT JOIN LATERAL (
+            SELECT capacity_wh
+            FROM (
+                (
+                    SELECT
+                        t.ts AS sample_at,
+                        t.battery_capacity_wh::float8 AS capacity_wh,
+                        EXTRACT(EPOCH FROM (c.period_start - t.ts))::float8 / 60.0::float8 AS gap_minutes
+                    FROM timeseries.telemetry t
+                    WHERE t.vehicle_id = $1
+                      AND t.ts <= c.period_start
+                      AND t.ts >= c.period_start - INTERVAL '60 minutes'
+                      AND t.battery_capacity_wh IS NOT NULL
+                      AND t.battery_capacity_wh > 10000
+                    ORDER BY t.ts DESC
+                    LIMIT 1
+                )
+                UNION ALL
+                (
+                    SELECT
+                        t.ts AS sample_at,
+                        t.battery_capacity_wh::float8 AS capacity_wh,
+                        EXTRACT(EPOCH FROM (t.ts - c.period_start))::float8 / 60.0::float8 AS gap_minutes
+                    FROM timeseries.telemetry t
+                    WHERE t.vehicle_id = $1
+                      AND t.ts > c.period_start
+                      AND t.ts <= c.period_start + INTERVAL '60 minutes'
+                      AND t.battery_capacity_wh IS NOT NULL
+                      AND t.battery_capacity_wh > 10000
+                    ORDER BY t.ts ASC
+                    LIMIT 1
+                )
+            ) nearest
+            ORDER BY gap_minutes ASC, sample_at ASC
+            LIMIT 1
+        ) start_cap_sample ON TRUE
+        LEFT JOIN LATERAL (
             SELECT t.battery_capacity_wh::float8 AS capacity_wh
             FROM timeseries.telemetry t
             WHERE t.vehicle_id = $1
-              AND t.ts <= c.period_end
+              AND t.ts <= c.period_end + INTERVAL '15 minutes'
               AND t.battery_capacity_wh IS NOT NULL
               AND t.battery_capacity_wh > 10000
             ORDER BY t.ts DESC
