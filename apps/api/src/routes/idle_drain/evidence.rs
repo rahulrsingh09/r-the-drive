@@ -1,8 +1,30 @@
 pub(super) const GAP_EVIDENCE: &str = r#"WITH candidate_periods AS (
     SELECT * FROM unnest($5::timestamptz[], $6::timestamptz[]) AS gap(period_start, period_end)
-), filtered_candidates AS (
+), raw_candidates AS (
     SELECT period_start, period_end FROM candidate_periods
     WHERE period_end > period_start AND period_start >= $2 AND period_start <= $3
+      AND (EXTRACT(EPOCH FROM (period_end - period_start)) / 3600.0) >= $4
+), trimmed_candidates AS (
+    SELECT
+        r.period_start,
+        COALESCE(first_drive.ts, r.period_end) AS period_end
+    FROM raw_candidates r
+    LEFT JOIN LATERAL (
+        SELECT t.ts
+        FROM timeseries.telemetry t
+        WHERE t.vehicle_id = $1
+          AND t.ts >= GREATEST(r.period_start + INTERVAL '30 minutes', r.period_end - INTERVAL '60 minutes')
+          AND t.ts <= r.period_end
+          AND (
+              LOWER(COALESCE(t.gear_status, '')) IN ('drive', 'reverse')
+              OR LOWER(COALESCE(t.power_state, '')) IN ('drive', 'go')
+          )
+        ORDER BY t.ts ASC
+        LIMIT 1
+    ) first_drive ON TRUE
+), filtered_candidates AS (
+    SELECT period_start, period_end FROM trimmed_candidates
+    WHERE period_end > period_start
       AND (EXTRACT(EPOCH FROM (period_end - period_start)) / 3600.0) >= $4
 )
         SELECT
@@ -114,7 +136,7 @@ pub(super) const GAP_EVIDENCE: &str = r#"WITH candidate_periods AS (
                     LIMIT 1
                 )
             ) nearest
-            ORDER BY gap_minutes ASC, sample_at ASC
+            ORDER BY CASE WHEN sample_at <= c.period_end AND gap_minutes <= 45.0 THEN 0 ELSE 1 END ASC, gap_minutes ASC, sample_at ASC
             LIMIT 1
         ) end_soc_sample ON TRUE
         LEFT JOIN LATERAL (
@@ -182,7 +204,7 @@ pub(super) const GAP_EVIDENCE: &str = r#"WITH candidate_periods AS (
                     LIMIT 1
                 )
             ) nearest
-            ORDER BY gap_minutes ASC, sample_at ASC
+            ORDER BY CASE WHEN sample_at <= c.period_end AND gap_minutes <= 45.0 THEN 0 ELSE 1 END ASC, gap_minutes ASC, sample_at ASC
             LIMIT 1
         ) end_range_sample ON TRUE
         LEFT JOIN LATERAL (

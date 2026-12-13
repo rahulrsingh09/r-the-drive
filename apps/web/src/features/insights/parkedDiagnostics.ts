@@ -17,6 +17,10 @@ export interface ParkedDaySummary {
   rangeEndMi: number | null;
   primaryPeriodStart: string | null;
   primaryPeriodEnd: string | null;
+  primaryHours: number;
+  primaryKwh: number;
+  primaryTrueKwh: number | null;
+  primaryBmsRecalSocPct: number | null;
   periodCount: number;
   primaryLoss: number | null;
   periods: PhantomDrainPeriod[];
@@ -164,6 +168,10 @@ export function buildParkedDaySummaries(
       rangeEndMi: primary.range_end_mi ?? null,
       primaryPeriodStart: primary.period_start ?? null,
       primaryPeriodEnd: primary.period_end ?? null,
+      primaryHours: Math.max(0, primary.duration_hours ?? 0),
+      primaryKwh: primary.energy_drained_kwh != null && primary.energy_drained_kwh > 0 ? primary.energy_drained_kwh : 0,
+      primaryTrueKwh: primary.true_energy_drained_kwh != null && Number.isFinite(primary.true_energy_drained_kwh) && primary.true_energy_drained_kwh >= 0 ? primary.true_energy_drained_kwh : null,
+      primaryBmsRecalSocPct: primary.bms_recal_soc_pct != null && Number.isFinite(primary.bms_recal_soc_pct) && primary.bms_recal_soc_pct >= 0 ? primary.bms_recal_soc_pct : null,
       periodCount: ordered.length,
       primaryLoss: periodLoss(primary),
       periods: ordered,

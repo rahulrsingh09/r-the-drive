@@ -250,6 +250,7 @@ table.ri-data td:last-child, table.ri-data th:last-child { text-align: right; }
 .ri-sw-svgbox { width: 100%; }
 .ri-sw-svgbox svg { display: block; width: 100%; height: auto; max-height: 210px; overflow: visible; touch-action: none; cursor: crosshair; }
 .ri-sw-ytick, .ri-sw-xtick { font-size: 11.5px; fill: var(--ri-t3); font-variant-numeric: tabular-nums; }
+.ri-sw-bandlab { font-size: 11.5px; fill: var(--ri-t1); font-weight: 650; }
 
 .ri-sw-explain { margin-top: 12px; display: grid; gap: 8px; }
 .ri-sw-sentence { margin: 0; font-size: 13.5px; color: var(--ri-t2); line-height: 1.45; }

@@ -109,18 +109,13 @@ export function BatteryTab({ data, capacity }: { data: InsightsData; capacity: C
     [selectedSummary, timelineQuery.data?.periods],
   );
   const dayEvents = React.useMemo(() => {
-    if (!selectedSummary) return [];
+    if (!selectedSummary || !dayBounds) return [];
     return (eventsQuery.data?.events ?? []).filter(ev => {
       const start = Date.parse(ev.started_at);
       const end = Date.parse(ev.ended_at);
-      return selectedSummary.periods.some(p => {
-        if (!p.period_start) return false;
-        const ps = Date.parse(p.period_start);
-        const pe = p.period_end ? Date.parse(p.period_end) : Date.now();
-        return end >= ps && start <= pe;
-      });
+      return Number.isFinite(start) && Number.isFinite(end) && end >= dayBounds.minStart && start <= dayBounds.maxEnd;
     });
-  }, [eventsQuery.data?.events, selectedSummary]);
+  }, [dayBounds, eventsQuery.data?.events, selectedSummary]);
 
   const locationCategory = React.useMemo(
     () => inferParkedLocation(selectedSummary?.periods[0]?.period_start, trips),
@@ -186,7 +181,28 @@ export function BatteryTab({ data, capacity }: { data: InsightsData; capacity: C
         </p>
       </section>
 
-      <Card title="Usable capacity" sub="14-day trend & ambient temperature" index={1}>
+      <ParkedDrainWave
+        days30={days30}
+        today={today}
+        summaries={summaries}
+        activeDay={activeDay}
+        onSelectDay={setPickedDay}
+        selectedSummary={selectedSummary}
+        dayBounds={dayBounds ? { minStart: dayBounds.minStart, maxEnd: dayBounds.maxEnd } : null}
+        parkedTimeline={parkedTimeline}
+        dayEvents={dayEvents}
+        socPoints={eventsQuery.data?.soc_points ?? []}
+        dayEnergy={dayEnergy}
+        locationCategory={locationCategory}
+        trips={trips}
+        usableKwh={capNow}
+        currentSoc={level}
+        fahrenheit={fahrenheit}
+        copiedDay={copiedDay}
+        onCopyReport={() => void handleCopyReport()}
+      />
+
+      <Card title="Usable capacity" sub="14-day trend & ambient temperature" index={2}>
         <Legend items={[
           { label: '14-day avg', color: 'var(--ri-acc)', line: true },
           { label: 'Mild', color: 'var(--ri-home)' },
@@ -254,7 +270,7 @@ export function BatteryTab({ data, capacity }: { data: InsightsData; capacity: C
         )}
       </Card>
 
-      <Card title="Battery level each day" sub="lowest to highest" index={2}>
+      <Card title="Battery level each day" sub="lowest to highest" index={3}>
         <Legend items={[{ label: 'Daily range', color: 'var(--ri-acc)' }, ...(limit != null ? [{ label: `Limit ${n0(limit)}%`, color: 'var(--ri-t2)', line: true, dashed: true }] : [])]} />
         {band.length ? <Chart title="Battery level each day" render={(w, big) => (
           <RangeBars width={w} big={big} height={160} label="Daily battery range" count={days.length} limit={limit}
@@ -264,27 +280,6 @@ export function BatteryTab({ data, capacity }: { data: InsightsData; capacity: C
           rows={[...band].reverse().map(b => [weekdayMonthDay(b.day), `${n0(b.lo)}%`, `${n0(b.hi)}%`])} />} />
           : <p className="ri-empty">No battery readings yet.</p>}
       </Card>
-
-      <ParkedDrainWave
-        days30={days30}
-        today={today}
-        summaries={summaries}
-        activeDay={activeDay}
-        onSelectDay={setPickedDay}
-        selectedSummary={selectedSummary}
-        dayBounds={dayBounds ? { minStart: dayBounds.minStart, maxEnd: dayBounds.maxEnd } : null}
-        parkedTimeline={parkedTimeline}
-        dayEvents={dayEvents}
-        socPoints={eventsQuery.data?.soc_points ?? []}
-        dayEnergy={dayEnergy}
-        locationCategory={locationCategory}
-        trips={trips}
-        usableKwh={capNow}
-        currentSoc={level}
-        fahrenheit={fahrenheit}
-        copiedDay={copiedDay}
-        onCopyReport={() => void handleCopyReport()}
-      />
     </>
   );
 }

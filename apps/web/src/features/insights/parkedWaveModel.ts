@@ -193,18 +193,23 @@ export function buildParkedCausePills(
     pills.push({ id: 'twelve_volt', label: '12V attention', kwh: null, sharePct: null, color: EVENT_COLORS.twelve_volt, timeLabel: 'During park', detail: '12V battery flagged attention while parked.' });
   }
 
-  const calmBaseline = summary.loss < 1.0 && pills.length === 0;
+  const primaryLoss = summary.primaryLoss ?? summary.loss;
+  const calmBaseline = primaryLoss < 1.0 && pills.length === 0;
   if (calmBaseline) return [];
 
-  const bmsShiftPct = summary.bmsRecalSocPct ?? 0;
-  const measuredKwh = summary.trueKwh != null
-    ? summary.trueKwh
-    : (summary.kwh > 0 ? summary.kwh : (usableKwh != null && summary.loss > 0 ? (summary.loss / 100) * usableKwh : null));
+  const bmsShiftPct = summary.primaryBmsRecalSocPct ?? summary.bmsRecalSocPct ?? 0;
+  const measuredKwh = summary.primaryTrueKwh != null
+    ? summary.primaryTrueKwh
+    : summary.trueKwh != null
+      ? summary.trueKwh
+      : summary.primaryKwh > 0
+        ? summary.primaryKwh
+        : (summary.kwh > 0 ? summary.kwh : (usableKwh != null && primaryLoss > 0 ? (primaryLoss / 100) * usableKwh : null));
   const reportedKwh = dayEnergy?.breakdown.totalKwh ?? 0;
   const knownEventKwh = sum(pills.filter((p) => !categories.some((c) => c.key === p.id)), (p) => p.kwh ?? 0);
   const knownKwh = Math.max(reportedKwh, knownEventKwh);
   const unattributedKwh = measuredKwh != null ? Math.max(0, measuredKwh - knownKwh) : 0;
-  const effectiveSocLoss = Math.max(0, summary.loss - bmsShiftPct);
+  const effectiveSocLoss = Math.max(0, primaryLoss - bmsShiftPct);
 
   const hasGap = measuredKwh != null && unattributedKwh >= (dayEnergy ? 0.25 : 0.15);
   const unexplainedSpike = pills.length === 0 && effectiveSocLoss >= 1.0;
@@ -218,11 +223,21 @@ export function buildParkedCausePills(
       id: 'unattributed',
       label: 'Unknown',
       kwh: gapKwh,
-      sharePct: measuredKwh && measuredKwh > 0 && gapKwh != null ? Math.min(100, Math.round((gapKwh / measuredKwh) * 100)) : null,
+      sharePct: null,
       color: 'var(--ri-t3)',
       timeLabel: 'Not reported by the car',
       detail: `${awakeCopy}actual battery energy dropped more than the car reported — typically 12V top-ups, cold weather, or background wakes.`,
     });
+  }
+
+  // Normalize all kWh pill shares against the exact same total so percentages always sum to 100% and match the split bar.
+  const totalPillKwh = sum(pills, (p) => (p.kwh != null && p.kwh > 0 ? p.kwh : 0));
+  if (totalPillKwh > 0) {
+    for (const pill of pills) {
+      if (pill.kwh != null && pill.kwh > 0) {
+        pill.sharePct = Math.round((pill.kwh / totalPillKwh) * 100);
+      }
+    }
   }
 
   return pills;
@@ -337,9 +352,12 @@ export function buildBatteryDropChart(
   const bands: BatteryCauseBand[] = [];
   for (const ev of events) {
     if (ev.category === 'plugged_in') continue;
-    const s = Math.max(minStartMs, Date.parse(ev.started_at));
-    const e = Math.min(maxEndMs, Date.parse(ev.ended_at));
-    if (!Number.isFinite(s) || !Number.isFinite(e) || e <= s) continue;
+    const rawS = Date.parse(ev.started_at);
+    const rawE = Date.parse(ev.ended_at);
+    if (!Number.isFinite(rawS) || !Number.isFinite(rawE) || rawE <= minStartMs || rawS >= maxEndMs) continue;
+    const s = Math.max(minStartMs, rawS);
+    const e = Math.min(maxEndMs, rawE);
+    if (e <= s) continue;
     let x1 = PLOT_L + ((s - minStartMs) / span) * PLOT_W;
     let x2 = PLOT_L + ((e - minStartMs) / span) * PLOT_W;
     if (x2 - x1 < 14) {
@@ -347,6 +365,8 @@ export function buildBatteryDropChart(
       x1 = Math.max(PLOT_L, mid - 7);
       x2 = Math.min(PLOT_R, mid + 7);
     }
+    x1 = Math.max(PLOT_L, Math.min(PLOT_R, x1));
+    x2 = Math.max(x1, Math.min(PLOT_R, x2));
     bands.push({
       id: `${ev.category}-${s}`,
       causeId: MATCH_EVENT_CAUSE[ev.category],
@@ -361,22 +381,30 @@ export function buildBatteryDropChart(
   if (hasUnattributed) {
     for (const sl of timeline?.slices ?? []) {
       if (sl.kind !== 'awake') continue;
-      const mid = (sl.startMs + sl.endMs) / 2;
+      if (sl.endMs <= minStartMs || sl.startMs >= maxEndMs) continue;
+      const clampedStart = Math.max(minStartMs, sl.startMs);
+      const clampedEnd = Math.min(maxEndMs, sl.endMs);
+      if (clampedEnd <= clampedStart) continue;
+      const mid = (clampedStart + clampedEnd) / 2;
       const covered = events.some((ev) => mid >= Date.parse(ev.started_at) - 10 * 60_000 && mid <= Date.parse(ev.ended_at) + 10 * 60_000);
       if (covered) continue;
-      let x1 = PLOT_L + ((Math.max(minStartMs, sl.startMs) - minStartMs) / span) * PLOT_W;
-      let x2 = PLOT_L + ((Math.min(maxEndMs, sl.endMs) - minStartMs) / span) * PLOT_W;
+      let x1 = PLOT_L + ((clampedStart - minStartMs) / span) * PLOT_W;
+      let x2 = PLOT_L + ((clampedEnd - minStartMs) / span) * PLOT_W;
       if (x2 - x1 < 10) {
         const m = (x1 + x2) / 2;
         x1 = Math.max(PLOT_L, m - 5);
         x2 = Math.min(PLOT_R, m + 5);
       }
+      x1 = Math.max(PLOT_L, Math.min(PLOT_R, x1));
+      x2 = Math.max(x1, Math.min(PLOT_R, x2));
+      const cx = (x1 + x2) / 2;
+      if (bands.some((b) => b.causeId === 'unattributed' && Math.abs(b.cx - cx) < 20)) continue;
       bands.push({
-        id: `awake-${sl.startMs}`,
+        id: `awake-${clampedStart}`,
         causeId: 'unattributed',
         x1,
         x2,
-        cx: (x1 + x2) / 2,
+        cx,
         label: 'Awake (unknown)',
         color: 'var(--ri-t3)',
       });
