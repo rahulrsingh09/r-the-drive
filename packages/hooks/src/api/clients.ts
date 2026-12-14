@@ -37,6 +37,7 @@ import type {
   PlaceSearchSuggestion,
   UpsertPlaceBody,
   VehicleHealth,
+  TireHistoryResponse,
   BatteryHealthSummary,
   BatteryMileagePoint,
   RivianStewardshipResponse,
@@ -1419,6 +1420,14 @@ export class AuthenticatedTransport extends RequestTransport {
     });
   }
 
+  async getTireHistory(vehicleId: string, days = 14): Promise<TireHistoryResponse> {
+    return this.execute({
+      method: 'GET',
+      path: `/v1/vehicles/${vehicleId}/tire-history`,
+      params: { days },
+    });
+  }
+
   async getChargingSchedule(vehicleId: string): Promise<ChargingSchedule | null> {
     return this.execute({
       method: 'GET',
@@ -1808,7 +1817,8 @@ export const vehicleClient = client(
   'revokeVehicleInvite',
   'acceptVehicleInvite',
   'previewVehicleInvite',
-  'getVehicleHealth'
+  'getVehicleHealth',
+  'getTireHistory'
 );
 
 export const tripClient = client(

@@ -317,8 +317,23 @@ export function LineChart({ width: w, big, label, points, xDomain, yDomain, tick
       </g>
       {hp && <><line x1={hp.x} x2={hp.x} y1={pt} y2={h - pb} stroke="var(--ri-t3)" strokeWidth="1" />
         <circle cx={hp.x} cy={hp.y} r="5.5" fill={hp.color ?? color} stroke="var(--ri-s1)" strokeWidth="2" /></>}
-      <rect data-line="" x="0" y="0" width={w} height={h} fill="transparent" onPointerMove={move} onPointerDown={move}
-        onPointerLeave={() => { setHover(null); hide(); }} />
+      <rect
+        data-line=""
+        x="0"
+        y="0"
+        width={w}
+        height={h}
+        fill="transparent"
+        style={{ touchAction: 'none' }}
+        onPointerMove={move}
+        onPointerDown={(event) => {
+          event.currentTarget.setPointerCapture?.(event.pointerId);
+          move(event);
+        }}
+        onPointerUp={() => { setHover(null); hide(); }}
+        onPointerCancel={() => { setHover(null); hide(); }}
+        onPointerLeave={() => { setHover(null); hide(); }}
+      />
     </svg>
   );
 }

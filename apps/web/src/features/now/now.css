@@ -80,8 +80,12 @@
 .now-range-v { font-size: 26px; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
 .now-range-v small { font-size: 15px; color: var(--now-t3); font-weight: 600; }
 .now-bar { position: relative; height: 12px; border-radius: 6px; background: var(--rm-bg-overlay); margin: 16px 0 8px; }
+.now-bar-track { position: absolute; inset: 0; border-radius: 6px; overflow: hidden; }
 .now-bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: linear-gradient(90deg, color-mix(in srgb, var(--now-acc) 70%, var(--rm-bg-page)), var(--now-acc)); }
-.now-bar-fill[data-animate] { transition: width 1.2s var(--now-ease); }
+.now-bar-cold { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(120deg, rgba(56, 189, 248, .55) 0 4px, rgba(56, 189, 248, .18) 4px 8px); }
+.now-bar-fill[data-animate], .now-bar-cold { transition: width 1.2s var(--now-ease), left 1.2s var(--now-ease); }
+.now-cold-note { margin: 6px 0 0; font-size: 12px; color: var(--now-t2); }
+.now-live-meta { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--now-line); font-size: 12.5px; color: var(--now-t2); font-variant-numeric: tabular-nums; }
 .now-bar[data-charging] .now-bar-fill { background: repeating-linear-gradient(115deg, var(--now-other) 0 12px, color-mix(in srgb, var(--now-other) 70%, var(--rm-text-primary)) 12px 24px); background-size: 200% 100%; animation: now-stripes 1s linear infinite; transition: width .2s linear; }
 @keyframes now-stripes { from { background-position: 0 0; } to { background-position: -52px 0; } }
 .now-bar-limit { position: absolute; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--rm-text-primary); }

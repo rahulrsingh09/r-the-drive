@@ -262,6 +262,10 @@ struct SessionRow {
     live_soc_pct: Option<f64>,
     live_charger_state: Option<String>,
     live_charger_status: Option<String>,
+    #[sqlx(default)]
+    parallax_total_charged_kwh: Option<f64>,
+    #[sqlx(default)]
+    parallax_pack_energy_kwh: Option<f64>,
 }
 
 #[derive(Debug, sqlx::FromRow)]

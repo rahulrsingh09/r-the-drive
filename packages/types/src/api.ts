@@ -585,6 +585,8 @@ export interface ChargeSession {
   live_charger_state?: string | null;
   live_charger_status?: string | null;
   live_started_at?: string | null;
+  parallax_total_charged_kwh?: number | null;
+  parallax_pack_energy_kwh?: number | null;
   /** Effective coordinates after a user location correction. */
   location_lat?: number | null;
   location_lng?: number | null;
@@ -880,6 +882,33 @@ export interface VehicleHealth {
       cold_limited_soc_pct: number | null;
       cold_range_impact_km: number | null;
     } | null;
+  };
+}
+
+export interface TireHistoryDay {
+  day: string;
+  fl: number | null;
+  fr: number | null;
+  rl: number | null;
+  rr: number | null;
+}
+
+export interface TireTrend {
+  latest_psi: number | null;
+  delta_psi: number | null;
+  observed_days: number;
+  slow_leak: boolean;
+}
+
+export interface TireHistoryResponse {
+  vehicle_id: string;
+  days: number;
+  points: TireHistoryDay[];
+  summary: {
+    fl: TireTrend;
+    fr: TireTrend;
+    rl: TireTrend;
+    rr: TireTrend;
   };
 }
 

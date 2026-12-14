@@ -26,11 +26,13 @@ function PowerRegenChart({
   totalMinutes,
   start,
   cursorX,
+  onScrub,
 }: {
   points: Array<[number, number]>;
   totalMinutes: number;
   start: Date;
   cursorX: number | null;
+  onScrub?: (minute: number) => void;
 }) {
   const [hoverIdx, setHoverIdx] = React.useState<number | null>(null);
   if (points.length < 2) return <p className="r-act-empty">No power or regen samples for this trip.</p>;
@@ -109,16 +111,32 @@ function PowerRegenChart({
           width={width}
           height={height}
           fill="transparent"
-          onPointerMove={(event) => {
+          style={{ touchAction: 'none' }}
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture?.(event.pointerId);
             const box = event.currentTarget.getBoundingClientRect();
             if (!box.width) return;
-            const rawMin = ((event.clientX - box.left) / box.width) * xMax;
+            const rawMin = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * xMax;
             let best = 0;
             for (let i = 1; i < points.length; i += 1) {
               if (Math.abs(points[i]![0] - rawMin) < Math.abs(points[best]![0] - rawMin)) best = i;
             }
             setHoverIdx(best);
+            onScrub?.(rawMin);
           }}
+          onPointerMove={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            if (!box.width) return;
+            const rawMin = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * xMax;
+            let best = 0;
+            for (let i = 1; i < points.length; i += 1) {
+              if (Math.abs(points[i]![0] - rawMin) < Math.abs(points[best]![0] - rawMin)) best = i;
+            }
+            setHoverIdx(best);
+            onScrub?.(rawMin);
+          }}
+          onPointerUp={() => setHoverIdx(null)}
+          onPointerCancel={() => setHoverIdx(null)}
           onPointerLeave={() => setHoverIdx(null)}
         />
       </svg>
@@ -188,11 +206,12 @@ export function TripTelemetryCharts({
               xLabels={[[model.battery[0]![0], time(model.battery[0]![0]), 'start'], [model.battery.at(-1)![0], time(model.battery.at(-1)![0]), 'end']]}
               endLabels={[`${n0(model.battery[0]![1])}%`, `${n0(model.battery.at(-1)![1])}%`]}
               cursorX={cursorX}
+              onScrubX={(rawX) => { if (rawX != null) store.seek(rawX); }}
               testId="trip-battery-chart"
             />
           )
         ) : activeTab === 'power' ? (
-          <PowerRegenChart points={model.power} totalMinutes={model.totalMinutes} start={start} cursorX={cursorX} />
+          <PowerRegenChart points={model.power} totalMinutes={model.totalMinutes} start={start} cursorX={cursorX} onScrub={(m) => store.seek(m)} />
         ) : (() => {
           const vals = elevationSeries.map((p) => p.y);
           const minY = Math.floor(Math.min(...vals));
@@ -211,6 +230,7 @@ export function TripTelemetryCharts({
               xLabels={[[elevationSeries[0]!.x, time(elevationSeries[0]!.x), 'start'], [elevationSeries.at(-1)!.x, time(elevationSeries.at(-1)!.x), 'end']]}
               endLabels={[`${n0(elevationSeries[0]!.y)} ${unit}`, `${n0(elevationSeries.at(-1)!.y)} ${unit}`]}
               cursorX={cursorX}
+              onScrubX={(rawX) => { if (rawX != null) store.seek(rawX); }}
               testId="trip-elevation-chart"
             />
           );

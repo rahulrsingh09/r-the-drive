@@ -9,10 +9,11 @@ import {
   useLifetimeTrips,
   useRecoverMissedCharges,
   useResolvedVehicleSelection,
+  useTireHistory,
   useTripGaps,
   useVehicleHealth,
 } from '@panda/hooks';
-import type { Vehicle, VehicleHealth, VehicleStatus } from '@panda/types';
+import type { TireHistoryResponse, Vehicle, VehicleHealth, VehicleStatus } from '@panda/types';
 import { Skeleton } from '@panda/ui/primitives';
 import { formatAppDate, formatAppDateTime, formatAppTime, startOfAppDay } from '@panda/ui/lib/dateTime';
 import { formatMiles, formatNumber, formatPercent, getUnitPreferences } from '@panda/ui/lib/utils';
@@ -38,6 +39,7 @@ import { emitToast } from '../../components/feedback/toast';
 import { RAppLayout, RPageActions } from './RAppLayout';
 import { RMissedDrives } from './RMissedDrives';
 import { RParallaxCard } from './RParallaxCard';
+import { healthSummaryBanner, TireHistorySheet } from './RTireHistorySheet';
 import { RSettingsEntry } from './RSettingsNavigation';
 import { RVehicleTurn } from './RVehicleOrbit';
 import { RVehicleOverhead } from './RVehicleOverhead';
@@ -102,6 +104,8 @@ function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHeal
   const { data: status } = useCurrentVehicleStatus(vehicle.id);
   const tripGaps = useTripGaps(vehicle.id);
   const degradation = useDegradation(vehicle.id);
+  const tireHistory = useTireHistory(vehicle.id, 14);
+  const [selectedTire, setSelectedTire] = React.useState<TireReading['position'] | null>(null);
   const canRecover = vehicle.membership_role === 'owner' || vehicle.membership_role === 'manager';
   const targetPsi = Math.round(vehicle.target_tire_pressure_psi ?? DEFAULT_TARGET_TIRE_PRESSURE_PSI);
   const tires = tireReadings(status, health?.tires, targetPsi);
@@ -111,9 +115,16 @@ function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHeal
   const batteryHealth = batteryHealthPct(degradation.data);
   const quiet = tripGaps.data?.parallax_quiet ?? null;
   const history = dedupeSoftwareHistory(health?.software_history ?? []);
+  const feedIssue = getFeedHealthIssue(status ?? health?.runtime ?? null);
+  const banner = healthSummaryBanner(status, health, tires, tireHistory.data, feedIssue?.title);
+  const activeTire = selectedTire ? tires.find((item) => item.position === selectedTire) ?? null : null;
 
   return (
     <div className="r-car">
+      <div className="r-car-summary" data-ok={banner.ok || undefined} role="status">
+        <span className="r-car-summary-dot" aria-hidden="true" />
+        <span>{banner.text}</span>
+      </div>
       <RMissedDrives vehicleId={vehicle.id} canRecover={canRecover} />
       {quiet ? (
         <p className="r-health-notice" role="status">
@@ -139,8 +150,22 @@ function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHeal
 
           <section className="r-car-section" aria-labelledby="r-car-tires">
             <h2 id="r-car-tires">Tires</h2>
-            <TiresTopDown vehicle={vehicle} tires={tires} targetPsi={targetPsi} />
+            <TiresTopDown
+              vehicle={vehicle}
+              tires={tires}
+              targetPsi={targetPsi}
+              tireHistory={tireHistory.data}
+              onSelectTire={(pos) => setSelectedTire(pos)}
+            />
           </section>
+          {activeTire ? (
+            <TireHistorySheet
+              tire={activeTire}
+              targetPsi={targetPsi}
+              history={tireHistory.data}
+              onClose={() => setSelectedTire(null)}
+            />
+          ) : null}
 
           <section className="r-car-section" aria-labelledby="r-car-closures">
             <h2 id="r-car-closures">Closures</h2>
@@ -224,31 +249,45 @@ function pressureParts(psi: number | null) {
   return { value: formatNumber(psi, 1), unit: 'psi' };
 }
 
-function TiresTopDown({ vehicle, tires, targetPsi }: {
+function TiresTopDown({ vehicle, tires, targetPsi, tireHistory, onSelectTire }: {
   vehicle: Pick<Vehicle, 'id' | 'model' | 'images'>;
   tires: TireReading[];
   targetPsi: number;
+  tireHistory?: TireHistoryResponse | undefined;
+  onSelectTire: (position: TireReading['position']) => void;
 }) {
   const byPosition = Object.fromEntries(tires.map(tire => [tire.position, tire])) as Record<TireReading['position'], TireReading>;
   const tire = (position: TireReading['position']) => {
     const reading = byPosition[position];
     const { value, unit } = pressureParts(reading.psi);
+    const leak = tireHistory?.summary[position]?.slow_leak ?? false;
     return (
-      <div className="r-car-tire" data-tone={reading.tone}>
-        <span>{reading.label}</span>
+      <button
+        type="button"
+        className="r-car-tire r-car-tire-btn"
+        data-tone={leak ? 'warning' : reading.tone}
+        onClick={() => onSelectTire(position)}
+      >
+        <span className="r-car-tire-head">
+          {reading.label}
+          {leak ? <i className="r-car-leak-dot" aria-label="Slow leak trend" /> : null}
+        </span>
         <strong>{value}{unit ? <small> {unit}</small> : null}</strong>
-        <span>{reading.note}</span>
-      </div>
+        <span>{leak ? 'Trending down' : reading.note}</span>
+      </button>
     );
   };
-  const wheel = (tone: TireReading['tone']) => (tone === 'success' ? 'good' : tone === 'neutral' ? 'none' : 'warn');
+  const wheel = (position: TireReading['position'], tone: TireReading['tone']) => {
+    if (tireHistory?.summary[position]?.slow_leak) return 'warn';
+    return tone === 'success' ? 'good' : tone === 'neutral' ? 'none' : 'warn';
+  };
   const svgFallback = (
     <svg viewBox="0 0 120 220" aria-hidden="true" className="r-car-body">
       <rect className="r-car-body-shell" x="22" y="8" width="76" height="204" rx="30" />
       <rect className="r-car-body-glass" x="32" y="52" width="56" height="46" rx="10" />
       <rect className="r-car-body-glass" x="32" y="128" width="56" height="40" rx="10" />
       {([[10, 36, 'fl'], [98, 36, 'fr'], [10, 150, 'rl'], [98, 150, 'rr']] as const).map(([x, y, position]) => (
-        <rect key={position} className="r-car-wheel" data-state={wheel(byPosition[position].tone)} x={x} y={y} width="12" height="34" rx="5" />
+        <rect key={position} className="r-car-wheel" data-state={wheel(position, byPosition[position].tone)} x={x} y={y} width="12" height="34" rx="5" />
       ))}
     </svg>
   );
@@ -261,7 +300,7 @@ function TiresTopDown({ vehicle, tires, targetPsi }: {
         </div>
         <div className="r-car-tcol">{tire('fr')}{tire('rr')}</div>
       </div>
-      <p className="r-car-note">Target {targetPsi} psi</p>
+      <p className="r-car-note">Target {targetPsi} psi · Tap a tire for 14-day trend</p>
     </div>
   );
 }

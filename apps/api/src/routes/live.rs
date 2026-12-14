@@ -325,7 +325,10 @@ impl ActiveLiveSession {
     async fn read(pool: &sqlx::PgPool, vehicle_id: Uuid) -> Result<Option<Self>, AppError> {
         sqlx::query_as(
             r#"SELECT parallax_live_power_kw,parallax_total_charged_kwh,
-                  parallax_pack_energy_kwh,parallax_thermal_energy_kwh,
+                  CASE WHEN parallax_pack_energy_kwh > 0
+                            AND parallax_pack_energy_kwh <= COALESCE(parallax_total_charged_kwh, kwh_added, energy_added_wh / 1000.0)
+                       THEN parallax_pack_energy_kwh END AS parallax_pack_energy_kwh,
+                  parallax_thermal_energy_kwh,
                   parallax_time_remaining_minutes,parallax_power_observed_at,
                   parallax_total_energy_observed_at,parallax_pack_energy_observed_at,
                   parallax_thermal_energy_observed_at,parallax_time_observed_at

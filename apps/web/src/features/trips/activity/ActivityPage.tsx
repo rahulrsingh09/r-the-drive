@@ -20,6 +20,7 @@ import {
 import type { ActivityRoadTrip } from './activityModel';
 import { BarStrip } from './ActivityCharts';
 import { ActivityListItem, type ActivityItemSelection } from './ActivityListItem';
+import { ActivitySearchBar, matchesActivityQuery } from './ActivitySearchBar';
 import { DayRhythmStrip } from './DayRhythmStrip';
 import { RoadTripDrawer, type DrawerMode } from './RoadTripDrawer';
 import { searchFilter, searchPeriod, withFilter, withoutRoadTrip, withPeriod, type ActivitySearch } from './activitySearch';
@@ -85,8 +86,10 @@ export function ActivityPage({ vehicleId, selection, search, canManage }: {
   const period = searchPeriod(search);
   const place = search.place ?? null;
   const activity = useActivityData(vehicleId, period);
+  const [query, setQuery] = React.useState('');
   const options: FeedOptions = { filter, period, place, today: activity.today };
-  const items = React.useMemo(() => activityFeed(activity.data, options), [activity.data, filter, period, place, activity.today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rawItems = React.useMemo(() => activityFeed(activity.data, options), [activity.data, filter, period, place, activity.today]); // eslint-disable-line react-hooks/exhaustive-deps
+  const items = React.useMemo(() => (query.trim() ? rawItems.filter((item) => matchesActivityQuery(item, query)) : rawItems), [rawItems, query]);
   const order = React.useMemo(() => detailOrder(items), [items]);
   const first = order[0] ?? null;
   const roadTripSelection: ActivitySelection = selection == null && search.rt ? { kind: 'road_trip', id: search.rt } : null;
@@ -199,6 +202,8 @@ export function ActivityPage({ vehicleId, selection, search, canManage }: {
       options={options}
       search={search}
       selected={selected}
+      query={query}
+      onQueryChange={setQuery}
       loading={activity.loading}
       error={activity.error}
       onRetry={activity.retry}
@@ -310,8 +315,9 @@ function ActivitySplit({ memoryKey, top, banner, list, detail }: {
   );
 }
 
-function ActivityList({ data, items, options, search, selected, loading, error, onRetry, onSelect }: {
+function ActivityList({ data, items, options, search, selected, query, onQueryChange, loading, error, onRetry, onSelect }: {
   data: ActivityData; items: ActivityItem[]; options: FeedOptions; search: ActivitySearch; selected: ActivitySelection;
+  query: string; onQueryChange: (value: string) => void;
   loading: boolean; error: boolean; onRetry: () => void; onSelect: () => void;
 }) {
   const navigate = useNavigate();
@@ -363,6 +369,7 @@ function ActivityList({ data, items, options, search, selected, loading, error, 
           </select>
           <ChevronDown aria-hidden="true" />
         </label>
+        <ActivitySearchBar query={query} onChange={onQueryChange} />
       </div>
       {options.place ? (
         <div className="r-act-pillrow">

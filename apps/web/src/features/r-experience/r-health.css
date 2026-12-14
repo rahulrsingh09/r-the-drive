@@ -143,3 +143,30 @@
 .r-parallax-pill[data-state="ok"] { color: var(--rm-status-positive); background: color-mix(in srgb, var(--rm-status-positive) 12%, transparent); }
 .r-parallax-pill[data-state="warn"] { color: var(--rm-status-warning); background: color-mix(in srgb, var(--rm-status-warning) 12%, transparent); }
 .r-car-parallax[open] > .r-parallax-head { border-bottom: 1px solid var(--rm-border-default); }
+
+/* Apple-minimal health banner & tire history bottom sheet */
+.r-car-summary { display: inline-flex; align-items: center; gap: 9px; justify-self: start; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--rm-border-default); background: var(--rm-bg-surface); font-size: 13px; font-weight: 600; color: var(--rm-text-primary); }
+.r-car-summary-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rm-status-warning); flex: none; }
+.r-car-summary[data-ok] .r-car-summary-dot { background: var(--rm-status-positive); }
+
+.r-car-tire-btn { width: 100%; border: 1px solid transparent; text-align: left; cursor: pointer; font: inherit; color: inherit; transition: border-color 140ms ease, background-color 140ms ease; }
+.r-car-tire-btn:hover { border-color: var(--rm-border-strong); }
+.r-car-tire-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--rm-text-tertiary); font-size: 12px; }
+.r-car-leak-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--rm-status-warning); flex: none; }
+.r-car-leak-txt { color: var(--rm-status-warning); font-weight: 600; }
+
+.r-car-sheet-backdrop { position: fixed; inset: 0; z-index: 90; background: rgba(0, 0, 0, .55); display: flex; align-items: flex-end; justify-content: center; }
+@media (min-width: 640px) { .r-car-sheet-backdrop { align-items: center; padding: 20px; } }
+.r-car-sheet { width: min(440px, 100%); background: var(--rm-bg-surface); border-top: 1px solid var(--rm-border-default); border-radius: 22px 22px 0 0; padding: 10px 20px calc(24px + env(safe-area-inset-bottom)); box-shadow: 0 -10px 40px rgba(0, 0, 0, .35); }
+@media (min-width: 640px) { .r-car-sheet { border: 1px solid var(--rm-border-default); border-radius: 22px; padding-bottom: 22px; } }
+.r-car-sheet-grab { width: 36px; height: 4px; border-radius: 999px; background: var(--rm-border-strong); margin: 0 auto 12px; }
+@media (min-width: 640px) { .r-car-sheet-grab { display: none; } }
+.r-car-sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.r-car-sheet-head h3 { margin: 0; font-size: 17px; font-weight: 700; }
+.r-car-sheet-sub { margin: 3px 0 0; font-size: 13px; color: var(--rm-text-secondary); }
+.r-car-sheet-close { width: 32px; height: 32px; border-radius: 16px; border: 0; background: var(--rm-bg-elevated); color: var(--rm-text-secondary); display: grid; place-items: center; cursor: pointer; flex: none; }
+.r-car-sheet-close svg { width: 16px; height: 16px; }
+.r-car-spark-wrap { margin-top: 4px; }
+.r-car-spark { width: 100%; height: auto; display: block; overflow: visible; }
+.r-car-spark-label { fill: var(--rm-text-tertiary); font-size: 10.5px; }
+.r-car-spark-axis { display: flex; justify-content: space-between; margin-top: 4px; font-size: 11.5px; color: var(--rm-text-tertiary); font-variant-numeric: tabular-nums; }

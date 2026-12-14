@@ -63,6 +63,7 @@ vi.mock('@panda/hooks', async (importOriginal) => {
     useTripTrack: () => query([{ lat: 47.6, lng: -122.3 }, { lat: 47.65, lng: -122.2 }]),
     useLiveSession: () => query(mocks.live),
     useChargeCurve: () => query(mocks.curve),
+    useVehicleHealth: () => query(null),
     useBasemapConfig: () => query({ enabled: true, revision: '1', styles: [] }),
     useUserPreferences: () => query({ map_style: 'follow-theme' }),
     useVehicleArtwork: (source: string | null) => ({ src: source, restoring: false, isLoading: false, isError: false }),

@@ -69,14 +69,34 @@ export function NowStage({ vehicle, children, mode }: { vehicle: Vehicle; childr
   </div>;
 }
 
-/** The limit bar: fill to the battery level and a marker at the charge limit. */
-export function LimitBar({ battery, limit, animate, charging }: { battery: number; limit: number | null; animate: boolean; charging?: boolean }) {
+/** The limit bar: fill to the battery level, optional cold-locked tail, and a marker at the charge limit. */
+export function LimitBar({
+  battery, limit, animate, charging, coldLimitedPct = null, coldRangeImpactMi = null,
+}: {
+  battery: number; limit: number | null; animate: boolean; charging?: boolean;
+  coldLimitedPct?: number | null | undefined; coldRangeImpactMi?: number | null | undefined;
+}) {
   const arrived = useArrived(animate);
   const fill = Math.min(100, Math.max(0, battery));
-  const label = limit != null ? `Battery ${Math.round(battery)} percent, charge limit ${Math.round(limit)} percent` : `Battery ${Math.round(battery)} percent`;
+  const cold = coldLimitedPct != null && Number.isFinite(coldLimitedPct) && coldLimitedPct > 0
+    ? Math.min(100 - fill, Math.max(0, coldLimitedPct))
+    : 0;
+  const label = [
+    `Battery ${Math.round(battery)} percent`,
+    limit != null ? `charge limit ${Math.round(limit)} percent` : null,
+    cold > 0 ? `plus ${Math.round(cold)} percent cold-locked` : null,
+  ].filter(Boolean).join(', ');
   return <>
     <div className="now-bar" data-charging={charging || undefined} role="img" aria-label={label}>
-      <div className="now-bar-fill" style={{ width: `${arrived ? fill : 0}%` }} data-animate={animate || undefined} />
+      <div className="now-bar-track">
+        <div className="now-bar-fill" style={{ width: `${arrived ? fill : 0}%` }} data-animate={animate || undefined} />
+        {cold > 0 && (
+          <div
+            className="now-bar-cold"
+            style={{ left: `${arrived ? fill : 0}%`, width: `${arrived ? cold : 0}%` }}
+          />
+        )}
+      </div>
       {limit != null && <div className="now-bar-limit" style={{ left: `${Math.min(100, Math.max(0, limit))}%` }} />}
     </div>
     <div className="now-bar-cap" aria-hidden="true">
@@ -84,10 +104,19 @@ export function LimitBar({ battery, limit, animate, charging }: { battery: numbe
       {limit != null && <span className="now-bar-cap-limit" style={{ left: `${Math.min(92, Math.max(8, limit))}%` }}>Limit {Math.round(limit)}%</span>}
       <span>100</span>
     </div>
+    {cold > 0 && (
+      <p className="now-cold-note">
+        +{Math.round(cold)}% cold-locked
+        {coldRangeImpactMi != null && coldRangeImpactMi >= 1 ? ` · ~${Math.round(coldRangeImpactMi)} mi returns when warm` : ''}
+      </p>
+    )}
   </>;
 }
 
-export function BatteryCard({ battery, limit, rangeMi, animate }: { battery: number | null; limit: number | null; rangeMi: number | null; animate: boolean }) {
+export function BatteryCard({ battery, limit, rangeMi, animate, coldLimitedPct, coldRangeImpactMi }: {
+  battery: number | null; limit: number | null; rangeMi: number | null; animate: boolean;
+  coldLimitedPct?: number | null | undefined; coldRangeImpactMi?: number | null | undefined;
+}) {
   return <section className="now-card now-batt now-rise" style={{ '--i': 1 } as React.CSSProperties} aria-label="Battery">
     <div className="now-batt-row">
       <div>
@@ -101,7 +130,15 @@ export function BatteryCard({ battery, limit, rangeMi, animate }: { battery: num
           : <div className="now-range-v"><CountUp value={Math.round(rangeMi)} animate={animate} /> <small>mi</small></div>}
       </div>
     </div>
-    {battery != null && <LimitBar battery={battery} limit={limit} animate={animate} />}
+    {battery != null && (
+      <LimitBar
+        battery={battery}
+        limit={limit}
+        animate={animate}
+        coldLimitedPct={coldLimitedPct}
+        coldRangeImpactMi={coldRangeImpactMi}
+      />
+    )}
   </section>;
 }
 

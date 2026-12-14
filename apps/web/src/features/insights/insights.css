@@ -273,3 +273,19 @@ table.ri-data td:last-child, table.ri-data th:last-child { text-align: right; }
 .ri-sw-drawer { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ri-line); }
 .ri-sw-airrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .ri-sw-airrow input[type="range"] { flex: 1 1 160px; accent-color: var(--ri-acc); }
+
+/* Apple-minimal Insights upgrades: real-world range strip, DC sweet spot, cost savings & bulk rate */
+.ri-range-strip { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--ri-line); }
+.ri-range-kicker { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ri-t3); margin-bottom: 8px; }
+.ri-range-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 520px) { .ri-range-cols { grid-template-columns: 1fr; gap: 6px; } }
+.ri-range-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ri-range-lbl { font-size: 12px; color: var(--ri-t2); }
+.ri-range-lbl small { color: var(--ri-t3); }
+.ri-range-cell strong { font-size: 17px; font-weight: 700; color: var(--ri-t1); }
+.ri-sweetspot { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--ri-line); font-size: 13px; color: var(--ri-t2); font-variant-numeric: tabular-nums; }
+.ri-savings-line { margin: 10px 0 0; font-size: 13px; font-weight: 600; color: var(--ri-good); }
+.ri-place-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.ri-rate-link { border: 0; background: none; padding: 2px 0; font-size: 12.5px; font-weight: 650; color: var(--ri-acc); cursor: pointer; }
+.ri-bulk-rate-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ri-bulk-rate-row input { flex: 1 1 150px; min-width: 0; min-height: 38px; border-radius: 10px; border: 1px solid var(--ri-line2); background: var(--ri-s1); padding: 0 10px; font-size: 14px; color: var(--ri-t1); }
