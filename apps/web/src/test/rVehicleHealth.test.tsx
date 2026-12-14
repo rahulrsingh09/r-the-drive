@@ -84,6 +84,7 @@ vi.mock('@panda/hooks', () => ({
     },
   }),
   useCurrentVehicleStatus: () => ({ data: mocks.status }),
+  useTireHistory: () => ({ data: undefined }),
   useTripGaps: () => ({ data: { gaps: mocks.gaps, parallax_quiet: mocks.parallaxQuiet, lookback_days: 7 } }),
   useRecoverTripGap: () => ({ mutate: mocks.recover, isPending: false }),
 }));

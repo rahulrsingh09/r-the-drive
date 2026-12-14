@@ -10,6 +10,7 @@ import {
 import { ExpandableChart, LineChart } from '../../trips/activity/ActivityCharts';
 import { Segmented } from '../../trips/activity/Segmented';
 import { costEntry, type CostEntryMode } from './chargeDetailModel';
+import { ChargeCostSheet, ChargeEnergySplit, CostTrigger } from './ChargeDetailExtras';
 import { usePlaceTag } from './usePlaceTag';
 
 export const CATEGORY_COLOR: Record<PlaceCategory, string> = {
@@ -65,6 +66,7 @@ export function ChargeDetailPane({ sessionId, vehicleId, canManage, charges, hea
   const curveQuery = useChargeCurve(sessionId, vehicleId, charge?.active ?? false);
   const { vehicles } = useResolvedVehicleSelection();
   const capacity = vehicles.find((vehicle) => vehicle.id === vehicleId)?.battery_capacity_kwh ?? null;
+  const [costSheetOpen, setCostSheetOpen] = React.useState(false);
 
   if (!charge) {
     return (
@@ -120,9 +122,23 @@ export function ChargeDetailPane({ sessionId, vehicleId, canManage, charges, hea
           </div>
           <div>
             <p className="r-act-label">Cost</p>
-            <p className="v num" data-charge-cost>{charge.cost == null ? <span className="r-act-pill">Not set</span> : charge.cost === 0 ? 'Free' : usd(charge.cost)}</p>
+            <CostTrigger
+              cost={charge.cost}
+              editable={canManage && !charge.active}
+              onOpen={() => setCostSheetOpen(true)}
+            />
           </div>
         </div>
+
+        <ChargeEnergySplit charge={charge} />
+        {costSheetOpen ? (
+          <ChargeCostSheet
+            charge={charge}
+            charges={charges}
+            vehicleId={vehicleId}
+            onClose={() => setCostSheetOpen(false)}
+          />
+        ) : null}
 
         <h2 className="r-act-h2">Place</h2>
         <PlaceCard charge={charge} places={places} vehicleId={vehicleId} canManage={canManage} />

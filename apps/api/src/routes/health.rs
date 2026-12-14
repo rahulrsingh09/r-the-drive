@@ -3,6 +3,7 @@
 
 mod history;
 mod observations;
+mod tires;
 use history::{fetch_sw_history, fetch_thermal_count};
 
 use axum::{
@@ -23,6 +24,7 @@ use crate::{
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/vehicles/{vehicle_id}/health", get(health))
+        .route("/vehicles/{vehicle_id}/tire-history", get(tires::tire_history))
         .route(
             "/admin/charge-session-repairs/{journal_id}/rollback",
             post(rollback_repair),

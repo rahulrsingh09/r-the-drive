@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from '@tanstack/react-router';
 import { Info } from 'lucide-react';
+import { useUpdateChargeSession } from '@panda/hooks';
 import type { Place } from '@panda/types';
 import { AppLink, BarChart, Card, Chart, CountUp, DataTable, tip } from '../chartKit';
 import { CategoryLegend, Kpi, Seg, useStoredValue } from '../controls';
@@ -9,6 +10,7 @@ import {
   CATEGORIES, CATEGORY_COLOR, CATEGORY_LABEL, DEFAULT_GAS, byCategory, gasCost, inWeek, monthDay, n0, n1, placeGroups, sum, usd,
   weeksFrom, type Category, type GasSettings,
 } from '../insightsModel';
+import { computeChargingSavings } from '../insightsExtras';
 import { rateDetail, ratePlace, usePlaceTag } from '../placeTags';
 import { placeTagConfirm } from '../../../lib/placeTagCopy';
 import { redactPlaceName, usePrivacyMode } from '../../privacy/privacyMode';
@@ -44,8 +46,42 @@ export function CostTab({ data }: { data: InsightsData }) {
   React.useEffect(() => setDraft({ mpg: String(gas.mpg), price: String(gas.price) }), [gas]);
   const gasTotal = gasCost(miles, gas);
   const tag = usePlaceTag(vehicleId);
+  const updateCharge = useUpdateChargeSession(vehicleId);
   const [confirm, setConfirm] = React.useState<{ key: string; category: Category } | null>(null);
+  const [rateGroup, setRateGroup] = React.useState<{ key: string; input: string } | null>(null);
+  const [bulkBusy, setBulkBusy] = React.useState(false);
+  const [bulkStatus, setBulkStatus] = React.useState<string | null>(null);
+  const savings = React.useMemo(() => computeChargingSavings(charges, places), [charges, places]);
   const latestUnpriced = unpriced[unpriced.length - 1];
+
+  const applyGroupRate = async (group: (typeof groups)[number], mode: 'free' | 'rate', rateValue?: number) => {
+    const targets = group.charges.filter((c) => c.cost == null);
+    if (!targets.length) return;
+    setBulkBusy(true);
+    setBulkStatus(null);
+    let updated = 0;
+    try {
+      for (const charge of targets) {
+        if (mode === 'free') {
+          await updateCharge.mutateAsync({ sessionId: charge.id, cost_mode: 'free' });
+          updated += 1;
+        } else if (rateValue != null && Number.isFinite(rateValue) && rateValue >= 0 && charge.kwh > 0) {
+          await updateCharge.mutateAsync({
+            sessionId: charge.id,
+            cost_mode: 'manual',
+            cost_usd: Number((charge.kwh * rateValue).toFixed(2)),
+          });
+          updated += 1;
+        }
+      }
+      setRateGroup(null);
+      setBulkStatus(`Updated ${updated} unpriced ${updated === 1 ? 'charge' : 'charges'}.`);
+    } catch {
+      setBulkStatus('Could not update every charge. Try again.');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   const weekCost = (week: string, category?: Category) =>
     sum(charges.filter(c => inWeek(c.day, week) && (!category || c.category === category)), c => c.cost);
@@ -63,6 +99,16 @@ export function CostTab({ data }: { data: InsightsData }) {
           <b className="ri-num ri-t1">{miles ? `${n1(total / miles * 100)}¢` : '–'}</b> per mile</>}>
           <CountUp value={total} decimals={2} prefix="$" />
         </Kpi>
+        {savings.freeOffice ? (
+          <p className="ri-savings-line num">
+            Free Office charging saved ~{usd(savings.freeOffice.amount)} vs Home rate ({n0(savings.freeOffice.kwh)} kWh)
+          </p>
+        ) : null}
+        {savings.tou ? (
+          <p className="ri-savings-line num">
+            Off-peak TOU rates saved ~{usd(savings.tou.amount)} across {n0(savings.tou.kwh)} kWh
+          </p>
+        ) : null}
         {latestUnpriced && (
           <Link className="ri-callout" to="/charging/$sessionId" params={{ sessionId: latestUnpriced.id }}>
             <Info aria-hidden="true" />
@@ -119,8 +165,45 @@ export function CostTab({ data }: { data: InsightsData }) {
                     <Seg small label={`Tag ${displayName}`} value={confirm?.key === group.key ? confirm.category : group.category} options={TAG_OPTIONS}
                       disabled={tag.pending != null} onChange={category => setConfirm(category === group.category ? null : { key: group.key, category })} />
                   ) : (
-                    <span className="ri-muted">{CATEGORY_LABEL[group.category]} · per charge</span>
+                    <div className="ri-place-right">
+                      <span className="ri-muted">{CATEGORY_LABEL[group.category]} · per charge</span>
+                      {group.unpriced > 0 ? (
+                        <button
+                          type="button"
+                          className="ri-rate-link"
+                          onClick={() => setRateGroup((prev) => (prev?.key === group.key ? null : { key: group.key, input: '' }))}
+                        >
+                          Set rate ({group.unpriced}) ›
+                        </button>
+                      ) : null}
+                    </div>
                   )}
+                  {!singleCharge && group.unpriced > 0 && rateGroup?.key === group.key ? (
+                    <div className="ri-confirm" role="group" aria-label={`Set rate for unpriced charges at ${displayName}`}>
+                      <p><b>Apply a rate to {group.unpriced} unpriced {group.unpriced === 1 ? 'charge' : 'charges'}</b> at {displayName}.</p>
+                      <form
+                        className="ri-bulk-rate-row"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          const rateVal = Number(rateGroup.input.trim());
+                          if (rateGroup.input.trim() && Number.isFinite(rateVal) && rateVal >= 0) {
+                            void applyGroupRate(group, 'rate', rateVal);
+                          }
+                        }}
+                      >
+                        <input
+                          inputMode="decimal"
+                          placeholder="$ per kWh, e.g. 0.42"
+                          aria-label={`Price per kWh for ${displayName}`}
+                          value={rateGroup.input}
+                          onChange={(event) => setRateGroup({ key: group.key, input: event.target.value })}
+                        />
+                        <button type="submit" className="ri-btn" disabled={bulkBusy}>Apply</button>
+                        <button type="button" className="ri-btn ri-ghost" disabled={bulkBusy} onClick={() => void applyGroupRate(group, 'free')}>Free ($0)</button>
+                        <button type="button" className="ri-btn ri-ghost" disabled={bulkBusy} onClick={() => setRateGroup(null)}>Cancel</button>
+                      </form>
+                    </div>
+                  ) : null}
                   {singleCharge && confirm?.key === group.key ? (() => {
                     const text = placeTagConfirm(displayName, group.charges.length, confirm.category, places);
                     return (
@@ -138,6 +221,7 @@ export function CostTab({ data }: { data: InsightsData }) {
             })}
           </div>
         ) : <p className="ri-empty">No charges yet.</p>}
+        {bulkStatus && <p className="ri-note" role="status">{bulkStatus}</p>}
         {tag.message && <p className={`ri-note${tag.message.error ? ' ri-error' : ''}`} role="status">{tag.message.text}</p>}
         <p className="ri-note">Home and Office are auto-selected when you charge there and use the rates in Settings. Open any charge to change its tag or cost individually without affecting previous charges.</p>
       </Card>

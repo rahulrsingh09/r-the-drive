@@ -9,6 +9,7 @@ import {
   elevationBandOf, inWeek, measured, monthDay, n0, n1, niceTicks, sum, weeksFrom,
 } from '../insightsModel';
 import { redactTripTitle, usePrivacyMode } from '../../privacy/privacyMode';
+import { realWorldRangeBands } from '../insightsExtras';
 
 const NICE_STEP: Record<EfficiencyUnit, number> = { wh_mi: 100, mi_kwh: 1, kwh_100mi: 10 };
 const UNIT_OPTIONS = EFFICIENCY_UNIT_ORDER.map(u => [u, EFFICIENCY_UNITS[u].label] as const);
@@ -22,7 +23,7 @@ type Granularity = (typeof GRANULARITY_OPTIONS)[number][0];
 const MAX_TRIP_POINTS = 40;
 const MAX_DAY_POINTS = 60;
 
-export function EfficiencyTab({ data }: { data: InsightsData }) {
+export function EfficiencyTab({ data, capacityKwh = null }: { data: InsightsData; capacityKwh?: number | null }) {
   const { trips, first, today } = data;
   const redacted = usePrivacyMode();
   const { unit, setUnit, spec } = useEfficiencyUnit();
@@ -184,6 +185,9 @@ export function EfficiencyTab({ data }: { data: InsightsData }) {
     ? ((climbBucket.wh - flatBucket.wh) / flatBucket.wh) * 100
     : null;
 
+  const rangeBands = React.useMemo(() => realWorldRangeBands(T, capacityKwh), [T, capacityKwh]);
+  const hasRangeBands = rangeBands.some((band) => band.miles != null);
+
   const granularityLabel = activeGranularity === 'trip'
     ? 'Efficiency per trip'
     : activeGranularity === 'day'
@@ -197,6 +201,19 @@ export function EfficiencyTab({ data }: { data: InsightsData }) {
         <Kpi label="Average efficiency" aside={<>{T.length} {T.length === 1 ? 'trip' : 'trips'}<br />{spec.lowerIsBetter ? 'Lower is better.' : 'Higher is better.'}</>}>
           {total == null ? <span className="ri-muted">–</span> : <><CountUp key={unit} value={value(total)} decimals={spec.decimals} /><small>{spec.label}</small></>}
         </Kpi>
+        {hasRangeBands ? (
+          <div className="ri-range-strip" aria-label="Real-world range at 100%">
+            <div className="ri-range-kicker">Real-world range at 100%</div>
+            <div className="ri-range-cols">
+              {rangeBands.map((band) => (
+                <div key={band.key} className="ri-range-cell">
+                  <span className="ri-range-lbl">{band.label} <small>{band.sub}</small></span>
+                  <strong className="ri-num">{band.miles != null ? `${n0(band.miles)} mi` : '–'}</strong>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <div className="ri-eff-controls">
           <Seg small className="ri-unitseg" label="Efficiency unit" value={unit} options={UNIT_OPTIONS} onChange={setUnit} />
           <Seg small className="ri-granseg" label="Chart granularity" value={activeGranularity} options={GRANULARITY_OPTIONS} onChange={setGranularity} />

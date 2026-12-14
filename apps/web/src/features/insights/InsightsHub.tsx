@@ -85,7 +85,7 @@ function InsightsBody({ tab, vehicleId, onFirstDay }: { tab: InsightTab; vehicle
               {tab === 'cost' && <CostTab data={data} />}
               {tab === 'charging' && <ChargingTab data={data} capacityKwh={usableCapacityNow(capacity)} />}
               {tab === 'battery' && <BatteryTab data={data} capacity={capacity} />}
-              {tab === 'efficiency' && <EfficiencyTab data={data} />}
+              {tab === 'efficiency' && <EfficiencyTab data={data} capacityKwh={usableCapacityNow(capacity)} />}
               {tab === 'lifetime' && <LifetimeTab data={data} />}
             </TipLayer>
           )}

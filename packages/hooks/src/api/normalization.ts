@@ -93,6 +93,8 @@ export function normalizeChargeSession(raw: unknown): ChargeSession {
       'live_range_added_km',
       'live_power_kw',
       'live_charge_rate_kph',
+      'parallax_total_charged_kwh',
+      'parallax_pack_energy_kwh',
       'location_lat',
       'location_lng',
       'source_location_lat',

@@ -41,13 +41,14 @@ export interface LineChartProps {
   reference?: { value: number; label: string } | null;
   /** Controlled cursor (for example the trip replay), in x units. */
   cursorX?: number | null;
+  onScrubX?: (rawX: number | null) => void;
   testId?: string;
 }
 
 /** Line chart in the R chart style: fixed y domain, labels inside the plot, a hover or replay cursor. */
 export function LineChart({
   label, points, yDomain, ticks, tickFormat = String, color, height = 150, area = false, xDomain, xLabels = [], endLabels,
-  reference = null, cursorX = null, testId,
+  reference = null, cursorX = null, onScrubX, testId,
 }: LineChartProps) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = React.useState<number | null>(null);
@@ -78,8 +79,17 @@ export function LineChart({
   const onMove = (event: React.PointerEvent<SVGRectElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     if (!box.width || !plotted.length) return;
-    const rawX = x0 + ((event.clientX - box.left) / box.width) * (x1 - x0);
+    const rawX = x0 + Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * (x1 - x0);
     setHover(nearest(rawX));
+    onScrubX?.(rawX);
+  };
+  const onDown = (event: React.PointerEvent<SVGRectElement>) => {
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    onMove(event);
+  };
+  const onLeave = () => {
+    setHover(null);
+    onScrubX?.(null);
   };
 
   return (
@@ -115,7 +125,19 @@ export function LineChart({
               <circle cx={activePoint.x} cy={activePoint.y} r={5} fill={color} />
             </g>
           ) : null}
-          <rect x={0} y={0} width={width} height={height} fill="transparent" onPointerMove={onMove} onPointerLeave={() => setHover(null)} />
+          <rect
+            x={0}
+            y={0}
+            width={width}
+            height={height}
+            fill="transparent"
+            style={{ touchAction: 'none' }}
+            onPointerDown={onDown}
+            onPointerMove={onMove}
+            onPointerUp={onLeave}
+            onPointerCancel={onLeave}
+            onPointerLeave={onLeave}
+          />
         </svg>
       )}
       {hover != null && activePoint ? (

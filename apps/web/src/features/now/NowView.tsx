@@ -1,7 +1,7 @@
 import React from 'react';
 import type { Vehicle } from '@panda/types';
 import {
-  useChargeSessions, useCurrentVehicleStatus, usePhantomDrainPeriods, useSavedPlaces, useTrips, useTripTrack,
+  useChargeSessions, useCurrentVehicleStatus, usePhantomDrainPeriods, useSavedPlaces, useTrips, useTripTrack, useVehicleHealth,
 } from '@panda/hooks';
 import { vehicleReading } from '../r-experience/readings';
 import { EmptyCard, NowSetupChecklist, NowSkeleton } from './NowEmpty';
@@ -40,6 +40,7 @@ export function NowView({ vehicle, vehicleControl }: { vehicle: Vehicle; vehicle
   const trips = useTrips(vehicle.id, from, to, 1, 200);
   const charges = useChargeSessions(vehicle.id, from, to, 1, 200);
   const parks = usePhantomDrainPeriods(vehicle.id, from, to);
+  const health = useVehicleHealth(vehicle.id);
   const latestTrip = latestTrips.data?.items?.[0];
   const latestCharge = latestCharges.isPlaceholderData ? undefined : latestCharges.data?.items?.[0];
   const track = useTripTrack(latestTrip?.id ?? null, vehicle.id);
@@ -119,8 +120,15 @@ export function NowView({ vehicle, vehicleControl }: { vehicle: Vehicle; vehicle
   const subLabel = refreshing ? 'Refreshing…' : updatedLabel(status, clockNow) ?? (dayOne ? 'Connected' : undefined);
   const header = <NowHeader name={name} chip={chip} chipState={chipState} control={vehicleControl}
     sub={subLabel} onRefresh={() => void refreshAll()} refreshing={refreshing} />;
+  const cold = health.data?.extended_telemetry?.cold_weather;
+  const freshCold = cold && cold.cold_limited_soc_pct != null && cold.cold_limited_soc_pct > 0
+    && Number.isFinite(Date.parse(cold.source_at)) && now - Date.parse(cold.source_at) < 24 * 3_600_000
+    ? cold : null;
+  const coldRangeImpactMi = freshCold?.cold_range_impact_km != null && freshCold.cold_range_impact_km > 0
+    ? freshCold.cold_range_impact_km / 1.609344 : null;
   const battery = <BatteryCard battery={vehicleReading(status, 'battery_level')} limit={vehicleReading(status, 'battery_limit')}
-    rangeMi={vehicleReading(status, 'range_miles')} animate={animate} />;
+    rangeMi={vehicleReading(status, 'range_miles')} animate={animate}
+    coldLimitedPct={freshCold?.cold_limited_soc_pct ?? null} coldRangeImpactMi={coldRangeImpactMi} />;
 
   if (dayOne) {
     return <div className="now" data-activity="parked" data-state="day-one" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>

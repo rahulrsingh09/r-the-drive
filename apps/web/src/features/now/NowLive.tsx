@@ -48,6 +48,27 @@ export function NowLiveCharging({ vehicle, status, session, place, places, contr
   const rawName = session ? shortPlace(chargePlace(session, null).name) : place;
   const name = rawName ? redactPlaceName(rawName, { category, kind: 'charge' }, redacted) : rawName;
   const done = reading.battery != null && limit != null && reading.battery >= limit - 0.3;
+
+  const packKwh = live.data?.pack_energy_kwh;
+  const liveSplit = packKwh != null && reading.addedKwh != null && packKwh > 0 && reading.addedKwh > 0 && packKwh <= reading.addedKwh
+    ? Math.round((packKwh / reading.addedKwh) * 100)
+    : null;
+  const matchedPlace = category === 'home'
+    ? (places ?? []).find(p => p.is_home)
+    : category === 'office'
+      ? (places ?? []).find(p => p.is_work)
+      : undefined;
+  const profile = matchedPlace?.charging;
+  const liveCostNote = (() => {
+    if (!profile) return null;
+    if (profile.billing_type === 'free' || (profile.billing_type !== 'tou' && profile.rate === 0)) return 'Free';
+    if ((profile.billing_type === 'per_kwh' || profile.billing_type === 'flat') && profile.rate > 0 && reading.addedKwh != null && reading.addedKwh > 0) {
+      return `Est. $${(reading.addedKwh * profile.rate).toFixed(2)}`;
+    }
+    return null;
+  })();
+  const liveSplitNote = liveSplit != null ? `${liveSplit}% into battery · ${Math.max(0, 100 - liveSplit)}% warming` : null;
+  const liveFootNote = [liveCostNote, liveSplitNote].filter(Boolean).join(' · ');
   const estimated = (curve.data ?? []).some(point => point.power_method === 'soc_delta');
   const points = (curve.data ?? []).filter(point => finite(point.soc_pct) && finite(point.power_kw))
     .map(point => ({ x: point.soc_pct, y: point.power_kw })).sort((a, b) => a.x - b.x);
@@ -76,6 +97,7 @@ export function NowLiveCharging({ vehicle, status, session, place, places, contr
             <div><div className="now-label">Time left</div><div className="now-v now-num">{done ? 'Done' : reading.leftMin != null && reading.leftMin > 0 ? durationText(reading.leftMin) : '–'}</div></div>
             <div><div className="now-label">Range added</div><div className="now-v now-num">{reading.rangeAddedMi == null ? '–' : <>+{n0(Math.max(0, reading.rangeAddedMi))} <small>mi</small></>}</div></div>
           </div>
+          {liveFootNote ? <p className="now-live-meta">{liveFootNote}</p> : null}
         </section>
       </div>
       <div className="now-side">

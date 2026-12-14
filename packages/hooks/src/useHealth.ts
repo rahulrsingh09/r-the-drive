@@ -8,3 +8,10 @@ export function useVehicleHealth(vehicleId: string | null) {
     refetchOnMount: 'always'
   });
 }
+
+export function useTireHistory(vehicleId: string | null, days = 14) {
+  return useApiQuery(queryKeys.vehicle.tireHistory(vehicleId, days), 'getTireHistory', [vehicleId!, days], [vehicleId], {
+    ...queryPolicies.history,
+    staleTime: 5 * 60 * 1000,
+  });
+}

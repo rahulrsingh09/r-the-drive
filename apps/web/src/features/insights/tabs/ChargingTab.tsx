@@ -7,6 +7,7 @@ import {
   weekdayMonthDay, weeksFrom, type ChargeRow,
 } from '../insightsModel';
 import { useChargeCurves } from '../useInsightsData';
+import { dcSweetSpotSummary } from '../insightsExtras';
 import { redactPlaceName, usePrivacyMode } from '../../privacy/privacyMode';
 
 const DC_COLORS = [
@@ -123,6 +124,7 @@ export function ChargingTab({ data, capacityKwh }: { data: InsightsData; capacit
   const socTicks = niceTicks(socLo, socHi, 5).filter(t => t >= socLo && t <= socHi);
   const yTicks = niceTicks(0, curveTop, 5).filter(t => t >= 0 && t <= curveTop);
   const speed = speedGroups(charges, curves);
+  const sweetSpot = React.useMemo(() => dcSweetSpotSummary(dcSessions), [dcSessions]);
 
   const weekKwh = (week: string, pick: (c: ChargeRow) => boolean) => sum(charges.filter(c => inWeek(c.day, week) && pick(c)), c => c.kwh);
 
@@ -231,7 +233,8 @@ export function ChargingTab({ data, capacityKwh }: { data: InsightsData; capacit
                   ])}
                 />
               )}
-            />
+              />
+            {sweetSpot ? <p className="ri-sweetspot">{sweetSpot}</p> : null}
           </>
         ) : <p className="ri-empty">No DC fast charge with power readings yet.</p>}
         <p className="ri-note">Tap any session chip or hover the curve to compare peak power and where charging tapers. Power is estimated from battery-level change where not directly reported.</p>

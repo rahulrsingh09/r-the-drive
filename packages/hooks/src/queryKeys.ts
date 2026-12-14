@@ -11,6 +11,7 @@ export const queryKeys = {
   },
   vehicle: {
     health: (vehicleId: string | null) => ['vehicles', 'health', vehicleId] as const,
+    tireHistory: (vehicleId: string | null, days = 14) => ['vehicles', 'tire-history', vehicleId, days] as const,
     images: (vehicleId: string | null) => ['vehicles', 'images', vehicleId] as const,
     tripGaps: (vehicleId: string | null) => ['vehicles', 'trip-gaps', vehicleId] as const,
   },
