@@ -58,15 +58,30 @@ pub(super) fn session_query(projection: SessionProjection) -> String {
         energy.kwh AS kwh_added,cs.soc_start,cs.soc_end,rate.kw AS max_charge_rate_kw,cs.duration_minutes,
         {COST},cs.network_vendor,cs.range_added_km,cs.is_free_session,cs.is_rivian_network,cs.rivian_paid_total,cs.source,
         cs.rivian_charger_type,cs.currency_code,cs.rivian_city,cs.is_public,cs.charger_id,
-        cs.parallax_total_charged_kwh,
-        CASE WHEN cs.parallax_pack_energy_kwh > 0
-                  AND cs.parallax_pack_energy_kwh <= COALESCE(cs.parallax_total_charged_kwh, energy.kwh)
-             THEN cs.parallax_pack_energy_kwh END AS parallax_pack_energy_kwh,
+        COALESCE(pbd.total_kwh, cs.parallax_total_charged_kwh) AS parallax_total_charged_kwh,
+        COALESCE(
+            pbd.pack_kwh,
+            CASE WHEN cs.parallax_pack_energy_kwh > 0
+                      AND cs.parallax_pack_energy_kwh <= COALESCE(cs.parallax_total_charged_kwh, energy.kwh)
+                 THEN cs.parallax_pack_energy_kwh END
+        ) AS parallax_pack_energy_kwh,
         {live}
         FROM panda.charge_sessions cs
         CROSS JOIN LATERAL (SELECT COALESCE(cs.kwh_added,cs.energy_added_wh/1000.0) AS kwh) energy
         CROSS JOIN LATERAL (SELECT COALESCE(cs.max_charge_rate_kw,cs.avg_charge_rate_kw,
             CASE WHEN cs.duration_minutes>0 THEN energy.kwh/(cs.duration_minutes::float8/60.0) END) AS kw) rate
+        LEFT JOIN LATERAL (
+            SELECT s.total_kwh, s.pack_kwh
+            FROM timeseries.parallax_charge_breakdown_samples s
+            WHERE s.vehicle_id = cs.vehicle_id
+              AND s.charge_session_id = cs.id
+              AND s.source_at BETWEEN cs.started_at - interval '15 minutes' AND COALESCE(cs.ended_at, now()) + interval '15 minutes'
+              AND s.pack_kwh > 0
+              AND s.total_kwh > 0
+              AND s.pack_kwh <= s.total_kwh
+            ORDER BY s.source_at DESC
+            LIMIT 1
+        ) pbd ON true
         LEFT JOIN panda.geofences g ON g.id=cs.geofence_id
         LEFT JOIN panda.addresses a ON a.id=cs.address_id
         {joins} WHERE {predicate}")
@@ -80,7 +95,8 @@ mod tests {
     fn session_queries_project_guarded_parallax_pack_energy() {
         for projection in [SessionProjection::History, SessionProjection::Detail] {
             let sql = session_query(projection);
-            assert!(sql.contains("cs.parallax_total_charged_kwh"));
+            assert!(sql.contains("parallax_charge_breakdown_samples"));
+            assert!(sql.contains("s.pack_kwh <= s.total_kwh"));
             assert!(sql.contains("cs.parallax_pack_energy_kwh <= COALESCE(cs.parallax_total_charged_kwh, energy.kwh)"));
         }
     }

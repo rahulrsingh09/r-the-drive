@@ -25,6 +25,7 @@
 .r-car-spec > div { min-width: 0; padding: 14px; background: var(--rm-bg-surface); }
 .r-car-spec dt { color: var(--rm-text-tertiary); font-size: 12.5px; font-weight: 500; }
 .r-car-spec dd { margin-top: 3px; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.r-car-spec-sub { font-size: 12px; font-weight: 500; color: var(--rm-text-tertiary); }
 
 /* Tires: top-down drawing between the left and right wheels. */
 .r-car-topdown { display: grid; grid-template-columns: 1fr minmax(76px, 118px) 1fr; align-items: center; gap: 10px; }

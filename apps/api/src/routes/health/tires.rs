@@ -46,6 +46,7 @@ pub(super) struct TireHistorySummary {
     pub fr: TireTrend,
     pub rl: TireTrend,
     pub rr: TireTrend,
+    pub uniform_cold_drop: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -145,12 +146,72 @@ fn summarize_single<'a>(values: impl Iterator<Item = Option<f64>> + 'a) -> TireT
     }
 }
 
+const COLD_DROP_THRESHOLD_PSI: f64 = -1.2;
+const ISOLATED_LEAK_EXCESS_PSI: f64 = 1.2;
+
+fn median(values: &mut [f64]) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_by(|a, b| a.total_cmp(b));
+    let mid = values.len() / 2;
+    if values.len() % 2 == 1 {
+        Some(values[mid])
+    } else {
+        Some((values[mid - 1] + values[mid]) / 2.0)
+    }
+}
+
 pub(super) fn summarize_tire_series(points: &[TireHistoryDay]) -> TireHistorySummary {
+    let mut trends = [
+        summarize_single(points.iter().map(|p| p.fl)),
+        summarize_single(points.iter().map(|p| p.fr)),
+        summarize_single(points.iter().map(|p| p.rl)),
+        summarize_single(points.iter().map(|p| p.rr)),
+    ];
+
+    let deltas: [Option<f64>; 4] = [
+        (trends[0].observed_days >= SLOW_LEAK_MIN_DAYS).then_some(trends[0].delta_psi).flatten(),
+        (trends[1].observed_days >= SLOW_LEAK_MIN_DAYS).then_some(trends[1].delta_psi).flatten(),
+        (trends[2].observed_days >= SLOW_LEAK_MIN_DAYS).then_some(trends[2].delta_psi).flatten(),
+        (trends[3].observed_days >= SLOW_LEAK_MIN_DAYS).then_some(trends[3].delta_psi).flatten(),
+    ];
+
+    for i in 0..4 {
+        let Some(delta) = deltas[i] else {
+            trends[i].slow_leak = false;
+            continue;
+        };
+        if delta > SLOW_LEAK_THRESHOLD_PSI {
+            trends[i].slow_leak = false;
+            continue;
+        }
+        let mut others: Vec<f64> = deltas
+            .iter()
+            .enumerate()
+            .filter_map(|(j, d)| if j != i { *d } else { None })
+            .collect();
+        trends[i].slow_leak = if others.len() >= 2 {
+            median(&mut others).is_some_and(|med| delta <= med - ISOLATED_LEAK_EXCESS_PSI)
+        } else {
+            true
+        };
+    }
+
+    let any_slow_leak = trends.iter().any(|t| t.slow_leak);
+    let cold_drop_count = deltas
+        .iter()
+        .filter(|d| d.is_some_and(|v| v <= COLD_DROP_THRESHOLD_PSI))
+        .count();
+    let uniform_cold_drop = !any_slow_leak && cold_drop_count >= 3;
+
+    let [fl, fr, rl, rr] = trends;
     TireHistorySummary {
-        fl: summarize_single(points.iter().map(|p| p.fl)),
-        fr: summarize_single(points.iter().map(|p| p.fr)),
-        rl: summarize_single(points.iter().map(|p| p.rl)),
-        rr: summarize_single(points.iter().map(|p| p.rr)),
+        fl,
+        fr,
+        rl,
+        rr,
+        uniform_cold_drop,
     }
 }
 
@@ -191,9 +252,25 @@ mod tests {
         ];
         let summary = summarize_tire_series(&points);
         assert!(!summary.fl.slow_leak);
+        assert!(!summary.uniform_cold_drop);
         assert_eq!(summary.fl.delta_psi, Some(-2.0));
         assert_eq!(summary.fr.observed_days, 0);
         assert_eq!(summary.fr.latest_psi, None);
         assert_eq!(summary.fr.delta_psi, None);
+    }
+
+    #[test]
+    fn classifies_uniform_four_tire_drop_as_cold_weather_not_slow_leak() {
+        let points = vec![
+            day("2026-12-08", Some(41.0), Some(40.6), Some(40.6), Some(40.6)),
+            day("2026-12-14", Some(40.6), Some(40.6), Some(40.6), Some(40.2)),
+            day("2026-12-21", Some(39.2), Some(38.7), Some(38.4), Some(38.7)),
+        ];
+        let summary = summarize_tire_series(&points);
+        assert!(!summary.fl.slow_leak);
+        assert!(!summary.fr.slow_leak);
+        assert!(!summary.rl.slow_leak);
+        assert!(!summary.rr.slow_leak);
+        assert!(summary.uniform_cold_drop);
     }
 }

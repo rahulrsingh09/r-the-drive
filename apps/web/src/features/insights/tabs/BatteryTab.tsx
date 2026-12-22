@@ -5,7 +5,7 @@ import { getUnitPreferences } from '@panda/ui/lib/utils';
 import { Card, Chart, CountUp, DataTable, Legend, LineChart, RangeBars, tip } from '../chartKit';
 import { Kpi, Spec } from '../controls';
 import type { InsightsData } from '../InsightsContext';
-import { batteryHealthPct, usableCapacityNow } from '../../../lib/batteryHealth';
+import { batteryHealthSummary, coldCapacityNote, usableCapacityNow } from '../../../lib/batteryHealth';
 import {
   addDays, batteryBand, buildCapacityTrend, dayRange, monthDay, n0, n1, sum, weekdayMonthDay, type CapacityDay,
 } from '../insightsModel';
@@ -45,8 +45,11 @@ export function BatteryTab({ data, capacity }: { data: InsightsData; capacity: C
   const capValues = capacity.map(c => c.kwh);
   const cmin = capValues.length ? Math.min(...capValues) : 0;
   const cmax = capValues.length ? Math.max(...capValues) : 0;
-  const health = batteryHealthPct(capacity);
-  const lost = capNow != null && cap0 != null ? cap0 - capNow : 0;
+  const healthSummary = batteryHealthSummary(capacity);
+  const health = healthSummary?.healthPct ?? null;
+  const coldCap = coldCapacityNote(capacity);
+  const lost = healthSummary?.lossKwh ?? 0;
+  const lostPct = healthSummary?.lossPct ?? 0;
   const level = status?.battery_level ?? null;
   const range = status?.range_miles ?? null;
   const full = level && range != null && level > 0 ? range / (level / 100) : null;
@@ -162,13 +165,18 @@ export function BatteryTab({ data, capacity }: { data: InsightsData; capacity: C
   return (
     <>
       <section className="ri-card ri-pad ri-rise ri-wide" aria-label="Battery health">
-        <Kpi label="Battery health" aside={health == null ? 'Not reported' : <>{lost > 0.05 ? `${n1(lost)} kWh below` : 'Same as'} the first day<br />
-          {lost > 0.05 && cap0 ? `${n1(lost / cap0 * 100)}% degradation` : 'No degradation'}</>}>
+        <Kpi label="Battery health" aside={health == null || !healthSummary ? 'Not reported' : healthSummary.warmWindowed ? (
+          <>{lost > 0.05 ? `${n1(lost)} kWh below baseline` : 'Same as baseline'}<br />
+            {lost > 0.05 ? `${n1(lostPct)}% estimated wear` : 'No measurable wear'}</>
+        ) : (
+          <>{lost > 0.05 ? `${n1(lost)} kWh below` : 'Same as'} the first day<br />
+            {lost > 0.05 && cap0 ? `${n1(lostPct)}% degradation` : 'No degradation'}</>
+        )}>
           {health == null ? <span className="ri-muted">–</span> : <><CountUp value={health} decimals={1} /><small>%</small></>}
         </Kpi>
         {health != null && <div className="ri-hbar" role="presentation"><div className="ri-hbar-fill" style={{ width: `${Math.min(100, health)}%` }} /></div>}
         <Spec className="ri-spec-in" items={[
-          { label: 'Usable capacity now', value: capNow != null ? `${n1(capNow)} kWh` : 'Not reported' },
+          { label: 'Usable capacity now', value: capNow != null ? `${n1(capNow)} kWh` : 'Not reported', note: coldCap ? 'Cold pack today (temporary)' : undefined },
           { label: 'On the first day', value: cap0 != null ? `${n1(cap0)} kWh` : 'Not reported' },
           { label: 'Range at 100%', value: full != null ? `${n0(full)} mi` : 'Not reported', note: full != null ? `car estimate, from ${n0(range!)} mi at ${n0(level!)}%` : undefined },
           { label: 'Full charge cycles', value: capNow ? n1(kwh / capNow) : '–' },
@@ -176,7 +184,11 @@ export function BatteryTab({ data, capacity }: { data: InsightsData; capacity: C
           { label: 'Energy added', value: `${n0(kwh)} kWh` },
         ]} />
         <p className="ri-note">
-          Health compares today’s usable capacity with the first day of data ({monthDay(capacity[0]?.day ?? first)}). The factory figure is not in the data.
+          {capacity.length >= 4
+            ? `Health compares the recent 14-day warm peak (90th percentile) with the first 14-day baseline (${monthDay(capacity[0]?.day ?? first)}), so cold-weather BMS dips do not look like permanent wear.`
+            : `Health compares today’s usable capacity with the first day of data (${monthDay(capacity[0]?.day ?? first)}).`}
+          {' '}The factory figure is not in the data.
+          {coldCap && ` Today’s reading (${n1(coldCap.todayKwh)} kWh) is temporarily below the recent warm peak (${n1(coldCap.warmPeakKwh)} kWh) — typical cold-pack shrinkage.`}
           {capValues.length > 1 && ` Day-to-day readings move between ${n1(cmin)} and ${n1(cmax)} kWh, so a change under about 1 kWh is noise, not wear.`}
         </p>
       </section>

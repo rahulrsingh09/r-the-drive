@@ -52,8 +52,8 @@ describe('realWorldRangeBands', () => {
     const trips = [
       makeTrip({ id: 'c1', miles: 10, whMi: 300, avgMph: 32, tempC: 14 }),
       makeTrip({ id: 'c2', miles: 10, whMi: 300, avgMph: 40, tempC: 16 }),
-      makeTrip({ id: 'h1', miles: 30, whMi: 400, avgMph: 70, tempC: 12 }),
-      makeTrip({ id: 'h2', miles: 30, whMi: 400, avgMph: 68, tempC: 12 }),
+      makeTrip({ id: 'h1', miles: 30, whMi: 400, avgMph: 54, tempC: 12 }),
+      makeTrip({ id: 'h2', miles: 30, whMi: 400, avgMph: 58, tempC: 12 }),
       makeTrip({ id: 'w1', miles: 15, whMi: 500, avgMph: 45, tempC: 1 }),
     ];
     const bands = realWorldRangeBands(trips, 90);

@@ -34,8 +34,12 @@ export function healthSummaryBanner(
     return { ok: false, text: `${TIRE_LABEL[leaking]}${deltaText} · Check pressure` };
   }
 
+  const uniformColdDrop = tireHistory?.summary?.uniform_cold_drop ?? false;
   const lowTire = tires.find((tire) => tire.tone === 'warning' || tire.tone === 'danger');
   if (lowTire) {
+    if (uniformColdDrop) {
+      return { ok: false, text: 'Cold weather drop · All 4 tires down — top up air' };
+    }
     return {
       ok: false,
       text: `${lowTire.label} tire low${lowTire.psi != null ? ` (${lowTire.psi.toFixed(1)} psi)` : ''}`,
@@ -52,6 +56,15 @@ export function healthSummaryBanner(
   );
   if (healthWarn) {
     return { ok: false, text: `${healthWarn.label}: ${healthWarn.value}` };
+  }
+
+  if (uniformColdDrop) {
+    const deltas = (['fl', 'fr', 'rl', 'rr'] as const)
+      .map((pos) => tireHistory?.summary[pos]?.delta_psi)
+      .filter((d): d is number => d != null && Number.isFinite(d));
+    const avg = deltas.length ? deltas.reduce((acc, v) => acc + v, 0) / deltas.length : null;
+    const dropLabel = avg != null ? ` (${avg.toFixed(1)} psi)` : '';
+    return { ok: true, text: `All systems healthy · Cold weather tire drop${dropLabel}` };
   }
 
   return { ok: true, text: 'All systems healthy' };

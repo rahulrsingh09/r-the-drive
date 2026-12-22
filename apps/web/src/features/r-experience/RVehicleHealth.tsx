@@ -15,7 +15,7 @@ import {
 } from '@panda/hooks';
 import type { TireHistoryResponse, Vehicle, VehicleHealth, VehicleStatus } from '@panda/types';
 import { Skeleton } from '@panda/ui/primitives';
-import { formatAppDate, formatAppDateTime, formatAppTime, startOfAppDay } from '@panda/ui/lib/dateTime';
+import { formatAppDate, formatAppDateTime, formatAppTime, getAppTimezone, startOfAppDay } from '@panda/ui/lib/dateTime';
 import { formatMiles, formatNumber, formatPercent, getUnitPreferences } from '@panda/ui/lib/utils';
 import { DEFAULT_TARGET_TIRE_PRESSURE_PSI } from '@panda/ui/lib/vehicleTires';
 import { dedupeSoftwareHistory } from '../health/VehicleHealthPage';
@@ -32,6 +32,7 @@ import {
   type StatusRow,
   type TireReading,
 } from '../health/carModel';
+import { capacityByDay, coldCapacityNote } from '../../lib/batteryHealth';
 import { vehicleConfiguration } from '../now/nowModel';
 import { NoVehicleState } from '../../components/layout/NoVehicleState';
 import { getFeedHealthIssue } from '../../components/layout/vehicleConnection';
@@ -112,7 +113,9 @@ function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHeal
   const software = softwareState(status, health);
   const odometer = vehicleReading(status, 'odometer_miles');
   const limit = vehicleReading(status, 'battery_limit');
+  const capDays = capacityByDay(degradation.data, getAppTimezone());
   const batteryHealth = batteryHealthPct(degradation.data);
+  const coldCap = coldCapacityNote(capDays);
   const quiet = tripGaps.data?.parallax_quiet ?? null;
   const history = dedupeSoftwareHistory(health?.software_history ?? []);
   const feedIssue = getFeedHealthIssue(status ?? health?.runtime ?? null);
@@ -145,7 +148,15 @@ function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHeal
             <div><dt>Odometer</dt><dd>{odometer === null ? 'Not reported' : formatMiles(odometer)}</dd></div>
             <div><dt>Software</dt><dd>{software.current ?? 'Not reported'}</dd></div>
             <div><dt>Charge limit</dt><dd>{limit === null ? 'Not reported' : formatPercent(limit)}</dd></div>
-            <div><dt>Battery health</dt><dd>{batteryHealth === null ? 'Not reported' : formatPercent(batteryHealth, 1)}</dd></div>
+            <div>
+              <dt>Battery health</dt>
+              <dd>
+                {batteryHealth === null ? 'Not reported' : formatPercent(batteryHealth, 1)}
+                {coldCap ? (
+                  <small className="r-car-spec-sub"> · {formatNumber(coldCap.todayKwh, 1)} kWh cold</small>
+                ) : null}
+              </dd>
+            </div>
           </dl>
 
           <section className="r-car-section" aria-labelledby="r-car-tires">
@@ -300,7 +311,11 @@ function TiresTopDown({ vehicle, tires, targetPsi, tireHistory, onSelectTire }: 
         </div>
         <div className="r-car-tcol">{tire('fr')}{tire('rr')}</div>
       </div>
-      <p className="r-car-note">Target {targetPsi} psi · Tap a tire for 14-day trend</p>
+      <p className="r-car-note">
+        Target {targetPsi} psi
+        {tireHistory?.summary?.uniform_cold_drop ? ' · Cold weather drop across all 4 tires' : ''}
+        {' · Tap a tire for 14-day trend'}
+      </p>
     </div>
   );
 }
