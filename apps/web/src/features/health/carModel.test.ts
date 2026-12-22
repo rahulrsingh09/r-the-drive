@@ -75,6 +75,20 @@ describe('Car tab model', () => {
     expect(batteryHealthPct({} as unknown as [])).toBeNull();
   });
 
+  it('uses 14-day warm peak instead of a single cold morning dip for longer histories', () => {
+    const days = [
+      { ts: '2026-10-06T12:00:00Z', usable_kwh: 91.4 },
+      { ts: '2026-10-07T12:00:00Z', usable_kwh: 91.1 },
+      { ts: '2026-10-08T12:00:00Z', usable_kwh: 91.2 },
+      { ts: '2026-10-09T12:00:00Z', usable_kwh: 91.0 },
+      { ts: '2026-12-10T12:00:00Z', usable_kwh: 89.2 },
+      { ts: '2026-12-11T12:00:00Z', usable_kwh: 90.5 },
+      { ts: '2026-12-20T12:00:00Z', usable_kwh: 86.9 },
+      { ts: '2026-12-21T12:00:00Z', usable_kwh: 87.8 },
+    ];
+    expect(batteryHealthPct(days, 'UTC')).toBeCloseTo(99.0, 0);
+  });
+
   it('compares the odometer with recorded trips', () => {
     const coverage = tripCoverage([
       trip('2026-10-08T00:00:00Z', 9, 110.5, 119.5),

@@ -324,16 +324,35 @@ mod live_projection_http;
 impl ActiveLiveSession {
     async fn read(pool: &sqlx::PgPool, vehicle_id: Uuid) -> Result<Option<Self>, AppError> {
         sqlx::query_as(
-            r#"SELECT parallax_live_power_kw,parallax_total_charged_kwh,
-                  CASE WHEN parallax_pack_energy_kwh > 0
-                            AND parallax_pack_energy_kwh <= COALESCE(parallax_total_charged_kwh, kwh_added, energy_added_wh / 1000.0)
-                       THEN parallax_pack_energy_kwh END AS parallax_pack_energy_kwh,
-                  parallax_thermal_energy_kwh,
-                  parallax_time_remaining_minutes,parallax_power_observed_at,
-                  parallax_total_energy_observed_at,parallax_pack_energy_observed_at,
-                  parallax_thermal_energy_observed_at,parallax_time_observed_at
-           FROM panda.charge_sessions
-           WHERE vehicle_id=$1 AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1"#,
+            r#"SELECT cs.parallax_live_power_kw,
+                  COALESCE(pbd.total_kwh, cs.parallax_total_charged_kwh) AS parallax_total_charged_kwh,
+                  COALESCE(
+                    pbd.pack_kwh,
+                    CASE WHEN cs.parallax_pack_energy_kwh > 0
+                              AND cs.parallax_pack_energy_kwh <= COALESCE(cs.parallax_total_charged_kwh, cs.kwh_added, cs.energy_added_wh / 1000.0)
+                         THEN cs.parallax_pack_energy_kwh END
+                  ) AS parallax_pack_energy_kwh,
+                  cs.parallax_thermal_energy_kwh,
+                  cs.parallax_time_remaining_minutes,
+                  cs.parallax_power_observed_at,
+                  COALESCE(pbd.source_at, cs.parallax_total_energy_observed_at) AS parallax_total_energy_observed_at,
+                  COALESCE(pbd.source_at, cs.parallax_pack_energy_observed_at) AS parallax_pack_energy_observed_at,
+                  cs.parallax_thermal_energy_observed_at,
+                  cs.parallax_time_observed_at
+           FROM panda.charge_sessions cs
+           LEFT JOIN LATERAL (
+             SELECT s.total_kwh, s.pack_kwh, s.source_at
+             FROM timeseries.parallax_charge_breakdown_samples s
+             WHERE s.vehicle_id = cs.vehicle_id
+               AND s.charge_session_id = cs.id
+               AND s.source_at >= cs.started_at - interval '15 minutes'
+               AND s.pack_kwh > 0
+               AND s.total_kwh > 0
+               AND s.pack_kwh <= s.total_kwh
+             ORDER BY s.source_at DESC
+             LIMIT 1
+           ) pbd ON true
+           WHERE cs.vehicle_id=$1 AND cs.ended_at IS NULL ORDER BY cs.started_at DESC LIMIT 1"#,
         )
         .bind(vehicle_id)
         .fetch_optional(pool)

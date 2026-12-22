@@ -39,9 +39,63 @@ export function usableCapacityNow(days: readonly CapacityDay[]): number | null {
   return days[days.length - 1]?.kwh ?? null;
 }
 
-/** Battery health in %: the latest day ÷ the first day, at most 100. Null without readings. */
-export function batteryHealthPct(days: readonly CapacityDay[]): number | null {
-  const first = days[0]?.kwh;
+function percentile90(values: readonly number[]): number | null {
+  if (!values.length) return null;
+  const sorted = values.slice().sort((a, b) => a - b);
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * 0.9) - 1));
+  return sorted[idx] ?? null;
+}
+
+export interface BatteryHealthSummary {
+  healthPct: number;
+  baselineKwh: number;
+  recentKwh: number;
+  lossKwh: number;
+  lossPct: number;
+  warmWindowed: boolean;
+  coldTodayKwh: number | null;
+}
+
+/**
+ * Single source of truth for Battery Health across Car and Insights:
+ * - Short history (< 4 days): latest day ÷ first day (capped at 100%).
+ * - Longer history (>= 4 days): recent 14-day 90th-percentile (warm peak) ÷ baseline
+ *   14-day 90th-percentile (non-overlapping for < 28 days, capped at 100%).
+ */
+export function batteryHealthSummary(days: readonly CapacityDay[]): BatteryHealthSummary | null {
+  if (!days.length) return null;
   const now = usableCapacityNow(days);
-  return first && now != null ? Math.min(100, (now / first) * 100) : null;
+  if (days.length < 4) {
+    const first = days[0]?.kwh;
+    if (!first || now == null) return null;
+    const healthPct = Math.min(100, (now / first) * 100);
+    const lossKwh = Math.max(0, first - now);
+    const lossPct = (lossKwh / first) * 100;
+    return { healthPct, baselineKwh: first, recentKwh: now, lossKwh, lossPct, warmWindowed: false, coldTodayKwh: null };
+  }
+  const win = Math.min(14, Math.floor(days.length / 2));
+  const baseline = percentile90(days.slice(0, win).map((d) => d.kwh));
+  const recent = percentile90(days.slice(-win).map((d) => d.kwh));
+  if (!baseline || recent == null) return null;
+  const healthPct = Math.min(100, (recent / baseline) * 100);
+  const lossKwh = Math.max(0, baseline - recent);
+  const lossPct = (lossKwh / baseline) * 100;
+  const coldTodayKwh = now != null && now < recent * 0.985 ? now : null;
+  return { healthPct, baselineKwh: baseline, recentKwh: recent, lossKwh, lossPct, warmWindowed: true, coldTodayKwh };
+}
+
+export function batteryHealthPct(days: readonly CapacityDay[]): number | null {
+  return batteryHealthSummary(days)?.healthPct ?? null;
+}
+
+/** Returns cold-pack note data when today's usable kWh dips >1.5% below the recent 14-day warm peak. */
+export function coldCapacityNote(
+  days: readonly CapacityDay[],
+): { todayKwh: number; warmPeakKwh: number } | null {
+  if (days.length < 4) return null;
+  const now = usableCapacityNow(days);
+  const win = Math.min(14, days.length);
+  const warmPeak = percentile90(days.slice(-win).map((d) => d.kwh));
+  if (now == null || warmPeak == null || !(warmPeak > 0)) return null;
+  return now < warmPeak * 0.985 ? { todayKwh: now, warmPeakKwh: warmPeak } : null;
 }

@@ -909,6 +909,7 @@ export interface TireHistoryResponse {
     fr: TireTrend;
     rl: TireTrend;
     rr: TireTrend;
+    uniform_cold_drop?: boolean;
   };
 }
 

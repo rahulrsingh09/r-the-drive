@@ -1726,11 +1726,9 @@ async fn persist_allowlisted_envelope(
                 }
             }
         }
-        Snapshot::Pack(pack) => {
-            if let Some(session_id) = associated_session {
-                sqlx::query("UPDATE panda.charge_sessions SET parallax_pack_energy_kwh=$1,parallax_pack_energy_observed_at=$4 WHERE id=$2 AND vehicle_id=$3 AND ended_at IS NULL AND (parallax_pack_energy_observed_at IS NULL OR $4>=parallax_pack_energy_observed_at)")
-                    .bind(pack).bind(session_id).bind(vehicle_id).bind(source_at).execute(pool).await?;
-            }
+        Snapshot::Pack(_pack) => {
+            // Snapshot::Pack reports total usable pack capacity (~88-90 kWh),
+            // not energy stored during a charge session.
         }
         Snapshot::Curve {
             points,

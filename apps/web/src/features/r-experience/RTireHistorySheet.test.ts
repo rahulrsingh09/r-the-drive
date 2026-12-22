@@ -49,4 +49,22 @@ describe('healthSummaryBanner', () => {
     expect(banner.ok).toBe(false);
     expect(banner.text).toContain('Rear left tire -2.1 psi over 14d');
   });
+
+  it('shows a calm cold-weather note instead of a slow-leak alert when all 4 tires drop uniformly', () => {
+    const history: TireHistoryResponse = {
+      vehicle_id: 'v1',
+      days: 14,
+      points: [],
+      summary: {
+        fl: { latest_psi: 39.2, delta_psi: -1.8, observed_days: 7, slow_leak: false },
+        fr: { latest_psi: 38.7, delta_psi: -1.9, observed_days: 7, slow_leak: false },
+        rl: { latest_psi: 38.4, delta_psi: -2.2, observed_days: 7, slow_leak: false },
+        rr: { latest_psi: 38.7, delta_psi: -1.9, observed_days: 7, slow_leak: false },
+        uniform_cold_drop: true,
+      },
+    };
+    const banner = healthSummaryBanner(healthyStatus, null, healthyTires, history);
+    expect(banner.ok).toBe(true);
+    expect(banner.text).toContain('Cold weather tire drop');
+  });
 });

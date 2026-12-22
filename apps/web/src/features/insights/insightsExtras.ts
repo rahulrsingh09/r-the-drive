@@ -31,13 +31,13 @@ export function realWorldRangeBands(
     return { key, label, sub, miles, trips: items.length };
   };
 
-  const city = trips.filter((t) => t.whMi != null && t.avgMph != null && t.avgMph < 55 && (t.tempC == null || t.tempC >= COLD_THRESHOLD_C));
-  const highway = trips.filter((t) => t.whMi != null && t.avgMph != null && t.avgMph >= 65);
+  const city = trips.filter((t) => t.whMi != null && t.avgMph != null && t.avgMph < 50 && (t.tempC == null || t.tempC >= COLD_THRESHOLD_C));
+  const highway = trips.filter((t) => t.whMi != null && ((t.avgMph != null && t.avgMph >= 50) || (t.maxMph != null && t.maxMph >= 65 && t.avgMph != null && t.avgMph >= 45)));
   const cold = trips.filter((t) => t.whMi != null && t.tempC != null && t.tempC < COLD_THRESHOLD_C);
 
   return [
-    bandOf('city', 'City / Mixed', '< 55 mph', city),
-    bandOf('highway', 'Highway', '65+ mph', highway),
+    bandOf('city', 'City / Mixed', '< 50 mph', city),
+    bandOf('highway', 'Highway', '50+ mph avg', highway),
     bandOf('cold', 'Cold weather', '< 40°F', cold),
   ];
 }
