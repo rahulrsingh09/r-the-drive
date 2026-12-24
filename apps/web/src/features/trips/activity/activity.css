@@ -161,8 +161,10 @@ a.r-act-item:hover { background: var(--r-act-s2); }
 .r-act-btn:disabled { opacity: .6; }
 
 /* replay: edge-to-edge map hero with soft fade scrims and floating style switcher */
-.r-act-map-hero { position: relative; border-radius: var(--r-act-r); overflow: hidden; }
-.r-act-map { aspect-ratio: 10 / 8; border-radius: var(--r-act-r); border: 1px solid var(--r-act-line); background: var(--r-act-s2); }
+.r-act-map-hero { position: relative; border-radius: var(--r-act-r); overflow: hidden; margin: 0 -16px; }
+@media (min-width: 960px) { .r-act-map-hero { margin: 0; border-radius: 28px; } }
+.r-act-map { aspect-ratio: 4 / 5; border-radius: var(--r-act-r); border: 1px solid var(--r-act-line); background: var(--r-act-s2); }
+@media (min-width: 960px) { .r-act-map { aspect-ratio: 16 / 9; } }
 .r-act-map-scrim-top {
   position: absolute; inset: 0 0 auto 0; height: 64px; pointer-events: none; z-index: 2;
   background: linear-gradient(to bottom, color-mix(in srgb, var(--r-act-bg) 62%, transparent), transparent);
