@@ -3,18 +3,27 @@ use super::{connections, AppError, ConnectionSettingsRow, UpdateConnectionBody};
 #[derive(Clone, Copy, PartialEq)]
 enum Preference {
     Auto,
+    MapTiler,
     Carto,
     OpenFreeMap,
+}
+
+pub(super) fn env_maptiler_key() -> Option<String> {
+    std::env::var("MAPTILER_API_KEY")
+        .ok()
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
 }
 
 impl Preference {
     fn parse(value: &str) -> Result<Self, AppError> {
         match value {
             "auto" => Ok(Self::Auto),
+            "maptiler" => Ok(Self::MapTiler),
             "carto" => Ok(Self::Carto),
             "openfreemap" => Ok(Self::OpenFreeMap),
             _ => Err(AppError::Validation(
-                "basemap_provider must be auto, openfreemap, or carto".into(),
+                "basemap_provider must be auto, maptiler, openfreemap, or carto".into(),
             )),
         }
     }
@@ -22,15 +31,26 @@ impl Preference {
     fn name(self) -> &'static str {
         match self {
             Self::Auto => "auto",
+            Self::MapTiler => "maptiler",
             Self::Carto => "carto",
             Self::OpenFreeMap => "openfreemap",
         }
     }
 
-    fn provider(self, key_available: bool) -> &'static str {
-        match (self, key_available) {
-            (Self::Carto, _) | (Self::Auto, true) => "carto",
-            (Self::OpenFreeMap, _) | (Self::Auto, false) => "openfreemap",
+    fn provider(self, db_key_available: bool, maptiler_env_available: bool) -> &'static str {
+        match self {
+            Self::MapTiler => "maptiler",
+            Self::Carto => "carto",
+            Self::OpenFreeMap => "openfreemap",
+            Self::Auto => {
+                if maptiler_env_available && !db_key_available {
+                    "maptiler"
+                } else if db_key_available {
+                    "carto"
+                } else {
+                    "openfreemap"
+                }
+            }
         }
     }
 }
@@ -60,6 +80,7 @@ fn select_update(
     let requested = Preference::parse(source)?;
     let preference = match (requested, body.clear_api_key.unwrap_or(false)) {
         (Preference::Carto, true) => Preference::Auto,
+        (Preference::MapTiler, true) if env_maptiler_key().is_none() => Preference::Auto,
         (preference, _) => preference,
     };
     if preference == Preference::Carto
@@ -69,6 +90,16 @@ fn select_update(
     {
         return Err(AppError::Validation(
             "a CARTO basemap key is required when CARTO is pinned".into(),
+        ));
+    }
+    if preference == Preference::MapTiler
+        && body.enabled
+        && matches!(body.mode.as_str(), "remote" | "hosted")
+        && !submitted_or_retained_key(body, existing)
+        && env_maptiler_key().is_none()
+    {
+        return Err(AppError::Validation(
+            "a MapTiler API key is required when MapTiler is pinned".into(),
         ));
     }
     Ok(preference)
@@ -102,7 +133,10 @@ pub(super) fn effective(
             let preference = update(id, body, Some(existing))?
                 .expect("basemap provider is always present for the basemap connection");
             Ok(Preference::parse(&preference)?
-                .provider(submitted_or_retained_key(body, Some(existing)))
+                .provider(
+                    submitted_or_retained_key(body, Some(existing)),
+                    env_maptiler_key().is_some(),
+                )
                 .into())
         }
     }
@@ -114,6 +148,9 @@ pub(super) fn stored(settings: &ConnectionSettingsRow) -> &'static str {
         (_, "custom") => "custom",
         _ => Preference::parse(&settings.basemap_provider)
             .unwrap_or(Preference::Auto)
-            .provider(settings.api_key_encrypted.is_some()),
+            .provider(
+                settings.api_key_encrypted.is_some(),
+                env_maptiler_key().is_some(),
+            ),
     }
 }
