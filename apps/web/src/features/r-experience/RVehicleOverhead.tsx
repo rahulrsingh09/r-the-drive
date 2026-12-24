@@ -11,6 +11,7 @@ import {
   useVehicleArtwork,
 } from '@panda/hooks';
 import { useDocumentTheme } from '@panda/ui/hooks';
+import r2OverheadUrl from './assets/r2-overhead.webp';
 
 export interface RVehicleOverheadProps {
   vehicle: Pick<Vehicle, 'id' | 'model' | 'images'>;
@@ -19,7 +20,8 @@ export interface RVehicleOverheadProps {
 
 /**
  * Renders the owner's actual top-down Rivian overhead PNG (theme-aware) inside Tires,
- * falling back seamlessly to the generic SVG body outline whenever unavailable.
+ * falling back to the bundled crisp R2 studio overhead render for R2 models, and finally
+ * to the generic SVG body outline.
  */
 export function RVehicleOverhead({ vehicle, fallback }: RVehicleOverheadProps) {
   const dark = useDocumentTheme();
@@ -41,12 +43,24 @@ export function RVehicleOverhead({ vehicle, fallback }: RVehicleOverheadProps) {
   const artwork = resolveVehicleArtwork(sourceList, vehicle.model, 'overview');
   const overheadUrl = dark ? (artwork.dark ?? artwork.light) : (artwork.light ?? artwork.dark);
   const loaded = useVehicleArtwork(overheadUrl);
+  const isR2 = /r2/i.test(vehicle.model ?? '');
 
   React.useEffect(() => {
     setFailed(false);
   }, [overheadUrl]);
 
   if (!overheadUrl || failed || loaded.isError || !loaded.src) {
+    if (isR2) {
+      return (
+        <img
+          src={r2OverheadUrl}
+          className="r-car-overhead-img r-car-overhead-studio"
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+        />
+      );
+    }
     return <>{fallback}</>;
   }
 

@@ -5,6 +5,7 @@ import {
 } from '@panda/hooks';
 import { vehicleReading } from '../r-experience/readings';
 import { EmptyCard, NowSetupChecklist, NowSkeleton } from './NowEmpty';
+import { useVehiclePaintTheme } from '../r-experience/vehiclePaintTheme';
 import { NowLiveCharging, NowLiveDriving } from './NowLive';
 import { BatteryCard, NowHeader, NowLatest, NowMonth, NowStage, NowTiles, NowWeek, type ChipState } from './NowParts';
 import {
@@ -30,6 +31,7 @@ function useVisitWindows() {
  */
 export function NowView({ vehicle, vehicleControl }: { vehicle: Vehicle; vehicleControl?: React.ReactNode }) {
   const animate = useMotionAllowed();
+  useVehiclePaintTheme(vehicle.color);
   const { now, from, to } = useVisitWindows();
   const clockNow = useClock(true, 30_000);
   const snapshot = useCurrentVehicleStatus(vehicle.id);

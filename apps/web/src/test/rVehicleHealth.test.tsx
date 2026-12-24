@@ -127,8 +127,8 @@ describe('R vehicle health', () => {
     expect(screen.getByText('Charge limit').nextSibling).toHaveTextContent('70%');
     expect(screen.getByText('Battery health').nextSibling).toHaveTextContent('99.8%');
     const tires = screen.getByRole('region', { name: 'Tires' });
-    expect(within(tires).getByText('Front right').parentElement).toHaveTextContent('41.0 psi');
-    expect(within(tires).getAllByText('OK')).toHaveLength(4);
+    expect(within(tires).getByRole('button', { name: /Front right tire 41\.0 psi/i })).toBeInTheDocument();
+    expect(tires.querySelectorAll('.r-tire-pin[data-tone="success"]')).toHaveLength(4);
     const closures = screen.getByRole('region', { name: 'Closures' });
     expect(within(closures).getByText('Doors').parentElement).toHaveTextContent('Locked');
     expect(within(closures).getByText('Windows').parentElement).toHaveTextContent('Not reported');

@@ -1,6 +1,15 @@
 import * as React from 'react';
 import { loadMapLibre, type BasemapConfig } from './TripMapChart';
-import { basemapRequest, libertyStyleUrl, loadLibertyStyle, neutralStyle, type MapLibreStyleJson } from './openFreeMap';
+import {
+  BASEMAP_PROXY_PLACEHOLDER_ORIGIN,
+  basemapRequest,
+  loadLibertyStyle,
+  neutralStyle,
+  resolveMapStyleDescriptor,
+  terrainTileJsonUrl,
+  type BasemapStyleChoice,
+  type MapLibreStyleJson,
+} from './openFreeMap';
 import { reportClientError } from '../lib/clientDiagnostics';
 
 /** A route vertex: [longitude, latitude]. */
@@ -23,6 +32,12 @@ export interface RouteReplayMapProps {
    */
   progress?: number | null;
   mode?: 'light' | 'dark';
+  /** Active MapTiler/vector style preset when multiple styles are available. */
+  mapStyleKey?: BasemapStyleChoice;
+  /** Enables 3D terrain elevation and pitch (defaults flat 2D). */
+  terrain3D?: boolean;
+  /** Allows mouse scroll zoom directly without holding Ctrl. */
+  enableScrollZoom?: boolean;
   basemapConfig?: BasemapConfig | null | undefined;
   /** Bearer token for the same-origin basemap proxy. */
   accessToken?: string | null;
@@ -47,6 +62,8 @@ interface ReplayMapApi {
   getSource(id: string): { setData(data: unknown): void } | undefined;
   getLayer(id: string): unknown;
   setPaintProperty(layer: string, name: string, value: unknown): void;
+  setTerrain?: (terrain: { source: string; exaggeration?: number } | null) => void;
+  easeTo?: (options: { pitch?: number; bearing?: number; duration?: number }) => void;
   resize(): void;
   remove(): void;
   touchZoomRotate?: { disableRotation(): void };
@@ -104,7 +121,7 @@ function routeGeoJson(route: RouteCoordinate[], segments?: RouteReplaySegment[])
 }
 
 export function RouteReplayMap({
-  route, routeSegments, progress = null, mode = 'dark', basemapConfig, accessToken = null, height = 320, className, label = 'Trip route map',
+  route, routeSegments, progress = null, mode = 'dark', mapStyleKey = 'streets', terrain3D = false, enableScrollZoom, basemapConfig, accessToken = null, height = 320, className, label = 'Trip route map',
   redacted = false, fullyHidden = false,
   mapLoader = loadMapLibre, styleLoader = loadLibertyStyle,
 }: RouteReplayMapProps) {
@@ -116,12 +133,42 @@ export function RouteReplayMap({
   const progressRef = React.useRef(progress);
   const segmentsRef = React.useRef(routeSegments);
   const tokenRef = React.useRef(accessToken);
+  const terrain3DRef = React.useRef(terrain3D);
   progressRef.current = progress;
   segmentsRef.current = routeSegments;
   tokenRef.current = accessToken;
+  terrain3DRef.current = terrain3D;
   const [failed, setFailed] = React.useState(false);
   const routeKey = route.length > 1 ? `${route.length}:${route[0]!.join(',')}:${route.at(-1)!.join(',')}` : '';
-  const styleUrl = libertyStyleUrl(basemapConfig);
+  const resolvedStyle = resolveMapStyleDescriptor(basemapConfig, mapStyleKey, mode);
+  const styleUrl = resolvedStyle?.url ?? null;
+  const isNativeDark = resolvedStyle?.isNativeDark ?? false;
+  const terrainUrl = terrainTileJsonUrl(basemapConfig);
+  const attributionLinks = React.useMemo(() => {
+    const fromConfig = basemapConfig?.attributions?.filter((item) => Boolean(item.label));
+    if (fromConfig && fromConfig.length > 0) return fromConfig;
+    return ATTRIBUTION;
+  }, [basemapConfig?.attributions]);
+
+  const applyTerrain = React.useCallback((enabled: boolean) => {
+    const map = mapRef.current;
+    if (!map || !loadedRef.current) return;
+    if (enabled && !redacted && terrainUrl) {
+      if (!map.getSource('mt-dem')) {
+        const demUrl = terrainUrl.startsWith('http') ? terrainUrl : `${BASEMAP_PROXY_PLACEHOLDER_ORIGIN}${terrainUrl}`;
+        map.addSource('mt-dem', { type: 'raster-dem', url: demUrl, tileSize: 256 });
+      }
+      map.setTerrain?.({ source: 'mt-dem', exaggeration: 1.5 });
+      map.easeTo?.({ pitch: 58, bearing: -14, duration: 520 });
+    } else {
+      map.setTerrain?.(null);
+      map.easeTo?.({ pitch: 0, bearing: 0, duration: 420 });
+    }
+  }, [redacted, terrainUrl]);
+
+  React.useEffect(() => {
+    applyTerrain(terrain3D);
+  }, [terrain3D, applyTerrain]);
 
   const applyProgress = React.useCallback(() => {
     const map = mapRef.current;
@@ -170,9 +217,11 @@ export function RouteReplayMap({
       try {
         const background = cssColor('--rm-bg-elevated', mode === 'dark' ? '#1b1e1d' : '#e5ede7');
         const stylePromise: Promise<MapLibreStyleJson> = styleUrl && !fullyHidden
-          ? (redacted
-            ? styleLoader(styleUrl, mode, tokenRef.current, undefined, true)
-            : styleLoader(styleUrl, mode, tokenRef.current)
+          ? (isNativeDark
+            ? styleLoader(styleUrl, mode, tokenRef.current, undefined, redacted, true)
+            : redacted
+              ? styleLoader(styleUrl, mode, tokenRef.current, undefined, true)
+              : styleLoader(styleUrl, mode, tokenRef.current)
           ).catch((error: unknown) => {
             reportClientError(error, { event: 'maplibre.style_load_failed', area: 'map', operation: 'route-replay-style', severity: 'error' });
             return neutralStyle(background);
@@ -180,21 +229,26 @@ export function RouteReplayMap({
           : Promise.resolve(neutralStyle(background));
         const [maplibregl, style] = await Promise.all([mapLoader(), stylePromise]);
         if (cancelled || !containerRef.current) return;
+        const isDesktop = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+          ? window.matchMedia('(min-width: 960px)').matches
+          : false;
+        const directScroll = enableScrollZoom ?? isDesktop;
         const map = new maplibregl.Map({
           container: containerRef.current,
           style: style as never,
           bounds: bounds(route),
           fitBoundsOptions: { padding: redacted ? 64 : 44, maxZoom: redacted ? 11 : 14 },
           attributionControl: false,
-          cooperativeGestures: true,
-          dragRotate: false,
-          pitchWithRotate: false,
+          cooperativeGestures: !directScroll,
+          dragRotate: Boolean(terrain3D && !redacted),
+          pitchWithRotate: Boolean(terrain3D && !redacted),
           touchPitch: false,
-          maxZoom: redacted ? 12 : 17,
+          maxPitch: 70,
+          maxZoom: redacted ? 12 : 18,
           transformRequest: (url: string) => basemapRequest(url, tokenRef.current),
         }) as unknown as ReplayMapApi;
         mapRef.current = map;
-        map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+        map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'top-right');
         map.touchZoomRotate?.disableRotation();
         const markerElement = document.createElement('div');
         markerElement.className = 'rm-replay-marker';
@@ -247,6 +301,9 @@ export function RouteReplayMap({
           });
           loadedRef.current = true;
           applyProgress();
+          if (terrain3DRef.current && !redacted && terrainUrl) {
+            applyTerrain(true);
+          }
         });
       } catch (error) {
         fail(error, 'route-replay-initialize');
@@ -266,7 +323,7 @@ export function RouteReplayMap({
     };
     // The route key and style identify the map; the route array is read through the closure.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeKey, mode, styleUrl, redacted, fullyHidden, mapLoader, styleLoader]);
+  }, [routeKey, mode, styleUrl, isNativeDark, redacted, fullyHidden, enableScrollZoom, mapLoader, styleLoader]);
 
   return (
     <div
@@ -326,10 +383,12 @@ export function RouteReplayMap({
           color: 'var(--rm-text-secondary)', background: 'color-mix(in srgb, var(--rm-bg-surface) 78%, transparent)',
         }}
       >
-        {ATTRIBUTION.map((item, index) => (
-          <React.Fragment key={item.url}>
+        {attributionLinks.map((item, index) => (
+          <React.Fragment key={item.url ?? item.label}>
             {index ? ' · ' : null}
-            <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>{item.label}</a>
+            {item.url
+              ? <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>{item.label}</a>
+              : <span>{item.label}</span>}
           </React.Fragment>
         ))}
       </p> : null}

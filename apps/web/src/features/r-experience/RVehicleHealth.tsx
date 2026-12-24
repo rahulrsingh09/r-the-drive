@@ -46,6 +46,7 @@ import { RVehicleTurn } from './RVehicleOrbit';
 import { RVehicleOverhead } from './RVehicleOverhead';
 import { vehicleReading } from './readings';
 import { vehicleLockReading } from './vehicleLockReading';
+import { useVehiclePaintTheme } from './vehiclePaintTheme';
 import './r-health.css';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -102,6 +103,7 @@ export function RVehicleHealth() {
 }
 
 function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHealth | undefined }) {
+  useVehiclePaintTheme(vehicle.color);
   const { data: status } = useCurrentVehicleStatus(vehicle.id);
   const tripGaps = useTripGaps(vehicle.id);
   const degradation = useDegradation(vehicle.id);
@@ -139,26 +141,23 @@ function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHeal
         </p>
       ) : null}
 
+      <dl className="r-car-spec r-car-spec-top">
+        <div><dt>Odometer</dt><dd>{odometer === null ? 'Not reported' : formatMiles(odometer)}</dd></div>
+        <div><dt>Software</dt><dd>{software.current ?? 'Not reported'}</dd></div>
+        <div><dt>Charge limit</dt><dd>{limit === null ? 'Not reported' : formatPercent(limit)}</dd></div>
+        <div>
+          <dt>Battery health</dt>
+          <dd>
+            {batteryHealth === null ? 'Not reported' : formatPercent(batteryHealth, 1)}
+            {coldCap ? (
+              <small className="r-car-spec-sub"> · {formatNumber(coldCap.todayKwh, 1)} kWh cold</small>
+            ) : null}
+          </dd>
+        </div>
+      </dl>
+
       <div className="r-car-grid">
         <div className="r-car-column">
-          <div className="r-car-turn">
-            <RVehicleTurn vehicle={vehicle} label="Turn the car. Drag it, or use the left and right arrow keys." />
-          </div>
-          <dl className="r-car-spec">
-            <div><dt>Odometer</dt><dd>{odometer === null ? 'Not reported' : formatMiles(odometer)}</dd></div>
-            <div><dt>Software</dt><dd>{software.current ?? 'Not reported'}</dd></div>
-            <div><dt>Charge limit</dt><dd>{limit === null ? 'Not reported' : formatPercent(limit)}</dd></div>
-            <div>
-              <dt>Battery health</dt>
-              <dd>
-                {batteryHealth === null ? 'Not reported' : formatPercent(batteryHealth, 1)}
-                {coldCap ? (
-                  <small className="r-car-spec-sub"> · {formatNumber(coldCap.todayKwh, 1)} kWh cold</small>
-                ) : null}
-              </dd>
-            </div>
-          </dl>
-
           <section className="r-car-section" aria-labelledby="r-car-tires">
             <h2 id="r-car-tires">Tires</h2>
             <TiresTopDown
@@ -177,6 +176,13 @@ function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHeal
               onClose={() => setSelectedTire(null)}
             />
           ) : null}
+
+          <details className="r-car-turn-disclosure">
+            <summary>360° interactive turn view</summary>
+            <div className="r-car-turn">
+              <RVehicleTurn vehicle={vehicle} label="Turn the car. Drag it, or use the left and right arrow keys." />
+            </div>
+          </details>
 
           <section className="r-car-section" aria-labelledby="r-car-closures">
             <h2 id="r-car-closures">Closures</h2>
@@ -268,26 +274,6 @@ function TiresTopDown({ vehicle, tires, targetPsi, tireHistory, onSelectTire }: 
   onSelectTire: (position: TireReading['position']) => void;
 }) {
   const byPosition = Object.fromEntries(tires.map(tire => [tire.position, tire])) as Record<TireReading['position'], TireReading>;
-  const tire = (position: TireReading['position']) => {
-    const reading = byPosition[position];
-    const { value, unit } = pressureParts(reading.psi);
-    const leak = tireHistory?.summary[position]?.slow_leak ?? false;
-    return (
-      <button
-        type="button"
-        className="r-car-tire r-car-tire-btn"
-        data-tone={leak ? 'warning' : reading.tone}
-        onClick={() => onSelectTire(position)}
-      >
-        <span className="r-car-tire-head">
-          {reading.label}
-          {leak ? <i className="r-car-leak-dot" aria-label="Slow leak trend" /> : null}
-        </span>
-        <strong>{value}{unit ? <small> {unit}</small> : null}</strong>
-        <span>{leak ? 'Trending down' : reading.note}</span>
-      </button>
-    );
-  };
   const wheel = (position: TireReading['position'], tone: TireReading['tone']) => {
     if (tireHistory?.summary[position]?.slow_leak) return 'warn';
     return tone === 'success' ? 'good' : tone === 'neutral' ? 'none' : 'warn';
@@ -303,15 +289,33 @@ function TiresTopDown({ vehicle, tires, targetPsi, tireHistory, onSelectTire }: 
     </svg>
   );
   return (
-    <div className="r-car-card r-car-pad">
-      <div className="r-car-topdown">
-        <div className="r-car-tcol">{tire('fl')}{tire('rl')}</div>
-        <div className="r-car-overhead-wrap">
+    <div className="r-car-schematic-card">
+      <div className="r-car-schematic-stage">
+        <div className="r-car-schematic-glow" aria-hidden="true" />
+        <div className="r-car-schematic-frame">
           <RVehicleOverhead vehicle={vehicle} fallback={svgFallback} />
+          {(['fl', 'fr', 'rl', 'rr'] as const).map((position) => {
+            const reading = byPosition[position];
+            const { value, unit } = pressureParts(reading.psi);
+            const leak = tireHistory?.summary[position]?.slow_leak ?? false;
+            return (
+              <button
+                key={position}
+                type="button"
+                className={`r-tire-pin r-tp-${position}`}
+                data-tone={leak ? 'warning' : reading.tone}
+                aria-label={`${reading.label} tire ${value}${unit ? ` ${unit}` : ''}${leak ? ', trending down' : ''}`}
+                onClick={() => onSelectTire(position)}
+              >
+                <span className="r-tire-pin-dot" aria-hidden="true" />
+                <strong className="num">{value}</strong>
+                <small>{reading.label.replace('Front ', 'F').replace('Rear ', 'R').replace('left', 'L').replace('right', 'R')}</small>
+              </button>
+            );
+          })}
         </div>
-        <div className="r-car-tcol">{tire('fr')}{tire('rr')}</div>
       </div>
-      <p className="r-car-note">
+      <p className="r-car-note" style={{ textAlign: 'center' }}>
         Target {targetPsi} psi
         {tireHistory?.summary?.uniform_cold_drop ? ' · Cold weather drop across all 4 tires' : ''}
         {' · Tap a tire for 14-day trend'}

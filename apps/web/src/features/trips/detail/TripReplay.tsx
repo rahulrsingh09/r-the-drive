@@ -1,7 +1,7 @@
 import React from 'react';
 import { Eye, EyeOff, Pause, Play } from 'lucide-react';
 import { useAuth, useBasemapConfig, useSavedPlaces } from '@panda/hooks';
-import { RouteReplayMap } from '@panda/ui/charts';
+import { RouteReplayMap, type BasemapStyleChoice } from '@panda/ui/charts';
 import { useDocumentTheme } from '@panda/ui/hooks';
 import { formatAppTime } from '@panda/ui/lib/dateTime';
 import { n0, n1 } from '../activity/activityModel';
@@ -34,8 +34,13 @@ export function TripReplay({
   const places = useSavedPlaces();
   const isDark = useDocumentTheme();
   const storeGlobalRedacted = usePrivacyMode();
+  const [mapStyleKey, setMapStyleKey] = React.useState<BasemapStyleChoice>('streets');
+  const [terrain3D, setTerrain3D] = React.useState(false);
   const isGlobal = globalRedactedProp ?? storeGlobalRedacted;
   const effectiveRedacted = redactedProp ?? isGlobal;
+  const isMapTiler = basemap.data?.resolved_provider === 'maptiler'
+    || Boolean(basemap.data?.styles?.some((s) => s.id === 'streets' && s.light_url.includes('/basemap/maptiler/')));
+  const hasTerrain = Boolean(basemap.data?.styles?.some((s) => s.id === 'terrain-rgb-v2'));
   const redactedResult = React.useMemo(
     () => redactRoute(model.route, places.data ?? [], effectiveRedacted),
     [model.route, places.data, effectiveRedacted],
@@ -46,19 +51,56 @@ export function TripReplay({
 
   return (
     <div className="r-act-replay" data-trip-replay>
-      <RouteReplayMap
-        route={redactedResult.route}
-        routeSegments={effectiveRedacted || !model.segments.length ? undefined : model.segments}
-        progress={effectiveRedacted ? null : reading.fraction}
-        mode={isDark ? 'dark' : 'light'}
-        basemapConfig={basemap.data}
-        accessToken={accessToken}
-        redacted={effectiveRedacted}
-        fullyHidden={redactedResult.fullyHidden}
-        height="auto"
-        className="r-act-map"
-        label="Trip route map with replay"
-      />
+      <div className="r-act-map-hero">
+        <RouteReplayMap
+          route={redactedResult.route}
+          routeSegments={effectiveRedacted || !model.segments.length ? undefined : model.segments}
+          progress={effectiveRedacted ? null : reading.fraction}
+          mode={isDark ? 'dark' : 'light'}
+          mapStyleKey={mapStyleKey}
+          terrain3D={terrain3D && !effectiveRedacted}
+          basemapConfig={basemap.data}
+          accessToken={accessToken}
+          redacted={effectiveRedacted}
+          fullyHidden={redactedResult.fullyHidden}
+          height="auto"
+          className="r-act-map"
+          label="Trip route map with replay"
+        />
+        <div className="r-act-map-scrim-top" aria-hidden="true" />
+        <div className="r-act-map-scrim-bot" aria-hidden="true" />
+        {isMapTiler ? (
+          <div className="r-act-map-controls">
+            <div className="r-map-style-seg" role="group" aria-label="Map style">
+              {([
+                ['streets', 'Streets'],
+                ['minimal', 'Minimal'],
+                ['outdoor', 'Outdoor'],
+                ['satellite', 'Satellite'],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={mapStyleKey === key}
+                  onClick={() => setMapStyleKey(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {hasTerrain && !effectiveRedacted ? (
+              <button
+                type="button"
+                className="r-map-3d-btn"
+                aria-pressed={terrain3D}
+                onClick={() => setTerrain3D((v) => !v)}
+              >
+                3D
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
       <div className="r-act-rp-tools">
         <span className="r-act-rp-status muted">
           {isGlobal
