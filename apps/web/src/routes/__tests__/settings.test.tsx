@@ -137,11 +137,11 @@ describe('Settings page', () => {
   it('shows the R cards including Maps & connected services, with the page title', async () => {
     renderSettings();
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
-    for (const name of ['Appearance', 'Account', 'Sign-in methods', 'Rivian account', 'Maps & connected services', 'Charging rates']) {
+    for (const name of ['Account', 'Sign-in methods', 'Rivian account', 'Maps & connected services', 'Charging rates']) {
       expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
     }
     expect(screen.getByRole('region', { name: 'Backups' })).toBeInTheDocument();
-    for (const removed of [/units/i, /api access/i, /dashboards/i, /external/i, /places/i, /jobs/i, /raw telemetry/i]) {
+    for (const removed of [/units/i, /api access/i, /dashboards/i, /external/i, /places/i, /jobs/i, /raw telemetry/i, /appearance/i]) {
       expect(screen.queryByRole('heading', { name: removed })).not.toBeInTheDocument();
     }
     const mapSwitch = await screen.findByRole('switch', { name: 'Map basemap' });

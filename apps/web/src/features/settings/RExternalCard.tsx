@@ -1,29 +1,19 @@
 import React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, BASEMAP_CONFIG_QUERY_KEY, queryKeys, useMe } from '@panda/hooks';
-import type { BasemapProviderPreference, ExternalConnectionRecord, UpdateExternalConnectionBody } from '@panda/types';
+import type { ExternalConnectionRecord, UpdateExternalConnectionBody } from '@panda/types';
 import { Switch } from '@panda/ui/primitives';
 
 const VISIBLE_IDS: ReadonlyArray<ExternalConnectionRecord['id']> = ['basemap', 'nominatim', 'open_meteo'];
-const BASEMAP_PROVIDERS = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'maptiler', label: 'MapTiler' },
-  { id: 'openfreemap', label: 'OpenFreeMap' },
-] as const;
 
-function buildToggleBody(
-  row: ExternalConnectionRecord,
-  nextEnabled: boolean,
-  overrides?: { basemap_provider?: BasemapProviderPreference; api_key?: string },
-): UpdateExternalConnectionBody {
+function buildToggleBody(row: ExternalConnectionRecord, nextEnabled: boolean): UpdateExternalConnectionBody {
   const mode = nextEnabled
     ? (row.mode === 'disabled' ? 'remote' : row.mode)
     : 'disabled';
-  const apiKey = overrides?.api_key?.trim();
   return {
     enabled: nextEnabled,
     mode,
-    ...(row.id === 'basemap' ? { basemap_provider: overrides?.basemap_provider ?? row.basemap_provider ?? 'auto' } : {}),
+    ...(row.id === 'basemap' ? { basemap_provider: row.basemap_provider ?? 'openfreemap' } : {}),
     ...(row.id === 'open_meteo' && row.weather_precision ? { weather_precision: row.weather_precision } : {}),
     ...(row.forecast_url ? { forecast_url: row.forecast_url } : {}),
     ...(row.archive_url ? { archive_url: row.archive_url } : {}),
@@ -33,15 +23,7 @@ function buildToggleBody(
     ...(row.attribution ? { attribution: row.attribution } : {}),
     ...(row.attribution_url ? { attribution_url: row.attribution_url } : {}),
     ...(row.request_identifier ? { request_identifier: row.request_identifier } : {}),
-    ...(apiKey ? { api_key: apiKey } : {}),
   };
-}
-
-function providerLabel(value: string | null | undefined) {
-  if (value === 'maptiler') return 'MapTiler';
-  if (value === 'openfreemap') return 'OpenFreeMap';
-  if (value === 'carto') return 'CARTO';
-  return 'Auto';
 }
 
 /** Owner/admin toggles for server-proxied Maps, Nominatim address lookup, and Open-Meteo weather. */
@@ -57,21 +39,11 @@ export function RExternalCard() {
     retry: false,
   });
 
-  const [mapKeyInput, setMapKeyInput] = React.useState('');
-
   const toggle = useMutation({
-    mutationFn: ({
-      row,
-      enabled,
-      overrides,
-    }: {
-      row: ExternalConnectionRecord;
-      enabled: boolean;
-      overrides?: { basemap_provider?: BasemapProviderPreference; api_key?: string };
-    }) => api.updateExternalConnection(row.id, buildToggleBody(row, enabled, overrides)),
+    mutationFn: ({ row, enabled }: { row: ExternalConnectionRecord; enabled: boolean }) =>
+      api.updateExternalConnection(row.id, buildToggleBody(row, enabled)),
     onSuccess: (updated) => {
       queryClient.setQueryData(queryKeys.externalConnections.all, updated);
-      setMapKeyInput('');
       void queryClient.invalidateQueries({ queryKey: BASEMAP_CONFIG_QUERY_KEY });
     },
   });
@@ -93,67 +65,23 @@ export function RExternalCard() {
         <div>
           {rows.map((row, idx) => {
             const checked = row.enabled && row.mode !== 'disabled';
-            const isBasemap = row.id === 'basemap';
-            const activePref = row.basemap_provider ?? 'auto';
             return (
-              <React.Fragment key={row.id}>
-                <div className={`r-trow${idx === 0 ? ' r-trow-top' : ''}`}>
-                  <div>
-                    <div>{row.name}</div>
-                    <div className="r-trow-sub">
-                      {row.purpose}
-                      {isBasemap && checked ? ` · Provider: ${providerLabel(row.basemap_provider)}` : ''}
-                    </div>
-                    {row.last_error && checked ? (
-                      <div className="r-trow-sub">Last issue: {row.last_error}</div>
-                    ) : null}
-                  </div>
-                  <Switch
-                    checked={checked}
-                    size="md"
-                    disabled={toggle.isPending}
-                    aria-label={row.name}
-                    onChange={(next) => toggle.mutate({ row, enabled: next })}
-                  />
+              <div key={row.id} className={`r-trow${idx === 0 ? ' r-trow-top' : ''}`}>
+                <div>
+                  <div>{row.name}</div>
+                  <div className="r-trow-sub">{row.purpose}</div>
+                  {row.last_error && checked ? (
+                    <div className="r-trow-sub">Last issue: {row.last_error}</div>
+                  ) : null}
                 </div>
-                {isBasemap && checked ? (
-                  <div className="r-map-provider-box">
-                    <div className="r-seg-inline" role="radiogroup" aria-label="Basemap provider">
-                      {BASEMAP_PROVIDERS.map((option) => (
-                        <button
-                          key={option.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={activePref === option.id}
-                          disabled={toggle.isPending}
-                          onClick={() => toggle.mutate({ row, enabled: true, overrides: { basemap_provider: option.id } })}
-                        >
-                          {option.label}
-                        </button>
-                      ))}
-                    </div>
-                    <form
-                      className="r-map-key-form"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        if (!mapKeyInput.trim()) return;
-                        toggle.mutate({ row, enabled: true, overrides: { basemap_provider: 'maptiler', api_key: mapKeyInput } });
-                      }}
-                    >
-                      <input
-                        type="password"
-                        autoComplete="off"
-                        placeholder={row.has_api_key ? 'Replace MapTiler API key (optional)' : 'MapTiler API key (server-side)'}
-                        value={mapKeyInput}
-                        onChange={(event) => setMapKeyInput(event.target.value)}
-                      />
-                      <button type="submit" className="r-btn r-btn-sm r-btn-ghost" disabled={toggle.isPending || !mapKeyInput.trim()}>
-                        Save key
-                      </button>
-                    </form>
-                  </div>
-                ) : null}
-              </React.Fragment>
+                <Switch
+                  checked={checked}
+                  size="md"
+                  disabled={toggle.isPending}
+                  aria-label={row.name}
+                  onChange={(next) => toggle.mutate({ row, enabled: next })}
+                />
+              </div>
             );
           })}
         </div>

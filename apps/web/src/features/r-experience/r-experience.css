@@ -11,15 +11,6 @@
   font-family: 'Inter', ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   font-feature-settings: "cv11", "ss01";
   --r-ease: cubic-bezier(.2,.8,.2,1); --r-radius: 18px; --r-radius-sm: 12px; --r-gutter: 16px;
-  --r-glow-a: rgba(46, 132, 144, 0.42);
-  --r-glow-b: rgba(24, 72, 86, 0.24);
-  --r-glow-c: rgba(12, 28, 36, 0.12);
-  --r-car-filter: none;
-}
-.r-app {
-  background:
-    radial-gradient(110% 420px at 80% -40px, var(--r-glow-a) 0%, var(--r-glow-b) 42%, transparent 78%),
-    linear-gradient(to bottom, var(--r-glow-c) 0px, transparent 420px, var(--r-bg) 680px);
 }
 .r-num, .r-experience .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum", "cv11", "ss01"; }
 .r-muted { color: var(--r-t3); }
