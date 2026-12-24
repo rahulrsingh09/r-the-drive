@@ -97,14 +97,4 @@ export { TirePressureTripsChart } from './TirePressureTripsChart';
 export type { TirePressureTripsChartProps } from './TirePressureTripsChart';
 export { RouteReplayMap, routePointAt } from './RouteReplayMap';
 export type { RouteReplayMapProps, RouteReplaySegment, RouteDrawKind, RouteCoordinate } from './RouteReplayMap';
-export {
-  darkLiberty,
-  libertyStyleUrl,
-  loadLibertyStyle,
-  basemapRequest,
-  redactLibertyStyle,
-  resolveMapStyleDescriptor,
-  terrainTileJsonUrl,
-  DARK_LIBERTY_COLORS,
-} from './openFreeMap';
-export type { BasemapStyleChoice, ResolvedMapStyle } from './openFreeMap';
+export { darkLiberty, libertyStyleUrl, loadLibertyStyle, basemapRequest, DARK_LIBERTY_COLORS } from './openFreeMap';

@@ -62,91 +62,11 @@
 .now-ctitle { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; font-size: 15px; }
 .now-ctitle b { font-weight: 650; }
 
-/* car stage: Edge-to-edge Catalina Glow Studio (Phone = top-down overhead, Desktop = dramatic right-cropped side profile) */
-.now[data-activity="charging"] {
-  --r-glow-a: rgba(28, 212, 142, 0.42);
-  --r-glow-b: rgba(14, 106, 76, 0.22);
-}
-.now-stage {
-  position: relative; margin: 4px -20px 0;
-  background: radial-gradient(110% 76% at 85% 24%, var(--r-glow-a) 0%, var(--r-glow-b) 44%, transparent 82%);
-  border-radius: 0 0 28px 28px; overflow: hidden; padding-bottom: 6px;
-}
-.now-studio {
-  height: 310px; padding: 0; border-radius: 0;
-  display: flex; align-items: flex-start; justify-content: flex-end;
-  overflow: hidden; background: transparent;
-}
-.now-studio-aura {
-  position: absolute; width: 240px; height: 240px; top: 18px; right: -20px; border-radius: 50%;
-  background: radial-gradient(closest-side, var(--r-glow-a), transparent 72%);
-  filter: blur(36px); opacity: 0.72; pointer-events: none; z-index: 0;
-}
-.now-studio[data-mode="charging"] .now-studio-aura {
-  background: radial-gradient(closest-side, rgba(52, 211, 153, 0.50), rgba(25, 158, 112, 0.18) 58%, transparent 80%);
-  animation: now-pack-breathe 2.8s ease-in-out infinite;
-}
-@keyframes now-pack-breathe { 0%, 100% { opacity: 0.52; } 50% { opacity: 0.94; } }
-
-.now-rivian-charge-fx { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-.now-charge-ripple {
-  position: absolute; right: 20px; top: 96px; width: 140px; height: 180px; border-radius: 50%;
-  border: 1.5px solid rgba(52, 211, 153, 0.42);
-  box-shadow: 0 0 18px rgba(52, 211, 153, 0.18);
-  transform: translate(0, -50%) scale(0.75);
-  animation: now-pack-ripple 3.2s cubic-bezier(.16, .65, .3, 1) infinite;
-}
-.now-charge-ripple.r2 { animation-delay: 1.6s; }
-@keyframes now-pack-ripple {
-  0% { transform: translate(0, -50%) scale(0.68); opacity: 0; }
-  18% { opacity: 0.46; }
-  100% { transform: translate(0, -50%) scale(1.62); opacity: 0; }
-}
-.now-energy-dot {
-  position: absolute; right: 71px; top: 270px; width: 5px; height: 5px; border-radius: 50%;
-  background: #6ee7b7; box-shadow: 0 0 10px 2px rgba(52, 211, 153, 0.85);
-  opacity: 0; animation: now-energy-inflow 2.4s cubic-bezier(.25, .6, .4, 1) infinite;
-}
-.now-energy-dot.d1 { margin-right: 22px; animation-delay: 0s; }
-.now-energy-dot.d2 { margin-right: 0; animation-delay: 0.8s; }
-.now-energy-dot.d3 { margin-right: -22px; animation-delay: 1.6s; }
-@keyframes now-energy-inflow {
-  0% { transform: translateY(0) scale(0.7); opacity: 0; }
-  20% { opacity: 0.92; }
-  85% { opacity: 0.55; }
-  100% { transform: translateY(-190px) scale(0.35); opacity: 0; }
-}
-
-.now-desk-only { display: none; }
-.now-road-fx-vert {
-  position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 18%, black 76%, transparent 100%);
-  mask-image: linear-gradient(to bottom, transparent 0%, black 18%, black 76%, transparent 100%);
-}
-.now-phone-headlight-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.now-road-lane-v {
-  position: absolute; top: 0; bottom: 0; width: 1px;
-  background: repeating-linear-gradient(to bottom, rgba(245, 247, 250, 0.22) 0 28px, transparent 28px 66px);
-  background-size: 1px 66px; animation: now-road-scroll-v 0.68s linear infinite;
-}
-.now-road-lane-v.v1 { right: 174px; opacity: 0.42; }
-.now-road-lane-v.v2 { right: 8px; opacity: 0.42; }
-@keyframes now-road-scroll-v { from { background-position: 0 66px; } to { background-position: 0 0; } }
-
-.now-hero-top-wrap { position: relative; z-index: 3; width: 100%; height: 100%; display: flex; align-items: flex-start; justify-content: flex-end; }
-.now-macro-car-frame { position: relative; z-index: 3; height: 390px; aspect-ratio: 514 / 1050; margin-top: -120px; margin-right: -20px; }
-.now-macro-car-img {
-  width: 100%; height: 100%; display: block; object-fit: contain; transform: rotate(180deg);
-  filter: var(--r-car-filter, none) drop-shadow(0 28px 36px rgba(0, 0, 0, 0.55));
-  transition: filter .35s var(--now-ease);
-}
-.now-studio[data-mode="driving"] .now-macro-car-frame { animation: now-glide-v 2.4s ease-in-out infinite; }
-@keyframes now-glide-v { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
-
-.now-hero-desktop-side, .now-desktop-drive-fx, .now-desktop-road-wrap { display: none; }
+/* car stage */
+.now-stage { position: relative; margin: 4px -20px 0; background: radial-gradient(120% 90% at 50% 70%, var(--now-s2) 0%, var(--rm-bg-page) 100%); border-radius: 0 0 28px 28px; overflow: hidden; padding-bottom: 6px; }
 .now-stage[data-mode="charging"] .r-orbit-floor { background: radial-gradient(closest-side, color-mix(in srgb, var(--now-other) 55%, transparent), transparent); animation: now-glow 2.2s ease-in-out infinite; filter: blur(6px); }
 @keyframes now-glow { 50% { opacity: .45; transform: scaleX(.9); } }
-.now-flow { position: absolute; left: 6%; right: 6%; bottom: 13%; height: 2px; pointer-events: none; z-index: 4; }
+.now-flow { position: absolute; left: 6%; right: 6%; bottom: 13%; height: 2px; pointer-events: none; }
 .now-flow i { position: absolute; top: 0; width: 26%; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--now-other), transparent); animation: now-flowx 1.8s linear infinite; }
 .now-flow i:nth-child(2) { animation-delay: .6s; } .now-flow i:nth-child(3) { animation-delay: 1.2s; }
 @keyframes now-flowx { from { left: -26%; opacity: 0; } 20% { opacity: 1; } to { left: 100%; opacity: 0; } }
@@ -276,83 +196,6 @@
   .now-top h1 { font-size: 30px; }
   .now-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 28px; align-items: start; margin-top: 8px; }
   .now-stage { margin: 0; border-radius: 28px; border: 1px solid var(--now-line); }
-  .now-studio {
-    height: 310px; border: 0; border-radius: 28px; background: transparent;
-    justify-content: flex-end; align-items: center; overflow: visible;
-  }
-  .now-hero-top-wrap, .now-road-fx-vert { display: none; }
-  .now-desk-only { display: block; }
-  .now-studio-aura {
-    width: 520px; height: 200px; top: 58%; right: -40px; transform: translateY(-50%); filter: blur(52px);
-  }
-  .now-hero-desktop-side {
-    display: flex; position: relative; z-index: 3; width: 640px; max-width: none; margin-right: -110px;
-    align-items: center; justify-content: center;
-  }
-  .now-desktop-side-img {
-    width: 100%; height: auto; display: block; transform: scaleX(-1);
-    filter: var(--r-car-filter, none) drop-shadow(0 32px 28px rgba(0, 0, 0, 0.56));
-    transition: filter .35s var(--now-ease);
-  }
-  .now-studio[data-mode="driving"] .now-desktop-side-img { animation: now-side-glide 2.0s ease-in-out infinite; }
-  @keyframes now-side-glide { 0%, 100% { transform: scaleX(-1) translateY(0); } 50% { transform: scaleX(-1) translateY(-2.5px); } }
-  .now-desktop-drive-fx { display: block; position: absolute; left: -120px; right: -42px; inset-block: 0; z-index: 1; pointer-events: none; }
-  .now-desktop-drive-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .now-slip-streak { animation: now-slipstream 1.15s linear infinite; }
-  .now-slip-streak.s2 { animation-delay: -0.4s; animation-duration: 0.92s; }
-  .now-slip-streak.s3 { animation-delay: -0.78s; animation-duration: 1.32s; }
-  @keyframes now-slipstream { 0% { transform: translateX(-160px); opacity: 0; } 20% { opacity: 0.55; } 80% { opacity: 0.45; } 100% { transform: translateX(480px); opacity: 0; } }
-  .now-desktop-road-wrap {
-    display: block; position: absolute; left: -120px; right: -42px; bottom: 22%; height: 32px; z-index: 2; pointer-events: none;
-    -webkit-mask-image: linear-gradient(to right, transparent 0%, black 16%, black 92%, transparent 100%);
-    mask-image: linear-gradient(to right, transparent 0%, black 16%, black 92%, transparent 100%);
-  }
-  .now-desktop-road-line {
-    position: absolute; left: 0; right: 0; height: 1.5px;
-    background: repeating-linear-gradient(to right, rgba(245, 247, 250, 0.30) 0 42px, transparent 42px 92px);
-    background-size: 92px 1.5px; animation: now-desktop-road 0.52s linear infinite;
-  }
-  .now-desktop-road-line.l1 { top: 4px; opacity: 0.65; }
-  .now-desktop-road-line.l2 {
-    bottom: 2px; height: 2px; opacity: 0.42; background-size: 138px 2px;
-    background-image: repeating-linear-gradient(to right, rgba(245, 247, 250, 0.28) 0 56px, transparent 56px 138px);
-    animation-duration: 0.36s;
-  }
-  @keyframes now-desktop-road { from { background-position: 0 0; } to { background-position: 92px 0; } }
-  .now-rivian-charge-fx .now-charge-ripple {
-    left: auto; right: -40px; top: 64%; width: 480px; height: 108px;
-    transform: translate(0, -50%) scale(0.76);
-    animation: now-pack-ripple-wide 3.6s cubic-bezier(.16, .65, .3, 1) infinite;
-  }
-  .now-rivian-charge-fx .now-charge-ripple.r2 { animation-delay: 1.2s; }
-  .now-rivian-charge-fx .now-charge-ripple.r3 { animation-delay: 2.4s; }
-  @keyframes now-pack-ripple-wide {
-    0% { transform: translate(0, -50%) scale(0.70); opacity: 0; }
-    18% { opacity: 0.48; }
-    100% { transform: translate(0, -50%) scale(1.48); opacity: 0; }
-  }
-  .now-pack-bar-glow {
-    position: absolute; right: 20px; top: 62%; width: 320px; height: 14px; border-radius: 999px;
-    background: linear-gradient(to right, rgba(52, 211, 153, 0.12), rgba(52, 211, 153, 0.65), rgba(52, 211, 153, 0.12));
-    filter: blur(12px); animation: now-pack-breathe 2.2s ease-in-out infinite;
-  }
-  .now-rise-dot {
-    position: absolute; top: 68%; width: 5px; height: 5px; border-radius: 50%;
-    background: #6ee7b7; box-shadow: 0 0 12px 3px rgba(52, 211, 153, 0.85);
-    opacity: 0; animation: now-pack-rise 2.4s cubic-bezier(.25, .6, .4, 1) infinite;
-  }
-  .now-rise-dot.p1 { right: 320px; animation-delay: 0s; }
-  .now-rise-dot.p2 { right: 265px; animation-delay: 0.45s; }
-  .now-rise-dot.p3 { right: 210px; animation-delay: 0.9s; }
-  .now-rise-dot.p4 { right: 155px; animation-delay: 1.35s; }
-  .now-rise-dot.p5 { right: 100px; animation-delay: 1.8s; }
-  .now-rise-dot.p6 { right: 45px; animation-delay: 2.1s; }
-  @keyframes now-pack-rise {
-    0% { transform: translateY(14px) scale(0.6); opacity: 0; }
-    25% { opacity: 0.95; }
-    85% { opacity: 0.55; }
-    100% { transform: translateY(-64px) scale(0.35); opacity: 0; }
-  }
   .now-side > .now-h2:first-child { margin-top: 0; }
   .now-more3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
   .now-map-empty { height: 360px; }

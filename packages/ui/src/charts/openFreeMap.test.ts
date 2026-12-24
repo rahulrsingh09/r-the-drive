@@ -1,14 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  basemapRequest,
-  darkLiberty,
-  DARK_LIBERTY_COLORS,
-  libertyStyleUrl,
-  loadLibertyStyle,
-  redactLibertyStyle,
-  resolveMapStyleDescriptor,
-  terrainTileJsonUrl,
-} from './openFreeMap';
+import { basemapRequest, darkLiberty, DARK_LIBERTY_COLORS, libertyStyleUrl, loadLibertyStyle, redactLibertyStyle } from './openFreeMap';
 
 const liberty = {
   version: 8,
@@ -60,44 +51,5 @@ describe('OpenFreeMap Liberty', () => {
     await loadLibertyStyle('/v1/external/basemap/openfreemap/styles/liberty?v=test', 'dark', 't', fetcher as never);
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(first.layers[0]!.paint!['background-color']).toBe(DARK_LIBERTY_COLORS.bg);
-  });
-
-  it('resolves MapTiler native dark styles, skips recoloring, and redacts raster/satellite layers', async () => {
-    const mtConfig = {
-      enabled: true,
-      resolved_provider: 'maptiler',
-      revision: '7',
-      styles: [
-        { id: 'streets', label: 'Streets', kind: 'style', light_url: '/v1/external/basemap/maptiler/maps/streets-v2/style.json?v=7', dark_url: '/v1/external/basemap/maptiler/maps/streets-v2-dark/style.json?v=7', perspective_3d: false },
-        { id: 'satellite', label: 'Satellite', kind: 'style', light_url: '/v1/external/basemap/maptiler/maps/hybrid/style.json?v=7', dark_url: '/v1/external/basemap/maptiler/maps/hybrid/style.json?v=7', perspective_3d: false },
-        { id: 'terrain-rgb-v2', label: '3D Terrain', kind: 'style', light_url: '/v1/external/basemap/maptiler/tiles/terrain-rgb-v2/tiles.json?v=7', dark_url: '/v1/external/basemap/maptiler/tiles/terrain-rgb-v2/tiles.json?v=7', perspective_3d: true },
-      ],
-    };
-    expect(resolveMapStyleDescriptor(mtConfig as never, 'streets', 'dark')).toEqual({
-      url: '/v1/external/basemap/maptiler/maps/streets-v2-dark/style.json?v=7',
-      isNativeDark: true,
-      provider: 'maptiler',
-    });
-    expect(resolveMapStyleDescriptor(mtConfig as never, 'satellite', 'light')).toEqual({
-      url: '/v1/external/basemap/maptiler/maps/hybrid/style.json?v=7',
-      isNativeDark: true,
-      provider: 'maptiler',
-    });
-    expect(terrainTileJsonUrl(mtConfig as never)).toBe('/v1/external/basemap/maptiler/tiles/terrain-rgb-v2/tiles.json?v=7');
-
-    const mtHybrid = {
-      version: 8,
-      layers: [
-        { id: 'background', type: 'background', paint: { 'background-color': '#101418' } },
-        { id: 'satellite_raster', type: 'raster', paint: {} },
-        { id: 'hillshade_layer', type: 'hillshade', paint: {} },
-        { id: 'highway_motorway', type: 'line', paint: { 'line-color': '#fff' } },
-      ],
-    };
-    const fetcher = vi.fn(async () => new Response(JSON.stringify(mtHybrid)));
-    const nativeDark = await loadLibertyStyle('/v1/external/basemap/maptiler/maps/streets-v2-dark/style.json?v=7', 'dark', 't', fetcher as never, false, true);
-    expect(nativeDark.layers[0]!.paint!['background-color']).toBe('#101418');
-    const redacted = redactLibertyStyle(mtHybrid);
-    expect(redacted.layers.map((l) => l.id)).toEqual(['background', 'highway_motorway']);
   });
 });

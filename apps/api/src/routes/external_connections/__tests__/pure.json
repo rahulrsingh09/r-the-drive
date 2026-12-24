@@ -710,7 +710,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -726,7 +726,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -742,7 +742,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -758,7 +758,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -774,7 +774,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -790,7 +790,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -806,7 +806,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -822,7 +822,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -1350,7 +1350,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -1366,7 +1366,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -1382,7 +1382,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -1398,7 +1398,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -1414,7 +1414,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -1430,7 +1430,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -1446,7 +1446,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -1462,7 +1462,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -1990,7 +1990,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -2006,7 +2006,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -2022,7 +2022,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -2038,7 +2038,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -2054,7 +2054,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -2070,7 +2070,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -2086,7 +2086,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -2102,7 +2102,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -2630,7 +2630,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -2646,7 +2646,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -2662,7 +2662,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -2678,7 +2678,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -2694,7 +2694,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -2710,7 +2710,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -2726,7 +2726,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -2742,7 +2742,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -3270,7 +3270,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -3286,7 +3286,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -3302,7 +3302,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -3318,7 +3318,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -3334,7 +3334,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -3350,7 +3350,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -3366,7 +3366,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -3382,7 +3382,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -3675,38 +3675,6 @@
     "resolved": "disabled",
     "stored": true,
     "submitted": null
-  },
-  {
-    "case": "preference",
-    "clear": false,
-    "effective": {
-      "Ok": "disabled"
-    },
-    "enabled": false,
-    "mode": "remote",
-    "preference": "carto",
-    "projected": {
-      "Ok": "carto"
-    },
-    "resolved": "disabled",
-    "stored": true,
-    "submitted": "blank"
-  },
-  {
-    "case": "preference",
-    "clear": true,
-    "effective": {
-      "Ok": "disabled"
-    },
-    "enabled": false,
-    "mode": "remote",
-    "preference": "carto",
-    "projected": {
-      "Ok": "auto"
-    },
-    "resolved": "disabled",
-    "stored": true,
-    "submitted": "blank"
   },
   {
     "case": "preference",
@@ -3754,6 +3722,38 @@
     },
     "resolved": "disabled",
     "stored": true,
+    "submitted": "blank"
+  },
+  {
+    "case": "preference",
+    "clear": true,
+    "effective": {
+      "Ok": "disabled"
+    },
+    "enabled": false,
+    "mode": "remote",
+    "preference": "carto",
+    "projected": {
+      "Ok": "auto"
+    },
+    "resolved": "disabled",
+    "stored": true,
+    "submitted": "blank"
+  },
+  {
+    "case": "preference",
+    "clear": false,
+    "effective": {
+      "Ok": "disabled"
+    },
+    "enabled": false,
+    "mode": "remote",
+    "preference": "carto",
+    "projected": {
+      "Ok": "carto"
+    },
+    "resolved": "disabled",
+    "stored": true,
     "submitted": "present"
   },
   {
@@ -3910,7 +3910,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -3926,7 +3926,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -3942,7 +3942,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -3958,7 +3958,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -3974,7 +3974,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -3990,7 +3990,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -4006,7 +4006,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -4022,7 +4022,7 @@
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -4550,7 +4550,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -4566,7 +4566,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -4582,7 +4582,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -4598,7 +4598,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -4614,7 +4614,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -4630,7 +4630,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -4646,7 +4646,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -4662,7 +4662,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -5190,7 +5190,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -5206,7 +5206,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -5222,7 +5222,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -5238,7 +5238,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -5254,7 +5254,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -5270,7 +5270,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -5286,7 +5286,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -5302,7 +5302,7 @@
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -5830,7 +5830,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -5846,7 +5846,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -5862,7 +5862,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -5878,7 +5878,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -5894,7 +5894,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -5910,7 +5910,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -5926,7 +5926,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -5942,7 +5942,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": false,
@@ -6470,7 +6470,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -6486,7 +6486,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -6502,7 +6502,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -6518,7 +6518,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -6534,7 +6534,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -6550,7 +6550,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -6566,7 +6566,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -6582,7 +6582,7 @@
     "mode": "disabled",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "disabled",
     "stored": true,
@@ -7110,7 +7110,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": false,
@@ -7126,7 +7126,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": false,
@@ -7142,7 +7142,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": false,
@@ -7158,7 +7158,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": false,
@@ -7174,7 +7174,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": false,
@@ -7190,7 +7190,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": false,
@@ -7206,7 +7206,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": false,
@@ -7222,7 +7222,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": false,
@@ -7750,7 +7750,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": true,
@@ -7766,7 +7766,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": true,
@@ -7782,7 +7782,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": true,
@@ -7798,7 +7798,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": true,
@@ -7814,7 +7814,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": true,
@@ -7830,7 +7830,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": true,
@@ -7846,7 +7846,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": true,
@@ -7862,7 +7862,7 @@
     "mode": "custom",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "custom",
     "stored": true,
@@ -8384,13 +8384,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -8400,13 +8400,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -8416,13 +8416,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -8432,13 +8432,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -8448,13 +8448,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -8464,13 +8464,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -8480,13 +8480,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -8496,13 +8496,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -9024,13 +9024,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -9040,13 +9040,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -9056,13 +9056,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -9072,13 +9072,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -9088,13 +9088,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -9104,13 +9104,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -9120,13 +9120,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -9136,13 +9136,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "remote",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -9664,13 +9664,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -9680,13 +9680,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -9696,13 +9696,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -9712,13 +9712,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -9728,13 +9728,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -9744,13 +9744,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -9760,13 +9760,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -9776,13 +9776,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "openfreemap",
     "stored": false,
@@ -10304,13 +10304,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -10320,13 +10320,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -10336,13 +10336,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -10352,13 +10352,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -10368,13 +10368,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -10384,13 +10384,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -10400,13 +10400,13 @@
     "case": "preference",
     "clear": false,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,
@@ -10416,13 +10416,13 @@
     "case": "preference",
     "clear": true,
     "effective": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "enabled": true,
     "mode": "hosted",
     "preference": "invalid",
     "projected": {
-      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
     },
     "resolved": "carto",
     "stored": true,

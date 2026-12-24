@@ -34,12 +34,10 @@ use crate::{
 
 const BASEMAP_RASTER_ROUTE: &str = "/external/basemap/raster/{style}/{z}/{x}/{y}";
 const OPENFREEMAP_PROXY_ROUTE: &str = "/external/basemap/openfreemap/{*resource}";
-const MAPTILER_PROXY_ROUTE: &str = "/external/basemap/maptiler/{*resource}";
 // Bump when cached OpenFreeMap responses change representation. The first
 // Bump this whenever the cached response representation or rewritten dependent
 // URL contract changes. It versions both Redis entries and browser-facing URLs.
 const OPENFREEMAP_CACHE_FORMAT: &str = "v3";
-const MAPTILER_CACHE_FORMAT: &str = "v1";
 // MapLibre requires style sprite URLs to be absolute before transformRequest
 // runs. The browser rewrites this reserved origin to its current Panda
 // origin and attaches authentication, so it is never contacted directly.
@@ -67,7 +65,6 @@ pub fn router() -> Router<AppState> {
         .route(BASEMAP_RASTER_ROUTE, get(proxy_basemap_tile))
         .route("/external/basemap/config", get(basemap_config))
         .route(OPENFREEMAP_PROXY_ROUTE, get(proxy_openfreemap_resource))
-        .route(MAPTILER_PROXY_ROUTE, get(proxy_maptiler_resource))
         .route("/external/iconify/search", get(proxy_iconify_search))
         .route("/external/iconify/{resource}", get(proxy_iconify_resource))
 }
@@ -546,10 +543,6 @@ fn openfreemap_style_proxy_url(style: &str, revision: &str) -> String {
     )
 }
 
-fn maptiler_proxy_url(resource: &str, revision: &str) -> String {
-    format!("/v1/external/basemap/maptiler/{resource}?v={revision}&cf={MAPTILER_CACHE_FORMAT}")
-}
-
 fn resolve_basemap_provider(settings: &ConnectionSettingsRow) -> &'static str {
     preferences::stored(settings)
 }
@@ -557,50 +550,6 @@ fn resolve_basemap_provider(settings: &ConnectionSettingsRow) -> &'static str {
 fn basemap_styles(provider: &str, revision: &str) -> Vec<BasemapStyleDescriptor> {
     let specs: &[(&str, &str, &str, &str, bool)] = match provider {
         "carto" | "custom" => &[("follow-theme", "Follow appearance", "light", "dark", false)],
-        "maptiler" => &[
-            (
-                "follow-theme",
-                "Streets",
-                "maps/streets-v2/style.json",
-                "maps/streets-v2-dark/style.json",
-                false,
-            ),
-            (
-                "streets",
-                "Streets",
-                "maps/streets-v2/style.json",
-                "maps/streets-v2-dark/style.json",
-                false,
-            ),
-            (
-                "minimal",
-                "Minimal",
-                "maps/dataviz-light/style.json",
-                "maps/dataviz-dark/style.json",
-                false,
-            ),
-            (
-                "outdoor",
-                "Outdoor",
-                "maps/outdoor-v2/style.json",
-                "maps/outdoor-v2-dark/style.json",
-                false,
-            ),
-            (
-                "satellite",
-                "Satellite",
-                "maps/hybrid/style.json",
-                "maps/hybrid/style.json",
-                false,
-            ),
-            (
-                "terrain-rgb-v2",
-                "3D Terrain",
-                "tiles/terrain-rgb-v2/tiles.json",
-                "tiles/terrain-rgb-v2/tiles.json",
-                true,
-            ),
-        ],
         "openfreemap" => &[
             (
                 "follow-theme",
@@ -618,10 +567,8 @@ fn basemap_styles(provider: &str, revision: &str) -> Vec<BasemapStyleDescriptor>
         ],
         _ => &[],
     };
-    let vector = provider == "openfreemap" || provider == "maptiler";
-    let url = if provider == "maptiler" {
-        maptiler_proxy_url
-    } else if provider == "openfreemap" {
+    let vector = provider == "openfreemap";
+    let url = if vector {
         openfreemap_style_proxy_url
     } else {
         basemap_proxy_url
@@ -646,16 +593,6 @@ fn basemap_attributions(
     provider: &str,
 ) -> Vec<BasemapAttributionLink> {
     let links = match provider {
-        "maptiler" => vec![
-            (
-                "© MapTiler",
-                Some("https://www.maptiler.com/copyright/"),
-            ),
-            (
-                "© OpenStreetMap contributors",
-                Some("https://www.openstreetmap.org/copyright"),
-            ),
-        ],
         "openfreemap" => vec![
             ("OpenFreeMap", Some("https://openfreemap.org/")),
             ("© OpenMapTiles", Some("https://openmaptiles.org/")),
@@ -993,186 +930,6 @@ fn log_openfreemap_failure(
         request_id = ?request_id,
         "OpenFreeMap provider request failed"
     );
-}
-
-async fn proxy_maptiler_resource(
-    State(state): State<AppState>,
-    _auth: AuthUser,
-    headers: HeaderMap,
-    Path(resource): Path<String>,
-) -> Result<Response<Body>, AppError> {
-    let request_id = headers
-        .get("x-request-id")
-        .and_then(|header| header.to_str().ok());
-    let resource_class = maptiler_resource_class(&resource);
-    let started_at = std::time::Instant::now();
-    if !maptiler_resource_is_allowed(&resource) {
-        tracing::warn!(
-            event = "maptiler.proxy_rejected",
-            provider = "maptiler",
-            resource_kind = resource_class,
-            request_id = ?request_id,
-            "MapTiler resource rejected by allowlist"
-        );
-        return Err(AppError::Validation("invalid MapTiler resource".into()));
-    }
-    let settings = connections::require_enabled(&state.pool, connections::BASEMAP).await?;
-    if resolve_basemap_provider(&settings) != "maptiler" {
-        return Err(AppError::ExternalConnectionDisabled(
-            connections::BASEMAP.into(),
-        ));
-    }
-    let api_key = decrypt_secret(&state.age_key, settings.api_key_encrypted.as_deref())?
-        .or_else(preferences::env_maptiler_key)
-        .ok_or_else(|| AppError::DependencyUnavailable("MapTiler API key not configured".into()))?;
-    let cache_key = maptiler_cache_key(settings.updated_at.timestamp_millis(), &resource);
-    if let Some(cached) = CachedBasemap::read(&state, &cache_key, "application/octet-stream").await
-    {
-        return cached.respond();
-    }
-    match fetch_maptiler(&state, &resource, &api_key).await {
-        Ok(reply) => {
-            reply.store(&state, &cache_key).await;
-            connections::record_success(&state.pool, connections::BASEMAP).await;
-            reply.respond()
-        }
-        Err(failure) => {
-            let (error, class, status) = failure.parts();
-            let summary = match status {
-                Some(code) => format!("MapTiler HTTP {code}"),
-                None => format!("MapTiler {class}"),
-            };
-            connections::record_failure(&state.pool, connections::BASEMAP, &summary).await;
-            tracing::warn!(
-                event = "maptiler.proxy_failed",
-                provider = "maptiler",
-                resource_kind = resource_class,
-                upstream_status = ?status.map(|s| s.as_u16()),
-                error_class = class,
-                duration_ms = started_at.elapsed().as_millis() as u64,
-                request_id = ?request_id,
-                "MapTiler provider request failed"
-            );
-            Err(error)
-        }
-    }
-}
-
-fn maptiler_resource_class(resource: &str) -> &'static str {
-    if resource.starts_with("maps/") {
-        if resource.ends_with("/style.json") {
-            "style"
-        } else {
-            "sprite"
-        }
-    } else if resource.starts_with("fonts/") {
-        "font"
-    } else if resource.starts_with("tiles/") {
-        "tile"
-    } else if resource.starts_with("data/") {
-        "data"
-    } else {
-        "other"
-    }
-}
-
-fn maptiler_cache_key(revision: i64, resource: &str) -> String {
-    format!("external:basemap:maptiler:{MAPTILER_CACHE_FORMAT}:{revision}:{resource}")
-}
-
-fn maptiler_style_name(style: &str) -> bool {
-    matches!(
-        style,
-        "streets-v2"
-            | "streets-v2-dark"
-            | "dataviz-light"
-            | "dataviz-dark"
-            | "outdoor-v2"
-            | "outdoor-v2-dark"
-            | "hybrid"
-    )
-}
-
-fn maptiler_sprite_asset(asset: &str) -> bool {
-    matches!(
-        asset,
-        "sprite.json" | "sprite.png" | "sprite@2x.json" | "sprite@2x.png"
-    )
-}
-
-fn is_maptiler_ident(value: &str) -> bool {
-    !value.is_empty()
-        && value.len() <= 128
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-}
-
-fn maptiler_resource_is_allowed(resource: &str) -> bool {
-    let invalid_character = resource
-        .chars()
-        .any(|ch| ch.is_control() || matches!(ch, '\\' | '?' | '#'));
-    if resource.is_empty() || resource.len() > 1024 || invalid_character || resource.contains("..")
-    {
-        return false;
-    }
-    let parts: Vec<_> = resource.split('/').collect();
-    if parts.contains(&"") {
-        return false;
-    }
-    let Some((family, rest)) = parts.split_first() else {
-        return false;
-    };
-    match (*family, rest) {
-        ("maps", [style, asset]) => {
-            maptiler_style_name(style) && (*asset == "style.json" || maptiler_sprite_asset(asset))
-        }
-        ("tiles", [tileset, "tiles.json"]) => is_maptiler_ident(tileset),
-        ("tiles", [tileset, z, x, y_ext]) => {
-            let ext_ok = ["pbf", "webp", "jpg", "jpeg", "png"].iter().any(|ext| {
-                y_ext
-                    .strip_suffix(&format!(".{ext}"))
-                    .is_some_and(is_ascii_decimal)
-            });
-            is_maptiler_ident(tileset) && is_ascii_decimal(z) && is_ascii_decimal(x) && ext_ok
-        }
-        ("fonts", [font, range]) if font.len() <= 512 => {
-            range.strip_suffix(".pbf").is_some_and(|stem| {
-                !stem.is_empty()
-                    && stem
-                        .bytes()
-                        .all(|byte| byte.is_ascii_digit() || byte == b'-')
-            })
-        }
-        ("data", [id, "features.json"]) => is_maptiler_ident(id),
-        _ => false,
-    }
-}
-
-fn rewrite_maptiler_json(bytes: &[u8]) -> Result<Vec<u8>, AppError> {
-    let mut value: serde_json::Value = serde_json::from_slice(bytes)
-        .map_err(|_| AppError::DependencyUnavailable("MapTiler returned invalid JSON".into()))?;
-    rewrite_maptiler_value(&mut value);
-    serde_json::to_vec(&value).map_err(|error| AppError::Internal(error.into()))
-}
-
-fn rewrite_maptiler_value(value: &mut serde_json::Value) {
-    let mut pending = vec![value];
-    while let Some(node) = pending.pop() {
-        match node {
-            serde_json::Value::String(text) => {
-                if let Some(rest) = text.strip_prefix("https://api.maptiler.com/") {
-                    let path = rest.split('?').next().unwrap_or(rest).split('#').next().unwrap_or(rest);
-                    *text = format!(
-                        "{OPENFREEMAP_PROXY_ORIGIN}/v1/external/basemap/maptiler/{path}?cf={MAPTILER_CACHE_FORMAT}"
-                    );
-                }
-            }
-            serde_json::Value::Array(items) => pending.extend(items.iter_mut()),
-            serde_json::Value::Object(properties) => pending.extend(properties.values_mut()),
-            _ => {}
-        }
-    }
 }
 
 fn openfreemap_resource_class(resource: &str) -> &'static str {
@@ -1657,9 +1414,6 @@ fn canonical_allowlist(allowlist: Vec<IpNet>) -> Vec<String> {
 fn active_endpoint(settings: &ConnectionSettingsRow) -> Option<String> {
     match settings.id.as_str() {
         connections::OPEN_METEO => settings.forecast_url.clone(),
-        connections::BASEMAP if resolve_basemap_provider(settings) == "maptiler" => {
-            Some("https://api.maptiler.com".into())
-        }
         connections::BASEMAP if resolve_basemap_provider(settings) == "openfreemap" => {
             Some("https://tiles.openfreemap.org".into())
         }
@@ -1891,60 +1645,6 @@ impl OpenMapFailure {
     }
 }
 
-async fn fetch_maptiler(
-    state: &AppState,
-    resource: &str,
-    api_key: &str,
-) -> Result<CachedBasemap, OpenMapFailure> {
-    let mut endpoint = Url::parse(&format!("https://api.maptiler.com/{resource}")).map_err(|_| {
-        OpenMapFailure::Stage(
-            "endpoint_parse",
-            AppError::Validation("invalid MapTiler resource".into()),
-        )
-    })?;
-    endpoint.query_pairs_mut().append_pair("key", api_key);
-    connections::record_attempt(&state.pool, connections::BASEMAP).await;
-    let client = outbound_client_for_url(&endpoint, &[])
-        .await
-        .map_err(|error| OpenMapFailure::Stage("client_setup", error))?;
-    let response = client.get(endpoint).send().await.map_err(|_| {
-        OpenMapFailure::Stage(
-            "transport",
-            AppError::DependencyUnavailable("MapTiler request failed".into()),
-        )
-    })?;
-    if !response.status().is_success() {
-        return Err(OpenMapFailure::Status(response.status()));
-    }
-    let max_age = upstream_cache_ttl(response.headers());
-    let content_type = response
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|header| header.to_str().ok())
-        .unwrap_or("application/octet-stream")
-        .to_owned();
-    let bytes = read_openfreemap_response_limited(response, 10 * 1024 * 1024)
-        .await
-        .map_err(|class| {
-            let message = if class == "response_size" {
-                "MapTiler resource response exceeded the limit"
-            } else {
-                "MapTiler resource response failed"
-            };
-            OpenMapFailure::Stage(class, AppError::DependencyUnavailable(message.into()))
-        })?;
-    let bytes = match is_json_content_type(&content_type) {
-        true => rewrite_maptiler_json(&bytes)
-            .map_err(|error| OpenMapFailure::Stage("invalid_json", error))?,
-        false => bytes,
-    };
-    Ok(CachedBasemap {
-        bytes,
-        content_type,
-        max_age,
-    })
-}
-
 async fn fetch_openfreemap(
     state: &AppState,
     resource: &str,
@@ -2040,7 +1740,6 @@ impl ConnectionProbe {
             connections::BASEMAP => {
                 let provider = resolve_effective_basemap_provider_update(id, body, settings)?;
                 let template = match (provider.as_str(), body.mode.as_str()) {
-                    ("maptiler", _) => Some("https://api.maptiler.com/maps/streets-v2/style.json"),
                     ("openfreemap", _) => Some("https://tiles.openfreemap.org/styles/positron"),
                     (_, "custom") => body.light_url_template.as_deref(),
                     _ => Some("https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"),
@@ -2088,12 +1787,7 @@ impl ConnectionProbe {
                     &state.age_key,
                     settings.api_key_encrypted.as_deref(),
                 )?);
-            if provider == "maptiler" {
-                let effective_key = key.clone().or_else(preferences::env_maptiler_key);
-                if let Some(effective_key) = effective_key {
-                    request = request.query(&[("key", effective_key)]);
-                }
-            } else if carto_key {
+            if carto_key {
                 if let Some(key) = key {
                     request = request.query(&[carto_basemap_key_query(&key)]);
                 }
@@ -2122,14 +1816,12 @@ impl ConnectionProbe {
 mod tests {
     use super::{
         active_endpoint, basemap_proxy_url, basemap_styles, carto_basemap_key_query,
-        endpoint_is_private, is_forbidden_ip, is_private_ip, maptiler_cache_key,
-        maptiler_resource_is_allowed, openfreemap_cache_key,
+        endpoint_is_private, is_forbidden_ip, is_private_ip, openfreemap_cache_key,
         openfreemap_resource_class, openfreemap_resource_is_allowed,
         parse_private_network_allowlist, resolve_basemap_provider,
-        resolve_effective_basemap_provider_update, rewrite_maptiler_json,
-        rewrite_openfreemap_json,
+        resolve_effective_basemap_provider_update, rewrite_openfreemap_json,
         should_forward_basemap_bearer_token, should_forward_carto_api_key, validate_tile_template,
-        UpdateConnectionBody, BASEMAP_RASTER_ROUTE, MAPTILER_PROXY_ROUTE, OPENFREEMAP_PROXY_ROUTE,
+        UpdateConnectionBody, BASEMAP_RASTER_ROUTE, OPENFREEMAP_PROXY_ROUTE,
     };
     use super::{
         connections, outbound_client_for_url, update_connection, validate_update, AppError,
@@ -2274,43 +1966,6 @@ mod tests {
                 .unwrap();
             assert_eq!(response.status(), StatusCode::NO_CONTENT, "{uri}");
         }
-    }
-
-    #[test]
-    fn maptiler_proxy_allowlist_and_json_rewrite_strip_keys() {
-        assert!(maptiler_resource_is_allowed("maps/streets-v2-dark/style.json"));
-        assert!(maptiler_resource_is_allowed("maps/streets-v2/sprite@2x.json"));
-        assert!(maptiler_resource_is_allowed("maps/hybrid/style.json"));
-        assert!(maptiler_resource_is_allowed("tiles/terrain-rgb-v2/tiles.json"));
-        assert!(maptiler_resource_is_allowed("tiles/v3/13/1308/2864.pbf"));
-        assert!(maptiler_resource_is_allowed("tiles/satellite-v2/13/1308/2864.jpg"));
-        assert!(maptiler_resource_is_allowed("fonts/Noto%20Sans%20Regular/0-255.pbf"));
-        assert!(maptiler_resource_is_allowed("data/abc_123/features.json"));
-        assert!(!maptiler_resource_is_allowed("maps/evil-style/style.json"));
-        assert!(!maptiler_resource_is_allowed("maps/streets-v2/style.json?key=secret"));
-        assert!(!maptiler_resource_is_allowed("../tiles/v3/tiles.json"));
-        assert!(!maptiler_resource_is_allowed("tiles/v3/13/1308/2864.exe"));
-        let rewritten = rewrite_maptiler_json(
-            br#"{"sprite":"https://api.maptiler.com/maps/streets-v2-dark/sprite?key=SECRET_KEY","glyphs":"https://api.maptiler.com/fonts/{fontstack}/{range}.pbf?key=SECRET_KEY","sources":{"openmaptiles":{"url":"https://api.maptiler.com/tiles/v3/tiles.json?key=SECRET_KEY"}}}"#,
-        )
-        .expect("valid JSON");
-        let text = String::from_utf8(rewritten).unwrap();
-        assert!(!text.contains("SECRET_KEY"));
-        assert!(!text.contains("api.maptiler.com"));
-        assert!(text.contains("https://panda.invalid/v1/external/basemap/maptiler/maps/streets-v2-dark/sprite?cf=v1"));
-        assert!(text.contains("https://panda.invalid/v1/external/basemap/maptiler/fonts/{fontstack}/{range}.pbf?cf=v1"));
-        assert!(text.contains("https://panda.invalid/v1/external/basemap/maptiler/tiles/v3/tiles.json?cf=v1"));
-        assert_eq!(
-            maptiler_cache_key(42, "maps/streets-v2-dark/style.json"),
-            "external:basemap:maptiler:v1:42:maps/streets-v2-dark/style.json"
-        );
-        let styles = basemap_styles("maptiler", "99");
-        assert!(styles.iter().any(|s| s.id == "streets"));
-        assert!(styles.iter().any(|s| s.id == "minimal"));
-        assert!(styles.iter().any(|s| s.id == "outdoor"));
-        assert!(styles.iter().any(|s| s.id == "satellite"));
-        assert!(styles.iter().any(|s| s.id == "terrain-rgb-v2" && s.perspective_3d));
-        let _ = MAPTILER_PROXY_ROUTE;
     }
 
     #[test]

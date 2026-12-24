@@ -411,21 +411,9 @@ export interface OutsideTemperatureSeries {
 
 export type ExternalConnectionMode = 'remote' | 'custom' | 'disabled';
 export type WeatherLocationPrecision = 'approximate' | 'exact';
-export type BasemapProviderPreference = 'auto' | 'maptiler' | 'openfreemap' | 'carto';
-export type ResolvedBasemapProvider = 'maptiler' | 'openfreemap' | 'carto' | 'custom' | 'disabled';
-export type MapStylePreference =
-  | 'follow-theme'
-  | 'positron'
-  | 'bright'
-  | 'liberty'
-  | 'dark'
-  | 'fiord'
-  | '3d'
-  | 'streets'
-  | 'minimal'
-  | 'outdoor'
-  | 'satellite'
-  | 'terrain-rgb-v2';
+export type BasemapProviderPreference = 'auto' | 'openfreemap' | 'carto';
+export type ResolvedBasemapProvider = 'openfreemap' | 'carto' | 'custom' | 'disabled';
+export type MapStylePreference = 'follow-theme' | 'positron' | 'bright' | 'liberty' | 'dark' | 'fiord' | '3d';
 
 export interface BasemapStyleDescriptor {
   id: MapStylePreference;

@@ -206,13 +206,39 @@ describe('Now page, parked', () => {
   });
 });
 
-describe('Now R2 studio stage', () => {
-  it('renders the edge-to-edge R2 top-down phone and side-profile desktop studio assets without drag-to-orbit', async () => {
+describe('Now car turn', () => {
+  it('never shows the bundled R1S turn for an R2 without owner images: a neutral placeholder instead', async () => {
     const { container } = renderNow();
-    await waitFor(() => expect(container.querySelector('.now-studio')).not.toBeNull());
-    expect(container.querySelector('img.now-macro-car-img')).not.toBeNull();
-    expect(container.querySelector('img.now-desktop-side-img')).not.toBeNull();
+    expect(await screen.findByRole('img', { name: 'Your car image is not available yet' })).toBeInTheDocument();
     expect(screen.queryByRole('slider')).toBeNull();
+    expect(container.querySelector('.r-orbit-poster, canvas')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Front|Side|Replay|Reset/ })).toBeNull();
+  });
+
+  it('turns through the owner angle images when the server has them', async () => {
+    mocks.images = ownerImages;
+    const { container } = renderNow();
+    await waitFor(() => expect(container.querySelectorAll('img.r-orbit-angle').length).toBe(4));
+    const slider = screen.getByRole('slider');
+    expect(slider).toHaveAttribute('aria-valuetext', 'Side');
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(slider).not.toHaveAttribute('aria-valuetext', 'Side');
+  });
+  it('shows the loading placeholder, not the bundled turn, while the server image mirror is still filling', async () => {
+    mocks.images = { ...ownerImages, cache: { status: 'repairing' } };
+    const { container } = renderNow();
+    await act(async () => {});
+    expect(screen.getByRole('img', { name: 'Loading your car' })).toBeInTheDocument();
+    expect(screen.queryByRole('slider', { name: ORBIT_LABEL })).toBeNull();
+    expect(container.querySelectorAll('img.r-orbit-angle, .r-orbit-poster')).toHaveLength(0);
+  });
+
+  it('shows the owner images kept from an earlier visit at once, before the server answers', async () => {
+    localStorage.setItem('r-owner-images:v1:owner-vehicle', JSON.stringify(ownerImages));
+    mocks.images = new Promise(() => {});
+    const { container } = renderNow();
+    await waitFor(() => expect(container.querySelectorAll('img.r-orbit-angle, .r-orbit-stage').length).toBeGreaterThan(0));
+    expect(screen.queryByRole('img', { name: 'Loading your car' })).toBeNull();
     expect(container.querySelector('.r-orbit-poster, canvas')).toBeNull();
   });
 });

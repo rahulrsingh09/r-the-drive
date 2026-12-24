@@ -13,14 +13,6 @@ export const OPENFREEMAP_LIBERTY_STYLE_ID = 'liberty';
 export const BASEMAP_PROXY_PLACEHOLDER_ORIGIN = 'https://panda.invalid';
 const BASEMAP_PROXY_PATH = '/v1/external/basemap/';
 
-export type BasemapStyleChoice = 'streets' | 'minimal' | 'outdoor' | 'satellite';
-
-export interface ResolvedMapStyle {
-  url: string;
-  isNativeDark: boolean;
-  provider: 'maptiler' | 'openfreemap';
-}
-
 /** Map data colors for the dark Liberty style. These recolor map data, not app chrome. */
 export const DARK_LIBERTY_COLORS = {
   bg: '#12161b', land: '#151a20', res: '#181d24', park: '#16301f', wood: '#173322', grass: '#1a3324', water: '#1b4166', river: '#2d6aa0',
@@ -89,8 +81,7 @@ export function redactLibertyStyle<T extends MapLibreStyleJson>(source: T): T {
   style.layers = style.layers.reduce<StyleLayer[]>((acc, layer) => {
     if (layer.type === 'symbol') return acc;
     if (layer.type === 'fill-extrusion') return acc;
-    if (layer.type === 'raster') return acc;
-    if (/building|poi|house|number|address|housenumber|aeroway|hillshade|satellite/i.test(layer.id)) return acc;
+    if (/building|poi|house|number|address|housenumber|aeroway/i.test(layer.id)) return acc;
     if (layer.type === 'line') {
       const isMajorHighway = highwayPattern.test(layer.id) && !/casing|link/i.test(layer.id);
       if (!isMajorHighway && hiddenLinePattern.test(layer.id)) return acc;
@@ -113,33 +104,6 @@ export function redactLibertyStyle<T extends MapLibreStyleJson>(source: T): T {
 export function libertyStyleUrl(config: BasemapConfig | null | undefined): string | null {
   if (!config?.enabled) return null;
   const descriptor = config.styles?.find((style) => style.id === OPENFREEMAP_LIBERTY_STYLE_ID && style.kind === 'style');
-  return descriptor?.light_url || null;
-}
-
-/** Resolves the active vector style descriptor for MapTiler or OpenFreeMap. */
-export function resolveMapStyleDescriptor(
-  config: BasemapConfig | null | undefined,
-  choice: BasemapStyleChoice = 'streets',
-  mode: 'light' | 'dark' = 'dark',
-): ResolvedMapStyle | null {
-  if (!config?.enabled) return null;
-  const isMapTiler = config.resolved_provider === 'maptiler'
-    || Boolean(config.styles?.some((style) => style.id === choice && style.light_url.includes('/basemap/maptiler/')));
-  if (isMapTiler) {
-    const descriptor = config.styles?.find((style) => style.id === choice && style.kind === 'style')
-      ?? config.styles?.find((style) => style.id === 'streets' && style.kind === 'style')
-      ?? config.styles?.find((style) => style.id === 'follow-theme' && style.kind === 'style');
-    const url = descriptor ? (mode === 'dark' ? (descriptor.dark_url || descriptor.light_url) : descriptor.light_url) : null;
-    if (url) return { url, isNativeDark: true, provider: 'maptiler' };
-  }
-  const fallback = libertyStyleUrl(config);
-  return fallback ? { url: fallback, isNativeDark: false, provider: 'openfreemap' } : null;
-}
-
-/** Returns the proxied terrain-rgb-v2 tiles.json path when MapTiler 3D terrain is available. */
-export function terrainTileJsonUrl(config: BasemapConfig | null | undefined): string | null {
-  if (!config?.enabled) return null;
-  const descriptor = config.styles?.find((style) => style.id === 'terrain-rgb-v2' && style.kind === 'style');
   return descriptor?.light_url || null;
 }
 
@@ -166,16 +130,15 @@ export function basemapRequest(url: string, token: string | null, origin = typeo
 
 const styleCache = new Map<string, Promise<MapLibreStyleJson>>();
 
-/** Loads a vector style once per URL, mode, redaction setting, and native-dark flag. */
+/** Loads the Liberty style once per URL, mode, and redaction setting. */
 export function loadLibertyStyle(
   url: string,
   mode: 'light' | 'dark',
   token: string | null,
   fetcher: typeof fetch = fetch,
   redacted = false,
-  isNativeDark = false,
 ) {
-  const key = `${mode}|${redacted ? 'redacted' : 'full'}|${isNativeDark ? 'native' : 'recolor'}|${url}`;
+  const key = `${mode}|${redacted ? 'redacted' : 'full'}|${url}`;
   let pending = styleCache.get(key);
   if (!pending) {
     const request = basemapRequest(url, token);
@@ -185,7 +148,7 @@ export function loadLibertyStyle(
         return response.json() as Promise<MapLibreStyleJson>;
       })
       .then((json) => {
-        const themed = mode === 'dark' && !isNativeDark ? darkLiberty(json) : json;
+        const themed = mode === 'dark' ? darkLiberty(json) : json;
         return redacted ? redactLibertyStyle(themed) : themed;
       });
     pending.catch(() => styleCache.delete(key));
