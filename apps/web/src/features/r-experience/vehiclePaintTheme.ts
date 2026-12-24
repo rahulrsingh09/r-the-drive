@@ -1,0 +1,209 @@
+import React from 'react';
+import { useDocumentTheme } from '@panda/ui/hooks';
+
+export type R2PaintKey =
+  | 'catalina'
+  | 'esker'
+  | 'halfmoon'
+  | 'glacier'
+  | 'midnight'
+  | 'forest'
+  | 'borealis'
+  | 'launch';
+
+export interface R2PaintDefinition {
+  key: R2PaintKey;
+  name: string;
+  swatch: string;
+  carFilter: string;
+  dark: readonly [string, string, string];
+  light: readonly [string, string, string];
+}
+
+/** Official Rivian R2 exterior paint palette (8 finishes). */
+export const OFFICIAL_R2_PAINTS: readonly R2PaintDefinition[] = [
+  {
+    key: 'catalina',
+    name: 'Catalina Cove',
+    swatch: 'linear-gradient(135deg,#3d818e,#1c424b)',
+    carFilter: 'none',
+    dark: ['rgba(46,132,144,0.42)', 'rgba(24,72,86,0.24)', 'rgba(12,28,36,0.12)'],
+    light: ['rgba(62,150,164,0.28)', 'rgba(120,182,192,0.18)', 'rgba(208,224,232,0.12)'],
+  },
+  {
+    key: 'esker',
+    name: 'Esker Silver',
+    swatch: 'linear-gradient(135deg,#d4dbe2,#858f99)',
+    carFilter: 'saturate(0.08) brightness(1.30) contrast(0.96)',
+    dark: ['rgba(164,178,194,0.30)', 'rgba(84,94,106,0.18)', 'rgba(30,36,42,0.11)'],
+    light: ['rgba(154,168,184,0.24)', 'rgba(196,204,214,0.15)', 'rgba(226,232,238,0.10)'],
+  },
+  {
+    key: 'halfmoon',
+    name: 'Half Moon Grey',
+    swatch: 'linear-gradient(135deg,#8a929b,#434950)',
+    carFilter: 'saturate(0.14) brightness(0.96)',
+    dark: ['rgba(108,118,130,0.32)', 'rgba(54,60,68,0.20)', 'rgba(24,28,32,0.11)'],
+    light: ['rgba(118,128,140,0.22)', 'rgba(174,182,192,0.14)', 'rgba(220,225,232,0.10)'],
+  },
+  {
+    key: 'glacier',
+    name: 'Glacier White',
+    swatch: 'linear-gradient(135deg,#f3f6f8,#b4bcc4)',
+    carFilter: 'saturate(0.05) brightness(1.52) contrast(0.92)',
+    dark: ['rgba(186,204,220,0.26)', 'rgba(92,108,124,0.16)', 'rgba(32,38,46,0.10)'],
+    light: ['rgba(168,186,202,0.22)', 'rgba(206,216,226,0.14)', 'rgba(232,238,244,0.10)'],
+  },
+  {
+    key: 'midnight',
+    name: 'Midnight',
+    swatch: 'linear-gradient(135deg,#3b414a,#111418)',
+    carFilter: 'saturate(0.12) brightness(0.56) contrast(1.18)',
+    dark: ['rgba(74,84,98,0.28)', 'rgba(34,40,48,0.18)', 'rgba(14,17,22,0.12)'],
+    light: ['rgba(88,98,112,0.20)', 'rgba(154,164,176,0.14)', 'rgba(212,218,226,0.10)'],
+  },
+  {
+    key: 'forest',
+    name: 'Forest Green',
+    swatch: 'linear-gradient(135deg,#41735a,#1b3528)',
+    carFilter: 'hue-rotate(-32deg) saturate(0.95)',
+    dark: ['rgba(52,118,86,0.40)', 'rgba(24,62,44,0.22)', 'rgba(12,28,20,0.12)'],
+    light: ['rgba(64,132,96,0.26)', 'rgba(124,178,148,0.16)', 'rgba(206,226,214,0.12)'],
+  },
+  {
+    key: 'borealis',
+    name: 'Borealis',
+    swatch: 'linear-gradient(135deg,#7e5ca3,#35224a)',
+    carFilter: 'hue-rotate(84deg) saturate(1.18) brightness(0.94)',
+    dark: ['rgba(116,78,158,0.40)', 'rgba(58,36,86,0.24)', 'rgba(24,16,38,0.12)'],
+    light: ['rgba(126,88,170,0.26)', 'rgba(176,146,208,0.16)', 'rgba(226,214,240,0.12)'],
+  },
+  {
+    key: 'launch',
+    name: 'Launch Green',
+    swatch: 'linear-gradient(135deg,#8d9e80,#4a5642)',
+    carFilter: 'hue-rotate(-68deg) saturate(0.68) brightness(1.06)',
+    dark: ['rgba(118,140,104,0.38)', 'rgba(60,74,52,0.22)', 'rgba(24,32,20,0.12)'],
+    light: ['rgba(124,148,110,0.26)', 'rgba(176,194,164,0.16)', 'rgba(224,234,216,0.12)'],
+  },
+] as const;
+
+const PAINT_BY_KEY = new Map<R2PaintKey, R2PaintDefinition>(
+  OFFICIAL_R2_PAINTS.map((item) => [item.key, item]),
+);
+
+const STORAGE_KEY = 'r.vehiclePaintTheme.v1';
+const CHANGE_EVENT = 'r:vehicle-paint-theme-change';
+
+export interface StoredPaintTheme {
+  matchPaint: boolean;
+  overrideKey: R2PaintKey | null;
+}
+
+const DEFAULT_PREF: StoredPaintTheme = {
+  matchPaint: true,
+  overrideKey: null,
+};
+
+export function matchVehiclePaintKey(colorName: string | null | undefined): R2PaintKey {
+  const normalized = (colorName ?? '').trim().toLowerCase();
+  if (!normalized) return 'catalina';
+  if (normalized.includes('catalina')) return 'catalina';
+  if (normalized.includes('esker') || normalized.includes('silver')) return 'esker';
+  if (normalized.includes('half moon') || normalized.includes('grey') || normalized.includes('gray')) return 'halfmoon';
+  if (normalized.includes('glacier') || normalized.includes('white')) return 'glacier';
+  if (normalized.includes('midnight') || normalized.includes('black')) return 'midnight';
+  if (normalized.includes('launch')) return 'launch';
+  if (normalized.includes('forest') || normalized.includes('green')) return 'forest';
+  if (normalized.includes('borealis') || normalized.includes('purple')) return 'borealis';
+  return 'catalina';
+}
+
+export function getPaintDefinition(key: R2PaintKey): R2PaintDefinition {
+  return PAINT_BY_KEY.get(key) ?? OFFICIAL_R2_PAINTS[0]!;
+}
+
+export function readStoredPaintTheme(): StoredPaintTheme {
+  if (typeof window === 'undefined') return DEFAULT_PREF;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return DEFAULT_PREF;
+    const parsed = JSON.parse(raw) as Partial<StoredPaintTheme>;
+    const overrideKey = parsed.overrideKey && PAINT_BY_KEY.has(parsed.overrideKey as R2PaintKey)
+      ? parsed.overrideKey as R2PaintKey
+      : null;
+    return {
+      matchPaint: parsed.matchPaint !== false,
+      overrideKey,
+    };
+  } catch {
+    return DEFAULT_PREF;
+  }
+}
+
+export function writeStoredPaintTheme(next: StoredPaintTheme) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
+  } catch {
+    // Ignore storage quota / privacy mode failures.
+  }
+}
+
+export function applyPaintCssVars(paintKey: R2PaintKey, matchPaint: boolean, isDark: boolean) {
+  if (typeof document === 'undefined') return;
+  const activePaint = getPaintDefinition(paintKey);
+  const glowPaint = matchPaint ? activePaint : getPaintDefinition('halfmoon');
+  const stops = isDark ? glowPaint.dark : glowPaint.light;
+  const root = document.documentElement;
+  root.dataset.rPaint = activePaint.key;
+  root.style.setProperty('--r-glow-a', stops[0]);
+  root.style.setProperty('--r-glow-b', stops[1]);
+  root.style.setProperty('--r-glow-c', stops[2]);
+  root.style.setProperty('--r-paint-swatch', activePaint.swatch);
+  root.style.setProperty('--r-car-filter', activePaint.carFilter);
+}
+
+export function useVehiclePaintTheme(vehicleColor?: string | null) {
+  const isDark = useDocumentTheme();
+  const [pref, setPref] = React.useState<StoredPaintTheme>(() => readStoredPaintTheme());
+  const detectedKey = matchVehiclePaintKey(vehicleColor);
+  const activeKey = pref.overrideKey ?? detectedKey;
+
+  React.useEffect(() => {
+    const sync = () => setPref(readStoredPaintTheme());
+    window.addEventListener(CHANGE_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(CHANGE_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
+  React.useEffect(() => {
+    applyPaintCssVars(activeKey, pref.matchPaint, isDark);
+  }, [activeKey, pref.matchPaint, isDark]);
+
+  const setMatchPaint = React.useCallback((matchPaint: boolean) => {
+    const next = { ...readStoredPaintTheme(), matchPaint };
+    setPref(next);
+    writeStoredPaintTheme(next);
+  }, []);
+
+  const setPaintKey = React.useCallback((key: R2PaintKey | null) => {
+    const next = { ...readStoredPaintTheme(), overrideKey: key };
+    setPref(next);
+    writeStoredPaintTheme(next);
+  }, []);
+
+  return {
+    activeKey,
+    detectedKey,
+    activePaint: getPaintDefinition(activeKey),
+    matchPaint: pref.matchPaint,
+    overrideKey: pref.overrideKey,
+    setMatchPaint,
+    setPaintKey,
+  };
+}

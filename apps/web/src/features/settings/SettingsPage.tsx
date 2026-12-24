@@ -1,5 +1,6 @@
 import React from 'react';
 import { RAppLayout, RPageHeader } from '../r-experience/RAppLayout';
+import { RAppearanceCard } from './RAppearanceCard';
 import { RAccountCard } from './RAccountCard';
 import { RSignInCard } from './RSignInCard';
 import { RRivianCard } from './RRivianCard';
@@ -8,8 +9,8 @@ import { RRatesCard } from './RRatesCard';
 import { RBackupsCard } from './RBackupsCard';
 import '../r-experience/r-settings.css';
 
-/** The five Settings cards. Old `?section=` values open the card that replaced them. */
-export const R_SETTINGS_SECTIONS = ['account', 'sign-in', 'rivian', 'maps', 'rates', 'backups'] as const;
+/** Settings cards. Old `?section=` values open the card that replaced them. */
+export const R_SETTINGS_SECTIONS = ['appearance', 'account', 'sign-in', 'rivian', 'maps', 'rates', 'backups'] as const;
 export type RSettingsSection = typeof R_SETTINGS_SECTIONS[number];
 
 const LEGACY_SECTIONS: Record<string, RSettingsSection> = {
@@ -46,6 +47,7 @@ export function SettingsContent({ initialSection, oidcFeedback, oidcFeedbackKind
         </p>
       )}
       <div className="r-set-grid">
+        <RAppearanceCard />
         <RAccountCard />
         <RSignInCard />
         <RRivianCard />
