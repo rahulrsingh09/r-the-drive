@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from '@tanstack/react-router';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, Settings as SettingsIcon } from 'lucide-react';
 import type { VehicleStatus } from '@panda/types';
 import { useThemeRuntime } from '@panda/ui/lib/theme';
 import { formatAppDate, formatAppTime } from '@panda/ui/lib/dateTime';
@@ -119,7 +119,7 @@ function RTopActions({ area }: { area: RAreaKey }) {
       >
         {redacted ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
       </button>
-      {area !== 'settings' && <Link to="/settings" className="r-iconbtn r-gearbtn" aria-label="Settings"><RIconGear /></Link>}
+      {area !== 'settings' && <Link to="/settings" className="r-iconbtn r-gearbtn" aria-label="Settings"><SettingsIcon size={21} aria-hidden="true" /></Link>}
       <RThemeButton />
     </div>
   );
@@ -233,7 +233,7 @@ export function RAppLayout({ children, activeKey, footer }: {
           <span className="r-tab-ink" aria-hidden="true" style={{ transform: `translateX(${ink.x}px)`, opacity: ink.shown ? 1 : 0 }} />
         </nav>
         <Link to="/settings" className="r-tab r-rail-settings" aria-label="Settings" aria-current={active === 'settings' ? 'page' : undefined}>
-          <RIconGear /><span>Settings</span>
+          <SettingsIcon size={24} aria-hidden="true" /><span>Settings</span>
         </Link>
       </div>
       <main id="r-content" className="r-main" tabIndex={-1}>

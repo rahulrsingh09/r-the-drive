@@ -35,11 +35,11 @@ export function TripReplay({
   const isDark = useDocumentTheme();
   const storeGlobalRedacted = usePrivacyMode();
   const [mapStyleKey, setMapStyleKey] = React.useState<BasemapStyleChoice>('streets');
-  const [terrain3D, setTerrain3D] = React.useState(false);
-  const isGlobal = globalRedactedProp ?? storeGlobalRedacted;
-  const effectiveRedacted = redactedProp ?? isGlobal;
   const isMapTiler = basemap.data?.resolved_provider === 'maptiler'
     || Boolean(basemap.data?.styles?.some((s) => s.id === 'streets' && s.light_url.includes('/basemap/maptiler/')));
+  const [terrain3D, setTerrain3D] = React.useState(true);
+  const isGlobal = globalRedactedProp ?? storeGlobalRedacted;
+  const effectiveRedacted = redactedProp ?? isGlobal;
   const hasTerrain = Boolean(basemap.data?.styles?.some((s) => s.id === 'terrain-rgb-v2'));
   const redactedResult = React.useMemo(
     () => redactRoute(model.route, places.data ?? [], effectiveRedacted),
@@ -59,6 +59,7 @@ export function TripReplay({
           mode={isDark ? 'dark' : 'light'}
           mapStyleKey={mapStyleKey}
           terrain3D={terrain3D && !effectiveRedacted}
+          enableScrollZoom={true}
           basemapConfig={basemap.data}
           accessToken={accessToken}
           redacted={effectiveRedacted}

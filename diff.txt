@@ -1,0 +1,3830 @@
+diff --git a/apps/api/src/routes/external_connections.rs b/apps/api/src/routes/external_connections.rs
+index fbb9fab..3c3f743 100644
+--- a/apps/api/src/routes/external_connections.rs
++++ b/apps/api/src/routes/external_connections.rs
+@@ -34,10 +34,12 @@ use crate::{
+ 
+ const BASEMAP_RASTER_ROUTE: &str = "/external/basemap/raster/{style}/{z}/{x}/{y}";
+ const OPENFREEMAP_PROXY_ROUTE: &str = "/external/basemap/openfreemap/{*resource}";
++const MAPTILER_PROXY_ROUTE: &str = "/external/basemap/maptiler/{*resource}";
+ // Bump when cached OpenFreeMap responses change representation. The first
+ // Bump this whenever the cached response representation or rewritten dependent
+ // URL contract changes. It versions both Redis entries and browser-facing URLs.
+ const OPENFREEMAP_CACHE_FORMAT: &str = "v3";
++const MAPTILER_CACHE_FORMAT: &str = "v1";
+ // MapLibre requires style sprite URLs to be absolute before transformRequest
+ // runs. The browser rewrites this reserved origin to its current Panda
+ // origin and attaches authentication, so it is never contacted directly.
+@@ -65,6 +67,7 @@ pub fn router() -> Router<AppState> {
+         .route(BASEMAP_RASTER_ROUTE, get(proxy_basemap_tile))
+         .route("/external/basemap/config", get(basemap_config))
+         .route(OPENFREEMAP_PROXY_ROUTE, get(proxy_openfreemap_resource))
++        .route(MAPTILER_PROXY_ROUTE, get(proxy_maptiler_resource))
+         .route("/external/iconify/search", get(proxy_iconify_search))
+         .route("/external/iconify/{resource}", get(proxy_iconify_resource))
+ }
+@@ -543,6 +546,10 @@ fn openfreemap_style_proxy_url(style: &str, revision: &str) -> String {
+     )
+ }
+ 
++fn maptiler_proxy_url(resource: &str, revision: &str) -> String {
++    format!("/v1/external/basemap/maptiler/{resource}?v={revision}&cf={MAPTILER_CACHE_FORMAT}")
++}
++
+ fn resolve_basemap_provider(settings: &ConnectionSettingsRow) -> &'static str {
+     preferences::stored(settings)
+ }
+@@ -550,6 +557,50 @@ fn resolve_basemap_provider(settings: &ConnectionSettingsRow) -> &'static str {
+ fn basemap_styles(provider: &str, revision: &str) -> Vec<BasemapStyleDescriptor> {
+     let specs: &[(&str, &str, &str, &str, bool)] = match provider {
+         "carto" | "custom" => &[("follow-theme", "Follow appearance", "light", "dark", false)],
++        "maptiler" => &[
++            (
++                "follow-theme",
++                "Streets",
++                "maps/streets-v2/style.json",
++                "maps/streets-v2-dark/style.json",
++                false,
++            ),
++            (
++                "streets",
++                "Streets",
++                "maps/streets-v2/style.json",
++                "maps/streets-v2-dark/style.json",
++                false,
++            ),
++            (
++                "minimal",
++                "Minimal",
++                "maps/dataviz-light/style.json",
++                "maps/dataviz-dark/style.json",
++                false,
++            ),
++            (
++                "outdoor",
++                "Outdoor",
++                "maps/outdoor-v2/style.json",
++                "maps/outdoor-v2-dark/style.json",
++                false,
++            ),
++            (
++                "satellite",
++                "Satellite",
++                "maps/hybrid/style.json",
++                "maps/hybrid/style.json",
++                false,
++            ),
++            (
++                "terrain-rgb-v2",
++                "3D Terrain",
++                "tiles/terrain-rgb-v2/tiles.json",
++                "tiles/terrain-rgb-v2/tiles.json",
++                true,
++            ),
++        ],
+         "openfreemap" => &[
+             (
+                 "follow-theme",
+@@ -567,8 +618,10 @@ fn basemap_styles(provider: &str, revision: &str) -> Vec<BasemapStyleDescriptor>
+         ],
+         _ => &[],
+     };
+-    let vector = provider == "openfreemap";
+-    let url = if vector {
++    let vector = provider == "openfreemap" || provider == "maptiler";
++    let url = if provider == "maptiler" {
++        maptiler_proxy_url
++    } else if provider == "openfreemap" {
+         openfreemap_style_proxy_url
+     } else {
+         basemap_proxy_url
+@@ -593,6 +646,16 @@ fn basemap_attributions(
+     provider: &str,
+ ) -> Vec<BasemapAttributionLink> {
+     let links = match provider {
++        "maptiler" => vec![
++            (
++                "© MapTiler",
++                Some("https://www.maptiler.com/copyright/"),
++            ),
++            (
++                "© OpenStreetMap contributors",
++                Some("https://www.openstreetmap.org/copyright"),
++            ),
++        ],
+         "openfreemap" => vec![
+             ("OpenFreeMap", Some("https://openfreemap.org/")),
+             ("© OpenMapTiles", Some("https://openmaptiles.org/")),
+@@ -932,6 +995,186 @@ fn log_openfreemap_failure(
+     );
+ }
+ 
++async fn proxy_maptiler_resource(
++    State(state): State<AppState>,
++    _auth: AuthUser,
++    headers: HeaderMap,
++    Path(resource): Path<String>,
++) -> Result<Response<Body>, AppError> {
++    let request_id = headers
++        .get("x-request-id")
++        .and_then(|header| header.to_str().ok());
++    let resource_class = maptiler_resource_class(&resource);
++    let started_at = std::time::Instant::now();
++    if !maptiler_resource_is_allowed(&resource) {
++        tracing::warn!(
++            event = "maptiler.proxy_rejected",
++            provider = "maptiler",
++            resource_kind = resource_class,
++            request_id = ?request_id,
++            "MapTiler resource rejected by allowlist"
++        );
++        return Err(AppError::Validation("invalid MapTiler resource".into()));
++    }
++    let settings = connections::require_enabled(&state.pool, connections::BASEMAP).await?;
++    if resolve_basemap_provider(&settings) != "maptiler" {
++        return Err(AppError::ExternalConnectionDisabled(
++            connections::BASEMAP.into(),
++        ));
++    }
++    let api_key = decrypt_secret(&state.age_key, settings.api_key_encrypted.as_deref())?
++        .or_else(preferences::env_maptiler_key)
++        .ok_or_else(|| AppError::DependencyUnavailable("MapTiler API key not configured".into()))?;
++    let cache_key = maptiler_cache_key(settings.updated_at.timestamp_millis(), &resource);
++    if let Some(cached) = CachedBasemap::read(&state, &cache_key, "application/octet-stream").await
++    {
++        return cached.respond();
++    }
++    match fetch_maptiler(&state, &resource, &api_key).await {
++        Ok(reply) => {
++            reply.store(&state, &cache_key).await;
++            connections::record_success(&state.pool, connections::BASEMAP).await;
++            reply.respond()
++        }
++        Err(failure) => {
++            let (error, class, status) = failure.parts();
++            let summary = match status {
++                Some(code) => format!("MapTiler HTTP {code}"),
++                None => format!("MapTiler {class}"),
++            };
++            connections::record_failure(&state.pool, connections::BASEMAP, &summary).await;
++            tracing::warn!(
++                event = "maptiler.proxy_failed",
++                provider = "maptiler",
++                resource_kind = resource_class,
++                upstream_status = ?status.map(|s| s.as_u16()),
++                error_class = class,
++                duration_ms = started_at.elapsed().as_millis() as u64,
++                request_id = ?request_id,
++                "MapTiler provider request failed"
++            );
++            Err(error)
++        }
++    }
++}
++
++fn maptiler_resource_class(resource: &str) -> &'static str {
++    if resource.starts_with("maps/") {
++        if resource.ends_with("/style.json") {
++            "style"
++        } else {
++            "sprite"
++        }
++    } else if resource.starts_with("fonts/") {
++        "font"
++    } else if resource.starts_with("tiles/") {
++        "tile"
++    } else if resource.starts_with("data/") {
++        "data"
++    } else {
++        "other"
++    }
++}
++
++fn maptiler_cache_key(revision: i64, resource: &str) -> String {
++    format!("external:basemap:maptiler:{MAPTILER_CACHE_FORMAT}:{revision}:{resource}")
++}
++
++fn maptiler_style_name(style: &str) -> bool {
++    matches!(
++        style,
++        "streets-v2"
++            | "streets-v2-dark"
++            | "dataviz-light"
++            | "dataviz-dark"
++            | "outdoor-v2"
++            | "outdoor-v2-dark"
++            | "hybrid"
++    )
++}
++
++fn maptiler_sprite_asset(asset: &str) -> bool {
++    matches!(
++        asset,
++        "sprite.json" | "sprite.png" | "sprite@2x.json" | "sprite@2x.png"
++    )
++}
++
++fn is_maptiler_ident(value: &str) -> bool {
++    !value.is_empty()
++        && value.len() <= 128
++        && value
++            .bytes()
++            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
++}
++
++fn maptiler_resource_is_allowed(resource: &str) -> bool {
++    let invalid_character = resource
++        .chars()
++        .any(|ch| ch.is_control() || matches!(ch, '\\' | '?' | '#'));
++    if resource.is_empty() || resource.len() > 1024 || invalid_character || resource.contains("..")
++    {
++        return false;
++    }
++    let parts: Vec<_> = resource.split('/').collect();
++    if parts.contains(&"") {
++        return false;
++    }
++    let Some((family, rest)) = parts.split_first() else {
++        return false;
++    };
++    match (*family, rest) {
++        ("maps", [style, asset]) => {
++            maptiler_style_name(style) && (*asset == "style.json" || maptiler_sprite_asset(asset))
++        }
++        ("tiles", [tileset, "tiles.json"]) => is_maptiler_ident(tileset),
++        ("tiles", [tileset, z, x, y_ext]) => {
++            let ext_ok = ["pbf", "webp", "jpg", "jpeg", "png"].iter().any(|ext| {
++                y_ext
++                    .strip_suffix(&format!(".{ext}"))
++                    .is_some_and(is_ascii_decimal)
++            });
++            is_maptiler_ident(tileset) && is_ascii_decimal(z) && is_ascii_decimal(x) && ext_ok
++        }
++        ("fonts", [font, range]) if font.len() <= 512 => {
++            range.strip_suffix(".pbf").is_some_and(|stem| {
++                !stem.is_empty()
++                    && stem
++                        .bytes()
++                        .all(|byte| byte.is_ascii_digit() || byte == b'-')
++            })
++        }
++        ("data", [id, "features.json"]) => is_maptiler_ident(id),
++        _ => false,
++    }
++}
++
++fn rewrite_maptiler_json(bytes: &[u8]) -> Result<Vec<u8>, AppError> {
++    let mut value: serde_json::Value = serde_json::from_slice(bytes)
++        .map_err(|_| AppError::DependencyUnavailable("MapTiler returned invalid JSON".into()))?;
++    rewrite_maptiler_value(&mut value);
++    serde_json::to_vec(&value).map_err(|error| AppError::Internal(error.into()))
++}
++
++fn rewrite_maptiler_value(value: &mut serde_json::Value) {
++    let mut pending = vec![value];
++    while let Some(node) = pending.pop() {
++        match node {
++            serde_json::Value::String(text) => {
++                if let Some(rest) = text.strip_prefix("https://api.maptiler.com/") {
++                    let path = rest.split('?').next().unwrap_or(rest).split('#').next().unwrap_or(rest);
++                    *text = format!(
++                        "{OPENFREEMAP_PROXY_ORIGIN}/v1/external/basemap/maptiler/{path}?cf={MAPTILER_CACHE_FORMAT}"
++                    );
++                }
++            }
++            serde_json::Value::Array(items) => pending.extend(items.iter_mut()),
++            serde_json::Value::Object(properties) => pending.extend(properties.values_mut()),
++            _ => {}
++        }
++    }
++}
++
+ fn openfreemap_resource_class(resource: &str) -> &'static str {
+     match resource.split('/').next() {
+         Some("styles") => "style",
+@@ -1414,6 +1657,9 @@ fn canonical_allowlist(allowlist: Vec<IpNet>) -> Vec<String> {
+ fn active_endpoint(settings: &ConnectionSettingsRow) -> Option<String> {
+     match settings.id.as_str() {
+         connections::OPEN_METEO => settings.forecast_url.clone(),
++        connections::BASEMAP if resolve_basemap_provider(settings) == "maptiler" => {
++            Some("https://api.maptiler.com".into())
++        }
+         connections::BASEMAP if resolve_basemap_provider(settings) == "openfreemap" => {
+             Some("https://tiles.openfreemap.org".into())
+         }
+@@ -1645,6 +1891,60 @@ impl OpenMapFailure {
+     }
+ }
+ 
++async fn fetch_maptiler(
++    state: &AppState,
++    resource: &str,
++    api_key: &str,
++) -> Result<CachedBasemap, OpenMapFailure> {
++    let mut endpoint = Url::parse(&format!("https://api.maptiler.com/{resource}")).map_err(|_| {
++        OpenMapFailure::Stage(
++            "endpoint_parse",
++            AppError::Validation("invalid MapTiler resource".into()),
++        )
++    })?;
++    endpoint.query_pairs_mut().append_pair("key", api_key);
++    connections::record_attempt(&state.pool, connections::BASEMAP).await;
++    let client = outbound_client_for_url(&endpoint, &[])
++        .await
++        .map_err(|error| OpenMapFailure::Stage("client_setup", error))?;
++    let response = client.get(endpoint).send().await.map_err(|_| {
++        OpenMapFailure::Stage(
++            "transport",
++            AppError::DependencyUnavailable("MapTiler request failed".into()),
++        )
++    })?;
++    if !response.status().is_success() {
++        return Err(OpenMapFailure::Status(response.status()));
++    }
++    let max_age = upstream_cache_ttl(response.headers());
++    let content_type = response
++        .headers()
++        .get(header::CONTENT_TYPE)
++        .and_then(|header| header.to_str().ok())
++        .unwrap_or("application/octet-stream")
++        .to_owned();
++    let bytes = read_openfreemap_response_limited(response, 10 * 1024 * 1024)
++        .await
++        .map_err(|class| {
++            let message = if class == "response_size" {
++                "MapTiler resource response exceeded the limit"
++            } else {
++                "MapTiler resource response failed"
++            };
++            OpenMapFailure::Stage(class, AppError::DependencyUnavailable(message.into()))
++        })?;
++    let bytes = match is_json_content_type(&content_type) {
++        true => rewrite_maptiler_json(&bytes)
++            .map_err(|error| OpenMapFailure::Stage("invalid_json", error))?,
++        false => bytes,
++    };
++    Ok(CachedBasemap {
++        bytes,
++        content_type,
++        max_age,
++    })
++}
++
+ async fn fetch_openfreemap(
+     state: &AppState,
+     resource: &str,
+@@ -1740,6 +2040,7 @@ impl ConnectionProbe {
+             connections::BASEMAP => {
+                 let provider = resolve_effective_basemap_provider_update(id, body, settings)?;
+                 let template = match (provider.as_str(), body.mode.as_str()) {
++                    ("maptiler", _) => Some("https://api.maptiler.com/maps/streets-v2/style.json"),
+                     ("openfreemap", _) => Some("https://tiles.openfreemap.org/styles/positron"),
+                     (_, "custom") => body.light_url_template.as_deref(),
+                     _ => Some("https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png"),
+@@ -1787,7 +2088,12 @@ impl ConnectionProbe {
+                     &state.age_key,
+                     settings.api_key_encrypted.as_deref(),
+                 )?);
+-            if carto_key {
++            if provider == "maptiler" {
++                let effective_key = key.clone().or_else(preferences::env_maptiler_key);
++                if let Some(effective_key) = effective_key {
++                    request = request.query(&[("key", effective_key)]);
++                }
++            } else if carto_key {
+                 if let Some(key) = key {
+                     request = request.query(&[carto_basemap_key_query(&key)]);
+                 }
+@@ -1816,12 +2122,14 @@ impl ConnectionProbe {
+ mod tests {
+     use super::{
+         active_endpoint, basemap_proxy_url, basemap_styles, carto_basemap_key_query,
+-        endpoint_is_private, is_forbidden_ip, is_private_ip, openfreemap_cache_key,
++        endpoint_is_private, is_forbidden_ip, is_private_ip, maptiler_cache_key,
++        maptiler_resource_is_allowed, openfreemap_cache_key,
+         openfreemap_resource_class, openfreemap_resource_is_allowed,
+         parse_private_network_allowlist, resolve_basemap_provider,
+-        resolve_effective_basemap_provider_update, rewrite_openfreemap_json,
++        resolve_effective_basemap_provider_update, rewrite_maptiler_json,
++        rewrite_openfreemap_json,
+         should_forward_basemap_bearer_token, should_forward_carto_api_key, validate_tile_template,
+-        UpdateConnectionBody, BASEMAP_RASTER_ROUTE, OPENFREEMAP_PROXY_ROUTE,
++        UpdateConnectionBody, BASEMAP_RASTER_ROUTE, MAPTILER_PROXY_ROUTE, OPENFREEMAP_PROXY_ROUTE,
+     };
+     use super::{
+         connections, outbound_client_for_url, update_connection, validate_update, AppError,
+@@ -1968,6 +2276,43 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn maptiler_proxy_allowlist_and_json_rewrite_strip_keys() {
++        assert!(maptiler_resource_is_allowed("maps/streets-v2-dark/style.json"));
++        assert!(maptiler_resource_is_allowed("maps/streets-v2/sprite@2x.json"));
++        assert!(maptiler_resource_is_allowed("maps/hybrid/style.json"));
++        assert!(maptiler_resource_is_allowed("tiles/terrain-rgb-v2/tiles.json"));
++        assert!(maptiler_resource_is_allowed("tiles/v3/13/1308/2864.pbf"));
++        assert!(maptiler_resource_is_allowed("tiles/satellite-v2/13/1308/2864.jpg"));
++        assert!(maptiler_resource_is_allowed("fonts/Noto%20Sans%20Regular/0-255.pbf"));
++        assert!(maptiler_resource_is_allowed("data/abc_123/features.json"));
++        assert!(!maptiler_resource_is_allowed("maps/evil-style/style.json"));
++        assert!(!maptiler_resource_is_allowed("maps/streets-v2/style.json?key=secret"));
++        assert!(!maptiler_resource_is_allowed("../tiles/v3/tiles.json"));
++        assert!(!maptiler_resource_is_allowed("tiles/v3/13/1308/2864.exe"));
++        let rewritten = rewrite_maptiler_json(
++            br#"{"sprite":"https://api.maptiler.com/maps/streets-v2-dark/sprite?key=SECRET_KEY","glyphs":"https://api.maptiler.com/fonts/{fontstack}/{range}.pbf?key=SECRET_KEY","sources":{"openmaptiles":{"url":"https://api.maptiler.com/tiles/v3/tiles.json?key=SECRET_KEY"}}}"#,
++        )
++        .expect("valid JSON");
++        let text = String::from_utf8(rewritten).unwrap();
++        assert!(!text.contains("SECRET_KEY"));
++        assert!(!text.contains("api.maptiler.com"));
++        assert!(text.contains("https://panda.invalid/v1/external/basemap/maptiler/maps/streets-v2-dark/sprite?cf=v1"));
++        assert!(text.contains("https://panda.invalid/v1/external/basemap/maptiler/fonts/{fontstack}/{range}.pbf?cf=v1"));
++        assert!(text.contains("https://panda.invalid/v1/external/basemap/maptiler/tiles/v3/tiles.json?cf=v1"));
++        assert_eq!(
++            maptiler_cache_key(42, "maps/streets-v2-dark/style.json"),
++            "external:basemap:maptiler:v1:42:maps/streets-v2-dark/style.json"
++        );
++        let styles = basemap_styles("maptiler", "99");
++        assert!(styles.iter().any(|s| s.id == "streets"));
++        assert!(styles.iter().any(|s| s.id == "minimal"));
++        assert!(styles.iter().any(|s| s.id == "outdoor"));
++        assert!(styles.iter().any(|s| s.id == "satellite"));
++        assert!(styles.iter().any(|s| s.id == "terrain-rgb-v2" && s.perspective_3d));
++        let _ = MAPTILER_PROXY_ROUTE;
++    }
++
+     #[test]
+     fn openfreemap_exposes_all_style_descriptors() {
+         let styles = basemap_styles("openfreemap", "123");
+diff --git a/apps/api/src/routes/external_connections/__tests__/pure.json b/apps/api/src/routes/external_connections/__tests__/pure.json
+index d162270..04fac0d 100644
+--- a/apps/api/src/routes/external_connections/__tests__/pure.json
++++ b/apps/api/src/routes/external_connections/__tests__/pure.json
+@@ -710,7 +710,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -726,7 +726,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -742,7 +742,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -758,7 +758,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -774,7 +774,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -790,7 +790,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -806,7 +806,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -822,7 +822,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -1350,7 +1350,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -1366,7 +1366,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -1382,7 +1382,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -1398,7 +1398,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -1414,7 +1414,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -1430,7 +1430,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -1446,7 +1446,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -1462,7 +1462,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -1990,7 +1990,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -2006,7 +2006,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -2022,7 +2022,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -2038,7 +2038,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -2054,7 +2054,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -2070,7 +2070,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -2086,7 +2086,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -2102,7 +2102,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -2630,7 +2630,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -2646,7 +2646,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -2662,7 +2662,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -2678,7 +2678,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -2694,7 +2694,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -2710,7 +2710,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -2726,7 +2726,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -2742,7 +2742,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -3270,7 +3270,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -3286,7 +3286,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -3302,7 +3302,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -3318,7 +3318,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -3334,7 +3334,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -3350,7 +3350,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -3366,7 +3366,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -3382,7 +3382,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -3910,7 +3910,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -3926,7 +3926,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -3942,7 +3942,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -3958,7 +3958,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -3974,7 +3974,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -3990,7 +3990,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -4006,7 +4006,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -4022,7 +4022,7 @@
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -4550,7 +4550,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -4566,7 +4566,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -4582,7 +4582,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -4598,7 +4598,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -4614,7 +4614,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -4630,7 +4630,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -4646,7 +4646,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -4662,7 +4662,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -5190,7 +5190,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -5206,7 +5206,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -5222,7 +5222,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -5238,7 +5238,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -5254,7 +5254,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -5270,7 +5270,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -5286,7 +5286,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -5302,7 +5302,7 @@
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -5830,7 +5830,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -5846,7 +5846,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -5862,7 +5862,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -5878,7 +5878,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -5894,7 +5894,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -5910,7 +5910,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -5926,7 +5926,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -5942,7 +5942,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": false,
+@@ -6470,7 +6470,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -6486,7 +6486,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -6502,7 +6502,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -6518,7 +6518,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -6534,7 +6534,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -6550,7 +6550,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -6566,7 +6566,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -6582,7 +6582,7 @@
+     "mode": "disabled",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "disabled",
+     "stored": true,
+@@ -7110,7 +7110,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": false,
+@@ -7126,7 +7126,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": false,
+@@ -7142,7 +7142,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": false,
+@@ -7158,7 +7158,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": false,
+@@ -7174,7 +7174,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": false,
+@@ -7190,7 +7190,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": false,
+@@ -7206,7 +7206,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": false,
+@@ -7222,7 +7222,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": false,
+@@ -7750,7 +7750,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": true,
+@@ -7766,7 +7766,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": true,
+@@ -7782,7 +7782,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": true,
+@@ -7798,7 +7798,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": true,
+@@ -7814,7 +7814,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": true,
+@@ -7830,7 +7830,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": true,
+@@ -7846,7 +7846,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": true,
+@@ -7862,7 +7862,7 @@
+     "mode": "custom",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "custom",
+     "stored": true,
+@@ -8384,13 +8384,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -8400,13 +8400,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -8416,13 +8416,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -8432,13 +8432,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -8448,13 +8448,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -8464,13 +8464,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -8480,13 +8480,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -8496,13 +8496,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -9024,13 +9024,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -9040,13 +9040,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -9056,13 +9056,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -9072,13 +9072,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -9088,13 +9088,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -9104,13 +9104,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -9120,13 +9120,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -9136,13 +9136,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "remote",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -9664,13 +9664,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -9680,13 +9680,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -9696,13 +9696,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -9712,13 +9712,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -9728,13 +9728,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -9744,13 +9744,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -9760,13 +9760,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -9776,13 +9776,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "openfreemap",
+     "stored": false,
+@@ -10304,13 +10304,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -10320,13 +10320,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -10336,13 +10336,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -10352,13 +10352,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -10368,13 +10368,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -10384,13 +10384,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -10400,13 +10400,13 @@
+     "case": "preference",
+     "clear": false,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+@@ -10416,13 +10416,13 @@
+     "case": "preference",
+     "clear": true,
+     "effective": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "enabled": true,
+     "mode": "hosted",
+     "preference": "invalid",
+     "projected": {
+-      "Err": "Validation error: basemap_provider must be auto, openfreemap, or carto"
++      "Err": "Validation error: basemap_provider must be auto, maptiler, openfreemap, or carto"
+     },
+     "resolved": "carto",
+     "stored": true,
+diff --git a/apps/api/src/routes/external_connections/catalog.rs b/apps/api/src/routes/external_connections/catalog.rs
+index 688df19..79afedf 100644
+--- a/apps/api/src/routes/external_connections/catalog.rs
++++ b/apps/api/src/routes/external_connections/catalog.rs
+@@ -5,6 +5,7 @@ use super::{
+ 
+ enum Source {
+     Backup,
++    MapTiler,
+     OpenFreeMap,
+     Configured,
+ }
+@@ -27,6 +28,9 @@ impl Presentation {
+     ) -> Self {
+         let source = match settings.id.as_str() {
+             connections::S3_BACKUP => Source::Backup,
++            connections::BASEMAP if resolve_basemap_provider(settings) == "maptiler" => {
++                Source::MapTiler
++            }
+             connections::BASEMAP if resolve_basemap_provider(settings) == "openfreemap" => {
+                 Source::OpenFreeMap
+             }
+@@ -34,13 +38,19 @@ impl Presentation {
+         };
+         let (enabled, mode, endpoint) = match source {
+             Source::Backup => (backup.0, "custom".into(), backup.1.clone()),
+-            Source::OpenFreeMap | Source::Configured => (
++            Source::MapTiler | Source::OpenFreeMap | Source::Configured => (
+                 settings.is_active(),
+                 settings.mode.clone(),
+                 active_endpoint(settings),
+             ),
+         };
+         let (privacy_url, terms_url, attribution, attribution_url) = match source {
++            Source::MapTiler => (
++                Some("https://www.maptiler.com/privacy-policy/"),
++                Some("https://www.maptiler.com/terms/"),
++                Some("© MapTiler © OpenStreetMap contributors".into()),
++                Some("https://www.maptiler.com/copyright/".into()),
++            ),
+             Source::OpenFreeMap => (
+                 Some("https://openfreemap.org/privacy/"),
+                 Some("https://openfreemap.org/tos/"),
+diff --git a/apps/api/src/routes/external_connections/preferences.rs b/apps/api/src/routes/external_connections/preferences.rs
+index 8f48b39..6003246 100644
+--- a/apps/api/src/routes/external_connections/preferences.rs
++++ b/apps/api/src/routes/external_connections/preferences.rs
+@@ -3,18 +3,27 @@ use super::{connections, AppError, ConnectionSettingsRow, UpdateConnectionBody};
+ #[derive(Clone, Copy, PartialEq)]
+ enum Preference {
+     Auto,
++    MapTiler,
+     Carto,
+     OpenFreeMap,
+ }
+ 
++pub(super) fn env_maptiler_key() -> Option<String> {
++    std::env::var("MAPTILER_API_KEY")
++        .ok()
++        .map(|value| value.trim().to_owned())
++        .filter(|value| !value.is_empty())
++}
++
+ impl Preference {
+     fn parse(value: &str) -> Result<Self, AppError> {
+         match value {
+             "auto" => Ok(Self::Auto),
++            "maptiler" => Ok(Self::MapTiler),
+             "carto" => Ok(Self::Carto),
+             "openfreemap" => Ok(Self::OpenFreeMap),
+             _ => Err(AppError::Validation(
+-                "basemap_provider must be auto, openfreemap, or carto".into(),
++                "basemap_provider must be auto, maptiler, openfreemap, or carto".into(),
+             )),
+         }
+     }
+@@ -22,15 +31,26 @@ impl Preference {
+     fn name(self) -> &'static str {
+         match self {
+             Self::Auto => "auto",
++            Self::MapTiler => "maptiler",
+             Self::Carto => "carto",
+             Self::OpenFreeMap => "openfreemap",
+         }
+     }
+ 
+-    fn provider(self, key_available: bool) -> &'static str {
+-        match (self, key_available) {
+-            (Self::Carto, _) | (Self::Auto, true) => "carto",
+-            (Self::OpenFreeMap, _) | (Self::Auto, false) => "openfreemap",
++    fn provider(self, db_key_available: bool, maptiler_env_available: bool) -> &'static str {
++        match self {
++            Self::MapTiler => "maptiler",
++            Self::Carto => "carto",
++            Self::OpenFreeMap => "openfreemap",
++            Self::Auto => {
++                if maptiler_env_available && !db_key_available {
++                    "maptiler"
++                } else if db_key_available {
++                    "carto"
++                } else {
++                    "openfreemap"
++                }
++            }
+         }
+     }
+ }
+@@ -60,6 +80,7 @@ fn select_update(
+     let requested = Preference::parse(source)?;
+     let preference = match (requested, body.clear_api_key.unwrap_or(false)) {
+         (Preference::Carto, true) => Preference::Auto,
++        (Preference::MapTiler, true) if env_maptiler_key().is_none() => Preference::Auto,
+         (preference, _) => preference,
+     };
+     if preference == Preference::Carto
+@@ -71,6 +92,16 @@ fn select_update(
+             "a CARTO basemap key is required when CARTO is pinned".into(),
+         ));
+     }
++    if preference == Preference::MapTiler
++        && body.enabled
++        && matches!(body.mode.as_str(), "remote" | "hosted")
++        && !submitted_or_retained_key(body, existing)
++        && env_maptiler_key().is_none()
++    {
++        return Err(AppError::Validation(
++            "a MapTiler API key is required when MapTiler is pinned".into(),
++        ));
++    }
+     Ok(preference)
+ }
+ 
+@@ -102,7 +133,10 @@ pub(super) fn effective(
+             let preference = update(id, body, Some(existing))?
+                 .expect("basemap provider is always present for the basemap connection");
+             Ok(Preference::parse(&preference)?
+-                .provider(submitted_or_retained_key(body, Some(existing)))
++                .provider(
++                    submitted_or_retained_key(body, Some(existing)),
++                    env_maptiler_key().is_some(),
++                )
+                 .into())
+         }
+     }
+@@ -114,6 +148,9 @@ pub(super) fn stored(settings: &ConnectionSettingsRow) -> &'static str {
+         (_, "custom") => "custom",
+         _ => Preference::parse(&settings.basemap_provider)
+             .unwrap_or(Preference::Auto)
+-            .provider(settings.api_key_encrypted.is_some()),
++            .provider(
++                settings.api_key_encrypted.is_some(),
++                env_maptiler_key().is_some(),
++            ),
+     }
+ }
+diff --git a/apps/web/src/features/now/NowParts.tsx b/apps/web/src/features/now/NowParts.tsx
+index 0ca62a0..20872c2 100644
+--- a/apps/web/src/features/now/NowParts.tsx
++++ b/apps/web/src/features/now/NowParts.tsx
+@@ -7,6 +7,8 @@ import { useEfficiencyUnit } from '../r-experience/efficiencyUnit';
+ import { RVehicleTurn } from '../r-experience/RVehicleOrbit';
+ import { RVehicleLockStatus } from '../r-experience/RVehicleLockStatus';
+ import { RPageActions } from '../r-experience/RAppLayout';
++import r2OverheadUrl from '../r-experience/assets/r2-overhead.webp';
++import r2SideUrl from '../r-experience/assets/r2-side.webp';
+ import type { Vehicle } from '@panda/types';
+ import { NowBarChart, NowLineChart, paddedDomain } from './NowCharts';
+ import {
+@@ -61,10 +63,89 @@ export function CountUp({ value, decimals = 0, animate }: { value: number; decim
+   return <span className="now-num">{shown.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}</span>;
+ }
+ 
+-/** The car stage. The turn rests on the page; nothing sits on top of the car. */
+-export function NowStage({ vehicle, children, mode }: { vehicle: Vehicle; children?: React.ReactNode; mode?: 'charging' }) {
+-  return <div className="now-stage now-car" data-mode={mode}>
+-    <RVehicleTurn vehicle={vehicle} />
++/** The edge-to-edge R2 studio stage: Phone shows top-down overhead; Desktop shows dramatic side profile. */
++export function NowStage({ vehicle, children, mode }: { vehicle: Vehicle; children?: React.ReactNode; mode?: 'charging' | 'driving' }) {
++  const isR2 = /r2/i.test(vehicle.model ?? '');
++  if (!isR2) {
++    return <div className="now-stage now-car" data-mode={mode}>
++      <RVehicleTurn vehicle={vehicle} />
++      {children}
++    </div>;
++  }
++  return <div className="now-stage now-car now-studio" data-mode={mode ?? 'parked'}>
++    <div className="now-studio-aura" aria-hidden="true" />
++    {mode === 'charging' ? (
++      <div className="now-rivian-charge-fx" aria-hidden="true">
++        <div className="now-charge-ripple" />
++        <div className="now-charge-ripple r2" />
++        <div className="now-charge-ripple r3 now-desk-only" />
++        <div className="now-pack-bar-glow now-desk-only" />
++        <div className="now-energy-dot d1" />
++        <div className="now-energy-dot d2" />
++        <div className="now-energy-dot d3" />
++        <div className="now-rise-dot p1 now-desk-only" />
++        <div className="now-rise-dot p2 now-desk-only" />
++        <div className="now-rise-dot p3 now-desk-only" />
++        <div className="now-rise-dot p4 now-desk-only" />
++        <div className="now-rise-dot p5 now-desk-only" />
++        <div className="now-rise-dot p6 now-desk-only" />
++      </div>
++    ) : null}
++    {mode === 'driving' ? (
++      <>
++        <div className="now-road-fx-vert" aria-hidden="true">
++          <svg className="now-phone-headlight-svg" viewBox="0 0 393 420" preserveAspectRatio="xMaxYMin slice" fill="none">
++            <defs>
++              <linearGradient id="now-ph-beam-grad" x1="0" y1="120" x2="0" y2="395" gradientUnits="userSpaceOnUse">
++                <stop offset="0%" stopColor="#e8f9ff" stopOpacity="0.28" />
++                <stop offset="35%" stopColor="#d2f0ff" stopOpacity="0.13" />
++                <stop offset="75%" stopColor="#b8e4ff" stopOpacity="0.035" />
++                <stop offset="100%" stopColor="#b8e4ff" stopOpacity="0" />
++              </linearGradient>
++              <filter id="now-ph-beam-blur" x="-60%" y="-20%" width="220%" height="160%">
++                <feGaussianBlur stdDeviation="22" />
++              </filter>
++            </defs>
++            <g filter="url(#now-ph-beam-blur)">
++              <polygon points="274,122 294,122 232,395 130,395" fill="url(#now-ph-beam-grad)" />
++              <polygon points="346,122 366,122 424,395 322,395" fill="url(#now-ph-beam-grad)" />
++            </g>
++          </svg>
++          <div className="now-road-lane-v v1" />
++          <div className="now-road-lane-v v2" />
++        </div>
++        <div className="now-desktop-drive-fx" aria-hidden="true">
++          <svg className="now-desktop-drive-svg" viewBox="0 0 960 320" preserveAspectRatio="none" fill="none">
++            <defs>
++              <linearGradient id="now-dk-beam-grad" x1="560" y1="170" x2="40" y2="170" gradientUnits="userSpaceOnUse">
++                <stop offset="0%" stopColor="#e8f9ff" stopOpacity="0.28" />
++                <stop offset="38%" stopColor="#cdeeff" stopOpacity="0.12" />
++                <stop offset="100%" stopColor="#b8e4ff" stopOpacity="0" />
++              </linearGradient>
++              <filter id="now-dk-beam-blur" x="-20%" y="-60%" width="140%" height="220%">
++                <feGaussianBlur stdDeviation="24" />
++              </filter>
++            </defs>
++            <polygon points="560,152 560,188 40,290 40,56" fill="url(#now-dk-beam-grad)" filter="url(#now-dk-beam-blur)" />
++            <line className="now-slip-streak" x1="120" y1="88" x2="290" y2="88" stroke="rgba(245,247,250,0.22)" strokeWidth="1.5" strokeLinecap="round" />
++            <line className="now-slip-streak s2" x1="200" y1="138" x2="360" y2="138" stroke="rgba(245,247,250,0.18)" strokeWidth="1.5" strokeLinecap="round" />
++            <line className="now-slip-streak s3" x1="80" y1="210" x2="250" y2="210" stroke="rgba(245,247,250,0.16)" strokeWidth="1.5" strokeLinecap="round" />
++          </svg>
++        </div>
++        <div className="now-desktop-road-wrap" aria-hidden="true">
++          <div className="now-desktop-road-line l1" />
++          <div className="now-desktop-road-line l2" />
++        </div>
++      </>
++    ) : null}
++    <div className="now-hero-top-wrap">
++      <div className="now-macro-car-frame">
++        <img className="now-macro-car-img" src={r2OverheadUrl} alt="" aria-hidden="true" draggable={false} />
++      </div>
++    </div>
++    <div className="now-hero-desktop-side">
++      <img className="now-desktop-side-img" src={r2SideUrl} alt={`Rivian ${vehicle.model ?? 'R2'}`} draggable={false} />
++    </div>
+     {children}
+   </div>;
+ }
+diff --git a/apps/web/src/features/now/NowView.test.tsx b/apps/web/src/features/now/NowView.test.tsx
+index 2f2fcd4..796c538 100644
+--- a/apps/web/src/features/now/NowView.test.tsx
++++ b/apps/web/src/features/now/NowView.test.tsx
+@@ -206,40 +206,14 @@ describe('Now page, parked', () => {
+   });
+ });
+ 
+-describe('Now car turn', () => {
+-  it('never shows the bundled R1S turn for an R2 without owner images: a neutral placeholder instead', async () => {
++describe('Now R2 studio stage', () => {
++  it('renders the edge-to-edge R2 top-down phone and side-profile desktop studio assets without drag-to-orbit', async () => {
+     const { container } = renderNow();
+-    expect(await screen.findByRole('img', { name: 'Your car image is not available yet' })).toBeInTheDocument();
++    await waitFor(() => expect(container.querySelector('.now-studio')).not.toBeNull());
++    expect(container.querySelector('img.now-macro-car-img')).not.toBeNull();
++    expect(container.querySelector('img.now-desktop-side-img')).not.toBeNull();
+     expect(screen.queryByRole('slider')).toBeNull();
+     expect(container.querySelector('.r-orbit-poster, canvas')).toBeNull();
+-    expect(screen.queryByRole('button', { name: /Front|Side|Replay|Reset/ })).toBeNull();
+-  });
+-
+-  it('turns through the owner angle images when the server has them', async () => {
+-    mocks.images = ownerImages;
+-    const { container } = renderNow();
+-    await waitFor(() => expect(container.querySelectorAll('img.r-orbit-angle').length).toBe(4));
+-    const slider = screen.getByRole('slider');
+-    expect(slider).toHaveAttribute('aria-valuetext', 'Side');
+-    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+-    expect(slider).not.toHaveAttribute('aria-valuetext', 'Side');
+-  });
+-  it('shows the loading placeholder, not the bundled turn, while the server image mirror is still filling', async () => {
+-    mocks.images = { ...ownerImages, cache: { status: 'repairing' } };
+-    const { container } = renderNow();
+-    await act(async () => {});
+-    expect(screen.getByRole('img', { name: 'Loading your car' })).toBeInTheDocument();
+-    expect(screen.queryByRole('slider', { name: ORBIT_LABEL })).toBeNull();
+-    expect(container.querySelectorAll('img.r-orbit-angle, .r-orbit-poster')).toHaveLength(0);
+-  });
+-
+-  it('shows the owner images kept from an earlier visit at once, before the server answers', async () => {
+-    localStorage.setItem('r-owner-images:v1:owner-vehicle', JSON.stringify(ownerImages));
+-    mocks.images = new Promise(() => {});
+-    const { container } = renderNow();
+-    await waitFor(() => expect(container.querySelectorAll('img.r-orbit-angle, .r-orbit-stage').length).toBeGreaterThan(0));
+-    expect(screen.queryByRole('img', { name: 'Loading your car' })).toBeNull();
+-    expect(container.querySelector('.r-orbit-poster, canvas')).toBeNull();
+   });
+ });
+ 
+diff --git a/apps/web/src/features/now/NowView.tsx b/apps/web/src/features/now/NowView.tsx
+index c6a139d..6452666 100644
+--- a/apps/web/src/features/now/NowView.tsx
++++ b/apps/web/src/features/now/NowView.tsx
+@@ -5,6 +5,7 @@ import {
+ } from '@panda/hooks';
+ import { vehicleReading } from '../r-experience/readings';
+ import { EmptyCard, NowSetupChecklist, NowSkeleton } from './NowEmpty';
++import { useVehiclePaintTheme } from '../r-experience/vehiclePaintTheme';
+ import { NowLiveCharging, NowLiveDriving } from './NowLive';
+ import { BatteryCard, NowHeader, NowLatest, NowMonth, NowStage, NowTiles, NowWeek, type ChipState } from './NowParts';
+ import {
+@@ -30,6 +31,7 @@ function useVisitWindows() {
+  */
+ export function NowView({ vehicle, vehicleControl }: { vehicle: Vehicle; vehicleControl?: React.ReactNode }) {
+   const animate = useMotionAllowed();
++  useVehiclePaintTheme(vehicle.color);
+   const { now, from, to } = useVisitWindows();
+   const clockNow = useClock(true, 30_000);
+   const snapshot = useCurrentVehicleStatus(vehicle.id);
+diff --git a/apps/web/src/features/now/now.css b/apps/web/src/features/now/now.css
+index d9b36bf..7eece60 100644
+--- a/apps/web/src/features/now/now.css
++++ b/apps/web/src/features/now/now.css
+@@ -62,11 +62,91 @@
+ .now-ctitle { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; font-size: 15px; }
+ .now-ctitle b { font-weight: 650; }
+ 
+-/* car stage */
+-.now-stage { position: relative; margin: 4px -20px 0; background: radial-gradient(120% 90% at 50% 70%, var(--now-s2) 0%, var(--rm-bg-page) 100%); border-radius: 0 0 28px 28px; overflow: hidden; padding-bottom: 6px; }
++/* car stage: Edge-to-edge Catalina Glow Studio (Phone = top-down overhead, Desktop = dramatic right-cropped side profile) */
++.now[data-activity="charging"] {
++  --r-glow-a: rgba(28, 212, 142, 0.42);
++  --r-glow-b: rgba(14, 106, 76, 0.22);
++}
++.now-stage {
++  position: relative; margin: 4px -20px 0;
++  background: radial-gradient(110% 76% at 85% 24%, var(--r-glow-a) 0%, var(--r-glow-b) 44%, transparent 82%);
++  border-radius: 0 0 28px 28px; overflow: hidden; padding-bottom: 6px;
++}
++.now-studio {
++  height: 310px; padding: 0; border-radius: 0;
++  display: flex; align-items: flex-start; justify-content: flex-end;
++  overflow: hidden; background: transparent;
++}
++.now-studio-aura {
++  position: absolute; width: 240px; height: 240px; top: 18px; right: -20px; border-radius: 50%;
++  background: radial-gradient(closest-side, var(--r-glow-a), transparent 72%);
++  filter: blur(36px); opacity: 0.72; pointer-events: none; z-index: 0;
++}
++.now-studio[data-mode="charging"] .now-studio-aura {
++  background: radial-gradient(closest-side, rgba(52, 211, 153, 0.50), rgba(25, 158, 112, 0.18) 58%, transparent 80%);
++  animation: now-pack-breathe 2.8s ease-in-out infinite;
++}
++@keyframes now-pack-breathe { 0%, 100% { opacity: 0.52; } 50% { opacity: 0.94; } }
++
++.now-rivian-charge-fx { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
++.now-charge-ripple {
++  position: absolute; right: 20px; top: 96px; width: 140px; height: 180px; border-radius: 50%;
++  border: 1.5px solid rgba(52, 211, 153, 0.42);
++  box-shadow: 0 0 18px rgba(52, 211, 153, 0.18);
++  transform: translate(0, -50%) scale(0.75);
++  animation: now-pack-ripple 3.2s cubic-bezier(.16, .65, .3, 1) infinite;
++}
++.now-charge-ripple.r2 { animation-delay: 1.6s; }
++@keyframes now-pack-ripple {
++  0% { transform: translate(0, -50%) scale(0.68); opacity: 0; }
++  18% { opacity: 0.46; }
++  100% { transform: translate(0, -50%) scale(1.62); opacity: 0; }
++}
++.now-energy-dot {
++  position: absolute; right: 71px; top: 270px; width: 5px; height: 5px; border-radius: 50%;
++  background: #6ee7b7; box-shadow: 0 0 10px 2px rgba(52, 211, 153, 0.85);
++  opacity: 0; animation: now-energy-inflow 2.4s cubic-bezier(.25, .6, .4, 1) infinite;
++}
++.now-energy-dot.d1 { margin-right: 22px; animation-delay: 0s; }
++.now-energy-dot.d2 { margin-right: 0; animation-delay: 0.8s; }
++.now-energy-dot.d3 { margin-right: -22px; animation-delay: 1.6s; }
++@keyframes now-energy-inflow {
++  0% { transform: translateY(0) scale(0.7); opacity: 0; }
++  20% { opacity: 0.92; }
++  85% { opacity: 0.55; }
++  100% { transform: translateY(-190px) scale(0.35); opacity: 0; }
++}
++
++.now-desk-only { display: none; }
++.now-road-fx-vert {
++  position: absolute; inset: 0; z-index: 1; pointer-events: none;
++  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 18%, black 76%, transparent 100%);
++  mask-image: linear-gradient(to bottom, transparent 0%, black 18%, black 76%, transparent 100%);
++}
++.now-phone-headlight-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
++.now-road-lane-v {
++  position: absolute; top: 0; bottom: 0; width: 1px;
++  background: repeating-linear-gradient(to bottom, rgba(245, 247, 250, 0.22) 0 28px, transparent 28px 66px);
++  background-size: 1px 66px; animation: now-road-scroll-v 0.68s linear infinite;
++}
++.now-road-lane-v.v1 { right: 174px; opacity: 0.42; }
++.now-road-lane-v.v2 { right: 8px; opacity: 0.42; }
++@keyframes now-road-scroll-v { from { background-position: 0 66px; } to { background-position: 0 0; } }
++
++.now-hero-top-wrap { position: relative; z-index: 3; width: 100%; height: 100%; display: flex; align-items: flex-start; justify-content: flex-end; }
++.now-macro-car-frame { position: relative; z-index: 3; height: 390px; aspect-ratio: 514 / 1050; margin-top: -120px; margin-right: -20px; }
++.now-macro-car-img {
++  width: 100%; height: 100%; display: block; object-fit: contain; transform: rotate(180deg);
++  filter: var(--r-car-filter, none) drop-shadow(0 28px 36px rgba(0, 0, 0, 0.55));
++  transition: filter .35s var(--now-ease);
++}
++.now-studio[data-mode="driving"] .now-macro-car-frame { animation: now-glide-v 2.4s ease-in-out infinite; }
++@keyframes now-glide-v { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
++
++.now-hero-desktop-side, .now-desktop-drive-fx, .now-desktop-road-wrap { display: none; }
+ .now-stage[data-mode="charging"] .r-orbit-floor { background: radial-gradient(closest-side, color-mix(in srgb, var(--now-other) 55%, transparent), transparent); animation: now-glow 2.2s ease-in-out infinite; filter: blur(6px); }
+ @keyframes now-glow { 50% { opacity: .45; transform: scaleX(.9); } }
+-.now-flow { position: absolute; left: 6%; right: 6%; bottom: 13%; height: 2px; pointer-events: none; }
++.now-flow { position: absolute; left: 6%; right: 6%; bottom: 13%; height: 2px; pointer-events: none; z-index: 4; }
+ .now-flow i { position: absolute; top: 0; width: 26%; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--now-other), transparent); animation: now-flowx 1.8s linear infinite; }
+ .now-flow i:nth-child(2) { animation-delay: .6s; } .now-flow i:nth-child(3) { animation-delay: 1.2s; }
+ @keyframes now-flowx { from { left: -26%; opacity: 0; } 20% { opacity: 1; } to { left: 100%; opacity: 0; } }
+@@ -196,6 +276,83 @@
+   .now-top h1 { font-size: 30px; }
+   .now-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 28px; align-items: start; margin-top: 8px; }
+   .now-stage { margin: 0; border-radius: 28px; border: 1px solid var(--now-line); }
++  .now-studio {
++    height: 310px; border: 0; border-radius: 28px; background: transparent;
++    justify-content: flex-end; align-items: center; overflow: visible;
++  }
++  .now-hero-top-wrap, .now-road-fx-vert { display: none; }
++  .now-desk-only { display: block; }
++  .now-studio-aura {
++    width: 520px; height: 200px; top: 58%; right: -40px; transform: translateY(-50%); filter: blur(52px);
++  }
++  .now-hero-desktop-side {
++    display: flex; position: relative; z-index: 3; width: 640px; max-width: none; margin-right: -110px;
++    align-items: center; justify-content: center;
++  }
++  .now-desktop-side-img {
++    width: 100%; height: auto; display: block; transform: scaleX(-1);
++    filter: var(--r-car-filter, none) drop-shadow(0 32px 28px rgba(0, 0, 0, 0.56));
++    transition: filter .35s var(--now-ease);
++  }
++  .now-studio[data-mode="driving"] .now-desktop-side-img { animation: now-side-glide 2.0s ease-in-out infinite; }
++  @keyframes now-side-glide { 0%, 100% { transform: scaleX(-1) translateY(0); } 50% { transform: scaleX(-1) translateY(-2.5px); } }
++  .now-desktop-drive-fx { display: block; position: absolute; left: -120px; right: -42px; inset-block: 0; z-index: 1; pointer-events: none; }
++  .now-desktop-drive-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
++  .now-slip-streak { animation: now-slipstream 1.15s linear infinite; }
++  .now-slip-streak.s2 { animation-delay: -0.4s; animation-duration: 0.92s; }
++  .now-slip-streak.s3 { animation-delay: -0.78s; animation-duration: 1.32s; }
++  @keyframes now-slipstream { 0% { transform: translateX(-160px); opacity: 0; } 20% { opacity: 0.55; } 80% { opacity: 0.45; } 100% { transform: translateX(480px); opacity: 0; } }
++  .now-desktop-road-wrap {
++    display: block; position: absolute; left: -120px; right: -42px; bottom: 22%; height: 32px; z-index: 2; pointer-events: none;
++    -webkit-mask-image: linear-gradient(to right, transparent 0%, black 16%, black 92%, transparent 100%);
++    mask-image: linear-gradient(to right, transparent 0%, black 16%, black 92%, transparent 100%);
++  }
++  .now-desktop-road-line {
++    position: absolute; left: 0; right: 0; height: 1.5px;
++    background: repeating-linear-gradient(to right, rgba(245, 247, 250, 0.30) 0 42px, transparent 42px 92px);
++    background-size: 92px 1.5px; animation: now-desktop-road 0.52s linear infinite;
++  }
++  .now-desktop-road-line.l1 { top: 4px; opacity: 0.65; }
++  .now-desktop-road-line.l2 {
++    bottom: 2px; height: 2px; opacity: 0.42; background-size: 138px 2px;
++    background-image: repeating-linear-gradient(to right, rgba(245, 247, 250, 0.28) 0 56px, transparent 56px 138px);
++    animation-duration: 0.36s;
++  }
++  @keyframes now-desktop-road { from { background-position: 0 0; } to { background-position: 92px 0; } }
++  .now-rivian-charge-fx .now-charge-ripple {
++    left: auto; right: -40px; top: 64%; width: 480px; height: 108px;
++    transform: translate(0, -50%) scale(0.76);
++    animation: now-pack-ripple-wide 3.6s cubic-bezier(.16, .65, .3, 1) infinite;
++  }
++  .now-rivian-charge-fx .now-charge-ripple.r2 { animation-delay: 1.2s; }
++  .now-rivian-charge-fx .now-charge-ripple.r3 { animation-delay: 2.4s; }
++  @keyframes now-pack-ripple-wide {
++    0% { transform: translate(0, -50%) scale(0.70); opacity: 0; }
++    18% { opacity: 0.48; }
++    100% { transform: translate(0, -50%) scale(1.48); opacity: 0; }
++  }
++  .now-pack-bar-glow {
++    position: absolute; right: 20px; top: 62%; width: 320px; height: 14px; border-radius: 999px;
++    background: linear-gradient(to right, rgba(52, 211, 153, 0.12), rgba(52, 211, 153, 0.65), rgba(52, 211, 153, 0.12));
++    filter: blur(12px); animation: now-pack-breathe 2.2s ease-in-out infinite;
++  }
++  .now-rise-dot {
++    position: absolute; top: 68%; width: 5px; height: 5px; border-radius: 50%;
++    background: #6ee7b7; box-shadow: 0 0 12px 3px rgba(52, 211, 153, 0.85);
++    opacity: 0; animation: now-pack-rise 2.4s cubic-bezier(.25, .6, .4, 1) infinite;
++  }
++  .now-rise-dot.p1 { right: 320px; animation-delay: 0s; }
++  .now-rise-dot.p2 { right: 265px; animation-delay: 0.45s; }
++  .now-rise-dot.p3 { right: 210px; animation-delay: 0.9s; }
++  .now-rise-dot.p4 { right: 155px; animation-delay: 1.35s; }
++  .now-rise-dot.p5 { right: 100px; animation-delay: 1.8s; }
++  .now-rise-dot.p6 { right: 45px; animation-delay: 2.1s; }
++  @keyframes now-pack-rise {
++    0% { transform: translateY(14px) scale(0.6); opacity: 0; }
++    25% { opacity: 0.95; }
++    85% { opacity: 0.55; }
++    100% { transform: translateY(-64px) scale(0.35); opacity: 0; }
++  }
+   .now-side > .now-h2:first-child { margin-top: 0; }
+   .now-more3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+   .now-map-empty { height: 360px; }
+diff --git a/apps/web/src/features/r-experience/RExperienceRoot.tsx b/apps/web/src/features/r-experience/RExperienceRoot.tsx
+index 1d2511b..309a358 100644
+--- a/apps/web/src/features/r-experience/RExperienceRoot.tsx
++++ b/apps/web/src/features/r-experience/RExperienceRoot.tsx
+@@ -3,12 +3,14 @@ import { DataPaletteProvider, type DataPaletteOverride } from '@panda/ui/hooks';
+ import { WidgetPresentationProvider } from '@panda/dashboards';
+ import { RDashboardVehicle } from './RDashboardVehicle';
+ import { attachRDocument } from './browserBindings';
++import { useVehiclePaintTheme } from './vehiclePaintTheme';
+ import './r-experience.css';
+ 
+ const widgetPresentations = { 'custom:overview.vehicle': RDashboardVehicle };
+ 
+ export function RExperienceRoot({ children }: { children: React.ReactNode }) {
+   const [dataPalette, setDataPalette] = React.useState<DataPaletteOverride>({ palette: 'rad' });
++  useVehiclePaintTheme();
+   React.useLayoutEffect(() => {
+     const documentBinding = attachRDocument();
+     setDataPalette(documentBinding.palette);
+diff --git a/apps/web/src/features/r-experience/RVehicleHealth.tsx b/apps/web/src/features/r-experience/RVehicleHealth.tsx
+index f1863ab..15bcc1c 100644
+--- a/apps/web/src/features/r-experience/RVehicleHealth.tsx
++++ b/apps/web/src/features/r-experience/RVehicleHealth.tsx
+@@ -46,6 +46,7 @@ import { RVehicleTurn } from './RVehicleOrbit';
+ import { RVehicleOverhead } from './RVehicleOverhead';
+ import { vehicleReading } from './readings';
+ import { vehicleLockReading } from './vehicleLockReading';
++import { useVehiclePaintTheme } from './vehiclePaintTheme';
+ import './r-health.css';
+ 
+ const DAY_MS = 24 * 60 * 60 * 1000;
+@@ -102,6 +103,7 @@ export function RVehicleHealth() {
+ }
+ 
+ function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHealth | undefined }) {
++  useVehiclePaintTheme(vehicle.color);
+   const { data: status } = useCurrentVehicleStatus(vehicle.id);
+   const tripGaps = useTripGaps(vehicle.id);
+   const degradation = useDegradation(vehicle.id);
+@@ -139,26 +141,23 @@ function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHeal
+         </p>
+       ) : null}
+ 
++      <dl className="r-car-spec r-car-spec-top">
++        <div><dt>Odometer</dt><dd>{odometer === null ? 'Not reported' : formatMiles(odometer)}</dd></div>
++        <div><dt>Software</dt><dd>{software.current ?? 'Not reported'}</dd></div>
++        <div><dt>Charge limit</dt><dd>{limit === null ? 'Not reported' : formatPercent(limit)}</dd></div>
++        <div>
++          <dt>Battery health</dt>
++          <dd>
++            {batteryHealth === null ? 'Not reported' : formatPercent(batteryHealth, 1)}
++            {coldCap ? (
++              <small className="r-car-spec-sub"> · {formatNumber(coldCap.todayKwh, 1)} kWh cold</small>
++            ) : null}
++          </dd>
++        </div>
++      </dl>
++
+       <div className="r-car-grid">
+         <div className="r-car-column">
+-          <div className="r-car-turn">
+-            <RVehicleTurn vehicle={vehicle} label="Turn the car. Drag it, or use the left and right arrow keys." />
+-          </div>
+-          <dl className="r-car-spec">
+-            <div><dt>Odometer</dt><dd>{odometer === null ? 'Not reported' : formatMiles(odometer)}</dd></div>
+-            <div><dt>Software</dt><dd>{software.current ?? 'Not reported'}</dd></div>
+-            <div><dt>Charge limit</dt><dd>{limit === null ? 'Not reported' : formatPercent(limit)}</dd></div>
+-            <div>
+-              <dt>Battery health</dt>
+-              <dd>
+-                {batteryHealth === null ? 'Not reported' : formatPercent(batteryHealth, 1)}
+-                {coldCap ? (
+-                  <small className="r-car-spec-sub"> · {formatNumber(coldCap.todayKwh, 1)} kWh cold</small>
+-                ) : null}
+-              </dd>
+-            </div>
+-          </dl>
+-
+           <section className="r-car-section" aria-labelledby="r-car-tires">
+             <h2 id="r-car-tires">Tires</h2>
+             <TiresTopDown
+@@ -178,6 +177,13 @@ function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHeal
+             />
+           ) : null}
+ 
++          <details className="r-car-turn-disclosure">
++            <summary>360° interactive turn view</summary>
++            <div className="r-car-turn">
++              <RVehicleTurn vehicle={vehicle} label="Turn the car. Drag it, or use the left and right arrow keys." />
++            </div>
++          </details>
++
+           <section className="r-car-section" aria-labelledby="r-car-closures">
+             <h2 id="r-car-closures">Closures</h2>
+             <ul className="r-car-closures">
+@@ -268,26 +274,6 @@ function TiresTopDown({ vehicle, tires, targetPsi, tireHistory, onSelectTire }:
+   onSelectTire: (position: TireReading['position']) => void;
+ }) {
+   const byPosition = Object.fromEntries(tires.map(tire => [tire.position, tire])) as Record<TireReading['position'], TireReading>;
+-  const tire = (position: TireReading['position']) => {
+-    const reading = byPosition[position];
+-    const { value, unit } = pressureParts(reading.psi);
+-    const leak = tireHistory?.summary[position]?.slow_leak ?? false;
+-    return (
+-      <button
+-        type="button"
+-        className="r-car-tire r-car-tire-btn"
+-        data-tone={leak ? 'warning' : reading.tone}
+-        onClick={() => onSelectTire(position)}
+-      >
+-        <span className="r-car-tire-head">
+-          {reading.label}
+-          {leak ? <i className="r-car-leak-dot" aria-label="Slow leak trend" /> : null}
+-        </span>
+-        <strong>{value}{unit ? <small> {unit}</small> : null}</strong>
+-        <span>{leak ? 'Trending down' : reading.note}</span>
+-      </button>
+-    );
+-  };
+   const wheel = (position: TireReading['position'], tone: TireReading['tone']) => {
+     if (tireHistory?.summary[position]?.slow_leak) return 'warn';
+     return tone === 'success' ? 'good' : tone === 'neutral' ? 'none' : 'warn';
+@@ -303,15 +289,33 @@ function TiresTopDown({ vehicle, tires, targetPsi, tireHistory, onSelectTire }:
+     </svg>
+   );
+   return (
+-    <div className="r-car-card r-car-pad">
+-      <div className="r-car-topdown">
+-        <div className="r-car-tcol">{tire('fl')}{tire('rl')}</div>
+-        <div className="r-car-overhead-wrap">
++    <div className="r-car-schematic-card">
++      <div className="r-car-schematic-stage">
++        <div className="r-car-schematic-glow" aria-hidden="true" />
++        <div className="r-car-schematic-frame">
+           <RVehicleOverhead vehicle={vehicle} fallback={svgFallback} />
++          {(['fl', 'fr', 'rl', 'rr'] as const).map((position) => {
++            const reading = byPosition[position];
++            const { value, unit } = pressureParts(reading.psi);
++            const leak = tireHistory?.summary[position]?.slow_leak ?? false;
++            return (
++              <button
++                key={position}
++                type="button"
++                className={`r-tire-pin r-tp-${position}`}
++                data-tone={leak ? 'warning' : reading.tone}
++                aria-label={`${reading.label} tire ${value}${unit ? ` ${unit}` : ''}${leak ? ', trending down' : ''}`}
++                onClick={() => onSelectTire(position)}
++              >
++                <span className="r-tire-pin-dot" aria-hidden="true" />
++                <strong className="num">{value}</strong>
++                <small>{reading.label.replace('Front ', 'F').replace('Rear ', 'R').replace('left', 'L').replace('right', 'R')}</small>
++              </button>
++            );
++          })}
+         </div>
+-        <div className="r-car-tcol">{tire('fr')}{tire('rr')}</div>
+       </div>
+-      <p className="r-car-note">
++      <p className="r-car-note" style={{ textAlign: 'center' }}>
+         Target {targetPsi} psi
+         {tireHistory?.summary?.uniform_cold_drop ? ' · Cold weather drop across all 4 tires' : ''}
+         {' · Tap a tire for 14-day trend'}
+diff --git a/apps/web/src/features/r-experience/RVehicleOverhead.tsx b/apps/web/src/features/r-experience/RVehicleOverhead.tsx
+index bc8ddec..41541d1 100644
+--- a/apps/web/src/features/r-experience/RVehicleOverhead.tsx
++++ b/apps/web/src/features/r-experience/RVehicleOverhead.tsx
+@@ -11,6 +11,7 @@ import {
+   useVehicleArtwork,
+ } from '@panda/hooks';
+ import { useDocumentTheme } from '@panda/ui/hooks';
++import r2OverheadUrl from './assets/r2-overhead.webp';
+ 
+ export interface RVehicleOverheadProps {
+   vehicle: Pick<Vehicle, 'id' | 'model' | 'images'>;
+@@ -19,7 +20,8 @@ export interface RVehicleOverheadProps {
+ 
+ /**
+  * Renders the owner's actual top-down Rivian overhead PNG (theme-aware) inside Tires,
+- * falling back seamlessly to the generic SVG body outline whenever unavailable.
++ * falling back to the bundled crisp R2 studio overhead render for R2 models, and finally
++ * to the generic SVG body outline.
+  */
+ export function RVehicleOverhead({ vehicle, fallback }: RVehicleOverheadProps) {
+   const dark = useDocumentTheme();
+@@ -41,12 +43,24 @@ export function RVehicleOverhead({ vehicle, fallback }: RVehicleOverheadProps) {
+   const artwork = resolveVehicleArtwork(sourceList, vehicle.model, 'overview');
+   const overheadUrl = dark ? (artwork.dark ?? artwork.light) : (artwork.light ?? artwork.dark);
+   const loaded = useVehicleArtwork(overheadUrl);
++  const isR2 = /r2/i.test(vehicle.model ?? '');
+ 
+   React.useEffect(() => {
+     setFailed(false);
+   }, [overheadUrl]);
+ 
+   if (!overheadUrl || failed || loaded.isError || !loaded.src) {
++    if (isR2) {
++      return (
++        <img
++          src={r2OverheadUrl}
++          className="r-car-overhead-img r-car-overhead-studio"
++          alt=""
++          aria-hidden="true"
++          draggable={false}
++        />
++      );
++    }
+     return <>{fallback}</>;
+   }
+ 
+diff --git a/apps/web/src/features/r-experience/assets/r2-overhead.webp b/apps/web/src/features/r-experience/assets/r2-overhead.webp
+new file mode 100644
+index 0000000..7e44845
+Binary files /dev/null and b/apps/web/src/features/r-experience/assets/r2-overhead.webp differ
+diff --git a/apps/web/src/features/r-experience/assets/r2-side.webp b/apps/web/src/features/r-experience/assets/r2-side.webp
+new file mode 100644
+index 0000000..423cbe8
+Binary files /dev/null and b/apps/web/src/features/r-experience/assets/r2-side.webp differ
+diff --git a/apps/web/src/features/r-experience/r-experience.css b/apps/web/src/features/r-experience/r-experience.css
+index d3881d8..eb1c5cd 100644
+--- a/apps/web/src/features/r-experience/r-experience.css
++++ b/apps/web/src/features/r-experience/r-experience.css
+@@ -11,6 +11,15 @@
+   font-family: 'Inter', ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+   font-feature-settings: "cv11", "ss01";
+   --r-ease: cubic-bezier(.2,.8,.2,1); --r-radius: 18px; --r-radius-sm: 12px; --r-gutter: 16px;
++  --r-glow-a: rgba(46, 132, 144, 0.42);
++  --r-glow-b: rgba(24, 72, 86, 0.24);
++  --r-glow-c: rgba(12, 28, 36, 0.12);
++  --r-car-filter: none;
++}
++.r-app {
++  background:
++    radial-gradient(110% 420px at 80% -40px, var(--r-glow-a) 0%, var(--r-glow-b) 42%, transparent 78%),
++    linear-gradient(to bottom, var(--r-glow-c) 0px, transparent 420px, var(--r-bg) 680px);
+ }
+ .r-num, .r-experience .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum", "cv11", "ss01"; }
+ .r-muted { color: var(--r-t3); }
+diff --git a/apps/web/src/features/r-experience/r-health.css b/apps/web/src/features/r-experience/r-health.css
+index 1ffb800..47d33ea 100644
+--- a/apps/web/src/features/r-experience/r-health.css
++++ b/apps/web/src/features/r-experience/r-health.css
+@@ -20,17 +20,54 @@
+ .r-car-turn .r-orbit-hidden { visibility: hidden; }
+ .r-car-turn .r-orbit-stage:focus-visible { outline: 2px solid var(--rm-border-accent); outline-offset: -4px; border-radius: 18px; }
+ 
+-/* Spec grid: odometer, software, charge limit, battery health. */
+-.r-car-spec { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin-top: 12px; overflow: hidden; border: 1px solid var(--rm-border-default); border-radius: 18px; background: var(--rm-border-default); }
+-.r-car-spec > div { min-width: 0; padding: 14px; background: var(--rm-bg-surface); }
+-.r-car-spec dt { color: var(--rm-text-tertiary); font-size: 12.5px; font-weight: 500; }
+-.r-car-spec dd { margin-top: 3px; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
++/* Spec grid: borderless floating 4-metric strip above the car schematic. */
++.r-car-spec { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 22px; margin-top: 12px; padding: 14px 0; border-top: 1px solid var(--rm-border-default); border-bottom: 1px solid var(--rm-border-default); background: transparent; }
++.r-car-spec-top { margin: 4px 0 8px; }
++@media (min-width: 960px) { .r-car-spec-top { grid-template-columns: repeat(4, 1fr); gap: 28px; padding: 16px 0; } }
++.r-car-spec > div { min-width: 0; padding: 0; background: transparent; }
++.r-car-spec dt { color: var(--rm-text-tertiary); font-size: 11.5px; font-weight: 500; }
++.r-car-spec dd { margin-top: 3px; font-size: 20px; font-weight: 740; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+ .r-car-spec-sub { font-size: 12px; font-weight: 500; color: var(--rm-text-tertiary); }
+ 
+-/* Tires: top-down drawing between the left and right wheels. */
+-.r-car-topdown { display: grid; grid-template-columns: 1fr minmax(76px, 118px) 1fr; align-items: center; gap: 10px; }
+-.r-car-overhead-wrap { display: grid; place-items: center; width: 100%; }
+-.r-car-overhead-img { width: 100%; max-height: 240px; height: auto; object-fit: contain; filter: drop-shadow(0 12px 24px rgba(0, 0, 0, .35)); pointer-events: none; }
++/* Crisp overhead schematic with exact-tire pressure pills */
++.r-car-schematic-card { padding: 8px 0 4px; }
++.r-car-schematic-stage { position: relative; display: flex; justify-content: center; align-items: center; padding: 8px 0 4px; }
++.r-car-schematic-glow {
++  position: absolute; top: 8%; width: 260px; height: 360px; border-radius: 50%;
++  background: radial-gradient(closest-side, var(--r-glow-a, rgba(46,132,144,0.42)), transparent 76%);
++  filter: blur(36px); opacity: 0.62; pointer-events: none;
++}
++.r-car-schematic-frame { position: relative; height: 390px; aspect-ratio: 514 / 1050; z-index: 2; }
++@media (min-width: 960px) { .r-car-schematic-frame { height: 452px; } }
++.r-car-overhead-img { width: 100%; height: 100%; display: block; object-fit: contain; filter: drop-shadow(0 24px 32px rgba(0, 0, 0, .45)); pointer-events: none; }
++.r-car-overhead-studio { filter: var(--r-car-filter, none) drop-shadow(0 24px 32px rgba(0, 0, 0, .45)); transition: filter .35s ease; }
++
++.r-tire-pin {
++  position: absolute; z-index: 6; display: inline-flex; align-items: center; gap: 5px;
++  padding: 6px 10px; border-radius: 999px;
++  background: color-mix(in srgb, var(--rm-bg-surface) 78%, transparent);
++  border: 1px solid var(--rm-border-strong);
++  backdrop-filter: blur(16px) saturate(1.5); -webkit-backdrop-filter: blur(16px) saturate(1.5);
++  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
++  color: var(--rm-text-primary); white-space: nowrap; cursor: pointer;
++  transition: border-color .18s ease, background .18s ease;
++}
++.r-tire-pin:hover, .r-tire-pin:focus-visible { border-color: var(--r-acc); outline: none; }
++.r-tire-pin[data-tone="warning"], .r-tire-pin[data-tone="danger"] { border-color: var(--rm-status-warning); }
++.r-tire-pin-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--rm-status-positive); flex: none; }
++.r-tire-pin[data-tone="warning"] .r-tire-pin-dot, .r-tire-pin[data-tone="danger"] .r-tire-pin-dot { background: var(--rm-status-warning); }
++.r-tire-pin strong { font-size: 13.5px; font-weight: 760; letter-spacing: -.02em; }
++.r-tire-pin small { font-size: 10px; color: var(--rm-text-secondary); font-weight: 600; }
++.r-tp-fl { top: 20.5%; left: 6.4%; transform: translate(-50%, -50%); }
++.r-tp-fr { top: 20.5%; left: 93.4%; transform: translate(-50%, -50%); }
++.r-tp-rl { top: 79.5%; left: 6.4%; transform: translate(-50%, -50%); }
++.r-tp-rr { top: 79.5%; left: 93.4%; transform: translate(-50%, -50%); }
++
++.r-car-turn-disclosure { margin-top: 12px; border: 1px solid var(--rm-border-default); border-radius: 16px; background: var(--rm-bg-surface); overflow: hidden; }
++.r-car-turn-disclosure > summary { padding: 12px 16px; font-size: 13px; font-weight: 650; color: var(--rm-text-secondary); cursor: pointer; list-style: none; }
++.r-car-turn-disclosure > summary::-webkit-details-marker { display: none; }
++.r-car-turn-disclosure[open] > summary { border-bottom: 1px solid var(--rm-border-default); }
++.r-car-turn-disclosure .r-car-turn { border: 0; border-radius: 0; }
+ .r-car-tcol { display: grid; gap: 40px; min-width: 0; }
+ .r-car-tire { display: grid; gap: 2px; min-width: 0; padding: 10px 12px; border-radius: 14px; background: var(--rm-bg-elevated); }
+ .r-car-tire > span { color: var(--rm-text-tertiary); font-size: 12px; }
+diff --git a/apps/web/src/features/r-experience/r-settings.css b/apps/web/src/features/r-experience/r-settings.css
+index 8fbbdaf..b518e7d 100644
+--- a/apps/web/src/features/r-experience/r-settings.css
++++ b/apps/web/src/features/r-experience/r-settings.css
+@@ -13,6 +13,48 @@
+ .r-select-all { user-select: all; overflow-wrap: anywhere; }
+ .r-set-grid details > summary b { font-weight: 700; }
+ .r-backups-manage { margin-top: 12px; }
++.r-trow > div:first-child { min-width: 0; }
++.r-seg-inline {
++  display: inline-flex; flex: none; flex-wrap: nowrap; padding: 3px; border-radius: 999px;
++  background: var(--r-s2); border: 1px solid var(--r-line); gap: 2px;
++}
++.r-seg-inline button {
++  border: 0; background: none; padding: 6px 11px; border-radius: 999px;
++  font-size: 12px; font-weight: 600; color: var(--r-t2); white-space: nowrap; cursor: pointer;
++  transition: background .2s var(--r-ease), color .2s var(--r-ease);
++}
++.r-seg-inline button[aria-checked="true"] {
++  background: var(--r-s1); color: var(--r-t1); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
++}
++.r-seg-inline button:disabled { opacity: .55; cursor: not-allowed; }
++.r-swatch-wrap { padding-top: 12px; border-top: 1px solid var(--r-line); }
++.r-swatch-grid {
++  display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px;
++}
++.r-swatch-btn {
++  display: grid; justify-items: center; gap: 7px; padding: 11px 6px; border-radius: 14px;
++  background: color-mix(in srgb, var(--r-s2) 72%, transparent);
++  border: 1.5px solid transparent; font-size: 11.5px; font-weight: 600; color: var(--r-t2);
++  cursor: pointer; transition: border-color .18s var(--r-ease), background .18s var(--r-ease);
++}
++.r-swatch-btn[aria-pressed="true"] {
++  border-color: var(--r-t1); color: var(--r-t1); background: color-mix(in srgb, var(--r-s1) 82%, transparent);
++}
++.r-swatch-dot {
++  width: 28px; height: 28px; border-radius: 50%;
++  box-shadow: inset 0 1px 3px rgba(255,255,255,0.28), 0 4px 12px rgba(0,0,0,0.28);
++}
++.r-map-provider-box {
++  display: grid; gap: 10px; padding: 0 0 14px;
++}
++.r-map-key-form {
++  display: flex; gap: 8px; align-items: center;
++}
++.r-map-key-form input {
++  flex: 1; min-width: 0; height: 36px; border-radius: 10px;
++  border: 1px solid var(--r-line2); background: var(--r-s2);
++  padding: 0 10px; font-size: 13px; color: var(--r-t1);
++}
+ @media (min-width: 960px) {
+   .r-set-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+ }
+diff --git a/apps/web/src/features/r-experience/vehiclePaintTheme.test.ts b/apps/web/src/features/r-experience/vehiclePaintTheme.test.ts
+new file mode 100644
+index 0000000..a5c3b04
+--- /dev/null
++++ b/apps/web/src/features/r-experience/vehiclePaintTheme.test.ts
+@@ -0,0 +1,30 @@
++import { describe, expect, it } from 'vitest';
++import { matchVehiclePaintKey, OFFICIAL_R2_PAINTS } from './vehiclePaintTheme';
++
++describe('Official Rivian R2 paint themes', () => {
++  it('exposes exactly the 8 official Rivian R2 exterior finishes', () => {
++    expect(OFFICIAL_R2_PAINTS.map((p) => p.name)).toEqual([
++      'Catalina Cove',
++      'Esker Silver',
++      'Half Moon Grey',
++      'Glacier White',
++      'Midnight',
++      'Forest Green',
++      'Borealis',
++      'Launch Green',
++    ]);
++  });
++
++  it('maps Rivian API color strings to the matching official R2 key', () => {
++    expect(matchVehiclePaintKey('Catalina Cove')).toBe('catalina');
++    expect(matchVehiclePaintKey('Esker Silver')).toBe('esker');
++    expect(matchVehiclePaintKey('Half Moon Grey')).toBe('halfmoon');
++    expect(matchVehiclePaintKey('Glacier White')).toBe('glacier');
++    expect(matchVehiclePaintKey('Midnight')).toBe('midnight');
++    expect(matchVehiclePaintKey('Forest Green')).toBe('forest');
++    expect(matchVehiclePaintKey('Borealis')).toBe('borealis');
++    expect(matchVehiclePaintKey('Launch Green')).toBe('launch');
++    expect(matchVehiclePaintKey(null)).toBe('catalina');
++    expect(matchVehiclePaintKey('Unknown Finish')).toBe('catalina');
++  });
++});
+diff --git a/apps/web/src/features/r-experience/vehiclePaintTheme.ts b/apps/web/src/features/r-experience/vehiclePaintTheme.ts
+new file mode 100644
+index 0000000..7591968
+--- /dev/null
++++ b/apps/web/src/features/r-experience/vehiclePaintTheme.ts
+@@ -0,0 +1,209 @@
++import React from 'react';
++import { useDocumentTheme } from '@panda/ui/hooks';
++
++export type R2PaintKey =
++  | 'catalina'
++  | 'esker'
++  | 'halfmoon'
++  | 'glacier'
++  | 'midnight'
++  | 'forest'
++  | 'borealis'
++  | 'launch';
++
++export interface R2PaintDefinition {
++  key: R2PaintKey;
++  name: string;
++  swatch: string;
++  carFilter: string;
++  dark: readonly [string, string, string];
++  light: readonly [string, string, string];
++}
++
++/** Official Rivian R2 exterior paint palette (8 finishes). */
++export const OFFICIAL_R2_PAINTS: readonly R2PaintDefinition[] = [
++  {
++    key: 'catalina',
++    name: 'Catalina Cove',
++    swatch: 'linear-gradient(135deg,#3d818e,#1c424b)',
++    carFilter: 'none',
++    dark: ['rgba(46,132,144,0.42)', 'rgba(24,72,86,0.24)', 'rgba(12,28,36,0.12)'],
++    light: ['rgba(62,150,164,0.28)', 'rgba(120,182,192,0.18)', 'rgba(208,224,232,0.12)'],
++  },
++  {
++    key: 'esker',
++    name: 'Esker Silver',
++    swatch: 'linear-gradient(135deg,#d4dbe2,#858f99)',
++    carFilter: 'saturate(0.08) brightness(1.30) contrast(0.96)',
++    dark: ['rgba(164,178,194,0.30)', 'rgba(84,94,106,0.18)', 'rgba(30,36,42,0.11)'],
++    light: ['rgba(154,168,184,0.24)', 'rgba(196,204,214,0.15)', 'rgba(226,232,238,0.10)'],
++  },
++  {
++    key: 'halfmoon',
++    name: 'Half Moon Grey',
++    swatch: 'linear-gradient(135deg,#8a929b,#434950)',
++    carFilter: 'saturate(0.14) brightness(0.96)',
++    dark: ['rgba(108,118,130,0.32)', 'rgba(54,60,68,0.20)', 'rgba(24,28,32,0.11)'],
++    light: ['rgba(118,128,140,0.22)', 'rgba(174,182,192,0.14)', 'rgba(220,225,232,0.10)'],
++  },
++  {
++    key: 'glacier',
++    name: 'Glacier White',
++    swatch: 'linear-gradient(135deg,#f3f6f8,#b4bcc4)',
++    carFilter: 'saturate(0.05) brightness(1.52) contrast(0.92)',
++    dark: ['rgba(186,204,220,0.26)', 'rgba(92,108,124,0.16)', 'rgba(32,38,46,0.10)'],
++    light: ['rgba(168,186,202,0.22)', 'rgba(206,216,226,0.14)', 'rgba(232,238,244,0.10)'],
++  },
++  {
++    key: 'midnight',
++    name: 'Midnight',
++    swatch: 'linear-gradient(135deg,#3b414a,#111418)',
++    carFilter: 'saturate(0.12) brightness(0.56) contrast(1.18)',
++    dark: ['rgba(74,84,98,0.28)', 'rgba(34,40,48,0.18)', 'rgba(14,17,22,0.12)'],
++    light: ['rgba(88,98,112,0.20)', 'rgba(154,164,176,0.14)', 'rgba(212,218,226,0.10)'],
++  },
++  {
++    key: 'forest',
++    name: 'Forest Green',
++    swatch: 'linear-gradient(135deg,#41735a,#1b3528)',
++    carFilter: 'hue-rotate(-32deg) saturate(0.95)',
++    dark: ['rgba(52,118,86,0.40)', 'rgba(24,62,44,0.22)', 'rgba(12,28,20,0.12)'],
++    light: ['rgba(64,132,96,0.26)', 'rgba(124,178,148,0.16)', 'rgba(206,226,214,0.12)'],
++  },
++  {
++    key: 'borealis',
++    name: 'Borealis',
++    swatch: 'linear-gradient(135deg,#7e5ca3,#35224a)',
++    carFilter: 'hue-rotate(84deg) saturate(1.18) brightness(0.94)',
++    dark: ['rgba(116,78,158,0.40)', 'rgba(58,36,86,0.24)', 'rgba(24,16,38,0.12)'],
++    light: ['rgba(126,88,170,0.26)', 'rgba(176,146,208,0.16)', 'rgba(226,214,240,0.12)'],
++  },
++  {
++    key: 'launch',
++    name: 'Launch Green',
++    swatch: 'linear-gradient(135deg,#8d9e80,#4a5642)',
++    carFilter: 'hue-rotate(-68deg) saturate(0.68) brightness(1.06)',
++    dark: ['rgba(118,140,104,0.38)', 'rgba(60,74,52,0.22)', 'rgba(24,32,20,0.12)'],
++    light: ['rgba(124,148,110,0.26)', 'rgba(176,194,164,0.16)', 'rgba(224,234,216,0.12)'],
++  },
++] as const;
++
++const PAINT_BY_KEY = new Map<R2PaintKey, R2PaintDefinition>(
++  OFFICIAL_R2_PAINTS.map((item) => [item.key, item]),
++);
++
++const STORAGE_KEY = 'r.vehiclePaintTheme.v1';
++const CHANGE_EVENT = 'r:vehicle-paint-theme-change';
++
++export interface StoredPaintTheme {
++  matchPaint: boolean;
++  overrideKey: R2PaintKey | null;
++}
++
++const DEFAULT_PREF: StoredPaintTheme = {
++  matchPaint: true,
++  overrideKey: null,
++};
++
++export function matchVehiclePaintKey(colorName: string | null | undefined): R2PaintKey {
++  const normalized = (colorName ?? '').trim().toLowerCase();
++  if (!normalized) return 'catalina';
++  if (normalized.includes('catalina')) return 'catalina';
++  if (normalized.includes('esker') || normalized.includes('silver')) return 'esker';
++  if (normalized.includes('half moon') || normalized.includes('grey') || normalized.includes('gray')) return 'halfmoon';
++  if (normalized.includes('glacier') || normalized.includes('white')) return 'glacier';
++  if (normalized.includes('midnight') || normalized.includes('black')) return 'midnight';
++  if (normalized.includes('launch')) return 'launch';
++  if (normalized.includes('forest') || normalized.includes('green')) return 'forest';
++  if (normalized.includes('borealis') || normalized.includes('purple')) return 'borealis';
++  return 'catalina';
++}
++
++export function getPaintDefinition(key: R2PaintKey): R2PaintDefinition {
++  return PAINT_BY_KEY.get(key) ?? OFFICIAL_R2_PAINTS[0]!;
++}
++
++export function readStoredPaintTheme(): StoredPaintTheme {
++  if (typeof window === 'undefined') return DEFAULT_PREF;
++  try {
++    const raw = window.localStorage.getItem(STORAGE_KEY);
++    if (!raw) return DEFAULT_PREF;
++    const parsed = JSON.parse(raw) as Partial<StoredPaintTheme>;
++    const overrideKey = parsed.overrideKey && PAINT_BY_KEY.has(parsed.overrideKey as R2PaintKey)
++      ? parsed.overrideKey as R2PaintKey
++      : null;
++    return {
++      matchPaint: parsed.matchPaint !== false,
++      overrideKey,
++    };
++  } catch {
++    return DEFAULT_PREF;
++  }
++}
++
++export function writeStoredPaintTheme(next: StoredPaintTheme) {
++  if (typeof window === 'undefined') return;
++  try {
++    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
++    window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
++  } catch {
++    // Ignore storage quota / privacy mode failures.
++  }
++}
++
++export function applyPaintCssVars(paintKey: R2PaintKey, matchPaint: boolean, isDark: boolean) {
++  if (typeof document === 'undefined') return;
++  const activePaint = getPaintDefinition(paintKey);
++  const glowPaint = matchPaint ? activePaint : getPaintDefinition('halfmoon');
++  const stops = isDark ? glowPaint.dark : glowPaint.light;
++  const root = document.documentElement;
++  root.dataset.rPaint = activePaint.key;
++  root.style.setProperty('--r-glow-a', stops[0]);
++  root.style.setProperty('--r-glow-b', stops[1]);
++  root.style.setProperty('--r-glow-c', stops[2]);
++  root.style.setProperty('--r-paint-swatch', activePaint.swatch);
++  root.style.setProperty('--r-car-filter', activePaint.carFilter);
++}
++
++export function useVehiclePaintTheme(vehicleColor?: string | null) {
++  const isDark = useDocumentTheme();
++  const [pref, setPref] = React.useState<StoredPaintTheme>(() => readStoredPaintTheme());
++  const detectedKey = matchVehiclePaintKey(vehicleColor);
++  const activeKey = pref.overrideKey ?? detectedKey;
++
++  React.useEffect(() => {
++    const sync = () => setPref(readStoredPaintTheme());
++    window.addEventListener(CHANGE_EVENT, sync);
++    window.addEventListener('storage', sync);
++    return () => {
++      window.removeEventListener(CHANGE_EVENT, sync);
++      window.removeEventListener('storage', sync);
++    };
++  }, []);
++
++  React.useEffect(() => {
++    applyPaintCssVars(activeKey, pref.matchPaint, isDark);
++  }, [activeKey, pref.matchPaint, isDark]);
++
++  const setMatchPaint = React.useCallback((matchPaint: boolean) => {
++    const next = { ...readStoredPaintTheme(), matchPaint };
++    setPref(next);
++    writeStoredPaintTheme(next);
++  }, []);
++
++  const setPaintKey = React.useCallback((key: R2PaintKey | null) => {
++    const next = { ...readStoredPaintTheme(), overrideKey: key };
++    setPref(next);
++    writeStoredPaintTheme(next);
++  }, []);
++
++  return {
++    activeKey,
++    detectedKey,
++    activePaint: getPaintDefinition(activeKey),
++    matchPaint: pref.matchPaint,
++    overrideKey: pref.overrideKey,
++    setMatchPaint,
++    setPaintKey,
++  };
++}
+diff --git a/apps/web/src/features/settings/RAppearanceCard.tsx b/apps/web/src/features/settings/RAppearanceCard.tsx
+new file mode 100644
+index 0000000..efa0d22
+--- /dev/null
++++ b/apps/web/src/features/settings/RAppearanceCard.tsx
+@@ -0,0 +1,90 @@
++import React from 'react';
++import type { ThemeMode } from '@panda/types';
++import { useResolvedVehicleSelection } from '@panda/hooks';
++import { Switch } from '@panda/ui/primitives';
++import { useThemePreferenceController } from '../../hooks/useThemePreferenceController';
++import { OFFICIAL_R2_PAINTS, useVehiclePaintTheme } from '../r-experience/vehiclePaintTheme';
++
++const MODES: Array<{ value: ThemeMode; label: string }> = [
++  { value: 'system', label: 'System' },
++  { value: 'light', label: 'Light' },
++  { value: 'dark', label: 'Dark' },
++];
++
++/** Appearance card: Theme mode (System | Light | Dark) + Official Rivian R2 paint glow theming. */
++export function RAppearanceCard() {
++  const theme = useThemePreferenceController();
++  const selection = useResolvedVehicleSelection() ?? {};
++  const vehicle = Array.isArray(selection.vehicles)
++    ? selection.vehicles.find((item) => item.id === selection.effectiveVehicleId)
++    : undefined;
++  const paint = useVehiclePaintTheme(vehicle?.color);
++
++  return (
++    <section
++      id="appearance"
++      className="r-card r-pad r-rise"
++      style={{ '--i': 0.5 } as React.CSSProperties}
++      aria-labelledby="settings-appearance-title"
++    >
++      <div className="r-ctitle">
++        <h2 id="settings-appearance-title">Appearance</h2>
++        <span className="r-muted">{paint.matchPaint ? `${paint.activePaint.name} · Auto glow` : 'Neutral glow'}</span>
++      </div>
++
++      <div className="r-trow r-trow-top">
++        <div>
++          <div>Theme mode</div>
++          <div className="r-trow-sub">Switch interface and maps between light, dark, or system</div>
++        </div>
++        <div className="r-seg-inline" role="radiogroup" aria-label="Theme mode">
++          {MODES.map((mode) => (
++            <button
++              key={mode.value}
++              type="button"
++              role="radio"
++              aria-checked={theme.mode === mode.value}
++              disabled={theme.isPending}
++              onClick={() => { if (theme.mode !== mode.value) theme.onModeChange(mode.value); }}
++            >
++              {mode.label}
++            </button>
++          ))}
++        </div>
++      </div>
++
++      <div className="r-trow">
++        <div>
++          <div>Match vehicle paint color</div>
++          <div className="r-trow-sub">Tints Now, Car, and Activity glows from your Rivian exterior</div>
++        </div>
++        <Switch
++          checked={paint.matchPaint}
++          size="md"
++          aria-label="Match vehicle paint color"
++          onChange={(next) => paint.setMatchPaint(next)}
++        />
++      </div>
++
++      <div className="r-swatch-wrap" role="group" aria-label="Official Rivian R2 exterior paint colors">
++        <div className="r-swatch-grid">
++          {OFFICIAL_R2_PAINTS.map((item) => {
++            const active = paint.activeKey === item.key;
++            return (
++              <button
++                key={item.key}
++                type="button"
++                className="r-swatch-btn"
++                aria-pressed={active}
++                onClick={() => paint.setPaintKey(item.key === paint.detectedKey ? null : item.key)}
++              >
++                <span className="r-swatch-dot" style={{ background: item.swatch }} aria-hidden="true" />
++                <span>{item.name}</span>
++              </button>
++            );
++          })}
++        </div>
++      </div>
++    </section>
++  );
++}
+diff --git a/apps/web/src/features/settings/RExternalCard.tsx b/apps/web/src/features/settings/RExternalCard.tsx
+index 18f85eb..fed3b05 100644
+--- a/apps/web/src/features/settings/RExternalCard.tsx
++++ b/apps/web/src/features/settings/RExternalCard.tsx
+@@ -1,19 +1,29 @@
+ import React from 'react';
+ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+ import { api, BASEMAP_CONFIG_QUERY_KEY, queryKeys, useMe } from '@panda/hooks';
+-import type { ExternalConnectionRecord, UpdateExternalConnectionBody } from '@panda/types';
++import type { BasemapProviderPreference, ExternalConnectionRecord, UpdateExternalConnectionBody } from '@panda/types';
+ import { Switch } from '@panda/ui/primitives';
+ 
+ const VISIBLE_IDS: ReadonlyArray<ExternalConnectionRecord['id']> = ['basemap', 'nominatim', 'open_meteo'];
++const BASEMAP_PROVIDERS = [
++  { id: 'auto', label: 'Auto' },
++  { id: 'maptiler', label: 'MapTiler' },
++  { id: 'openfreemap', label: 'OpenFreeMap' },
++] as const;
+ 
+-function buildToggleBody(row: ExternalConnectionRecord, nextEnabled: boolean): UpdateExternalConnectionBody {
++function buildToggleBody(
++  row: ExternalConnectionRecord,
++  nextEnabled: boolean,
++  overrides?: { basemap_provider?: BasemapProviderPreference; api_key?: string },
++): UpdateExternalConnectionBody {
+   const mode = nextEnabled
+     ? (row.mode === 'disabled' ? 'remote' : row.mode)
+     : 'disabled';
++  const apiKey = overrides?.api_key?.trim();
+   return {
+     enabled: nextEnabled,
+     mode,
+-    ...(row.id === 'basemap' ? { basemap_provider: row.basemap_provider ?? 'openfreemap' } : {}),
++    ...(row.id === 'basemap' ? { basemap_provider: overrides?.basemap_provider ?? row.basemap_provider ?? 'auto' } : {}),
+     ...(row.id === 'open_meteo' && row.weather_precision ? { weather_precision: row.weather_precision } : {}),
+     ...(row.forecast_url ? { forecast_url: row.forecast_url } : {}),
+     ...(row.archive_url ? { archive_url: row.archive_url } : {}),
+@@ -23,9 +33,17 @@ function buildToggleBody(row: ExternalConnectionRecord, nextEnabled: boolean): U
+     ...(row.attribution ? { attribution: row.attribution } : {}),
+     ...(row.attribution_url ? { attribution_url: row.attribution_url } : {}),
+     ...(row.request_identifier ? { request_identifier: row.request_identifier } : {}),
++    ...(apiKey ? { api_key: apiKey } : {}),
+   };
+ }
+ 
++function providerLabel(value: string | null | undefined) {
++  if (value === 'maptiler') return 'MapTiler';
++  if (value === 'openfreemap') return 'OpenFreeMap';
++  if (value === 'carto') return 'CARTO';
++  return 'Auto';
++}
++
+ /** Owner/admin toggles for server-proxied Maps, Nominatim address lookup, and Open-Meteo weather. */
+ export function RExternalCard() {
+   const me = useMe();
+@@ -39,11 +57,21 @@ export function RExternalCard() {
+     retry: false,
+   });
+ 
++  const [mapKeyInput, setMapKeyInput] = React.useState('');
++
+   const toggle = useMutation({
+-    mutationFn: ({ row, enabled }: { row: ExternalConnectionRecord; enabled: boolean }) =>
+-      api.updateExternalConnection(row.id, buildToggleBody(row, enabled)),
++    mutationFn: ({
++      row,
++      enabled,
++      overrides,
++    }: {
++      row: ExternalConnectionRecord;
++      enabled: boolean;
++      overrides?: { basemap_provider?: BasemapProviderPreference; api_key?: string };
++    }) => api.updateExternalConnection(row.id, buildToggleBody(row, enabled, overrides)),
+     onSuccess: (updated) => {
+       queryClient.setQueryData(queryKeys.externalConnections.all, updated);
++      setMapKeyInput('');
+       void queryClient.invalidateQueries({ queryKey: BASEMAP_CONFIG_QUERY_KEY });
+     },
+   });
+@@ -65,23 +93,67 @@ export function RExternalCard() {
+         <div>
+           {rows.map((row, idx) => {
+             const checked = row.enabled && row.mode !== 'disabled';
++            const isBasemap = row.id === 'basemap';
++            const activePref = row.basemap_provider ?? 'auto';
+             return (
+-              <div key={row.id} className={`r-trow${idx === 0 ? ' r-trow-top' : ''}`}>
+-                <div>
+-                  <div>{row.name}</div>
+-                  <div className="r-trow-sub">{row.purpose}</div>
+-                  {row.last_error && checked ? (
+-                    <div className="r-trow-sub">Last issue: {row.last_error}</div>
+-                  ) : null}
++              <React.Fragment key={row.id}>
++                <div className={`r-trow${idx === 0 ? ' r-trow-top' : ''}`}>
++                  <div>
++                    <div>{row.name}</div>
++                    <div className="r-trow-sub">
++                      {row.purpose}
++                      {isBasemap && checked ? ` · Provider: ${providerLabel(row.basemap_provider)}` : ''}
++                    </div>
++                    {row.last_error && checked ? (
++                      <div className="r-trow-sub">Last issue: {row.last_error}</div>
++                    ) : null}
++                  </div>
++                  <Switch
++                    checked={checked}
++                    size="md"
++                    disabled={toggle.isPending}
++                    aria-label={row.name}
++                    onChange={(next) => toggle.mutate({ row, enabled: next })}
++                  />
+                 </div>
+-                <Switch
+-                  checked={checked}
+-                  size="md"
+-                  disabled={toggle.isPending}
+-                  aria-label={row.name}
+-                  onChange={(next) => toggle.mutate({ row, enabled: next })}
+-                />
+-              </div>
++                {isBasemap && checked ? (
++                  <div className="r-map-provider-box">
++                    <div className="r-seg-inline" role="radiogroup" aria-label="Basemap provider">
++                      {BASEMAP_PROVIDERS.map((option) => (
++                        <button
++                          key={option.id}
++                          type="button"
++                          role="radio"
++                          aria-checked={activePref === option.id}
++                          disabled={toggle.isPending}
++                          onClick={() => toggle.mutate({ row, enabled: true, overrides: { basemap_provider: option.id } })}
++                        >
++                          {option.label}
++                        </button>
++                      ))}
++                    </div>
++                    <form
++                      className="r-map-key-form"
++                      onSubmit={(event) => {
++                        event.preventDefault();
++                        if (!mapKeyInput.trim()) return;
++                        toggle.mutate({ row, enabled: true, overrides: { basemap_provider: 'maptiler', api_key: mapKeyInput } });
++                      }}
++                    >
++                      <input
++                        type="password"
++                        autoComplete="off"
++                        placeholder={row.has_api_key ? 'Replace MapTiler API key (optional)' : 'MapTiler API key (server-side)'}
++                        value={mapKeyInput}
++                        onChange={(event) => setMapKeyInput(event.target.value)}
++                      />
++                      <button type="submit" className="r-btn r-btn-sm r-btn-ghost" disabled={toggle.isPending || !mapKeyInput.trim()}>
++                        Save key
++                      </button>
++                    </form>
++                  </div>
++                ) : null}
++              </React.Fragment>
+             );
+           })}
+         </div>
+diff --git a/apps/web/src/features/settings/SettingsPage.tsx b/apps/web/src/features/settings/SettingsPage.tsx
+index 90eea5f..2ce4058 100644
+--- a/apps/web/src/features/settings/SettingsPage.tsx
++++ b/apps/web/src/features/settings/SettingsPage.tsx
+@@ -1,5 +1,6 @@
+ import React from 'react';
+ import { RAppLayout, RPageHeader } from '../r-experience/RAppLayout';
++import { RAppearanceCard } from './RAppearanceCard';
+ import { RAccountCard } from './RAccountCard';
+ import { RSignInCard } from './RSignInCard';
+ import { RRivianCard } from './RRivianCard';
+@@ -8,8 +9,8 @@ import { RRatesCard } from './RRatesCard';
+ import { RBackupsCard } from './RBackupsCard';
+ import '../r-experience/r-settings.css';
+ 
+-/** The five Settings cards. Old `?section=` values open the card that replaced them. */
+-export const R_SETTINGS_SECTIONS = ['account', 'sign-in', 'rivian', 'maps', 'rates', 'backups'] as const;
++/** Settings cards. Old `?section=` values open the card that replaced them. */
++export const R_SETTINGS_SECTIONS = ['appearance', 'account', 'sign-in', 'rivian', 'maps', 'rates', 'backups'] as const;
+ export type RSettingsSection = typeof R_SETTINGS_SECTIONS[number];
+ 
+ const LEGACY_SECTIONS: Record<string, RSettingsSection> = {
+@@ -46,6 +47,7 @@ export function SettingsContent({ initialSection, oidcFeedback, oidcFeedbackKind
+         </p>
+       )}
+       <div className="r-set-grid">
++        <RAppearanceCard />
+         <RAccountCard />
+         <RSignInCard />
+         <RRivianCard />
+diff --git a/apps/web/src/features/trips/activity/activity.css b/apps/web/src/features/trips/activity/activity.css
+index 245dfa6..c58ff1c 100644
+--- a/apps/web/src/features/trips/activity/activity.css
++++ b/apps/web/src/features/trips/activity/activity.css
+@@ -46,7 +46,11 @@
+ .r-act-pill { display: inline-block; padding: 3px 9px; border-radius: 10px; background: var(--r-act-accent-soft); color: var(--r-act-accent); font-weight: 700; font-size: 12.5px; }
+ 
+ /* filters */
+-.r-act-filters { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 8px; padding: 10px 0; background: var(--r-act-bg); }
++.r-act-filters {
++  position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 8px; padding: 10px 0 14px;
++  background: linear-gradient(to bottom, color-mix(in srgb, var(--r-act-bg) 84%, transparent) 0%, color-mix(in srgb, var(--r-act-bg) 54%, transparent) 72%, transparent 100%);
++  backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
++}
+ .r-act-seg { position: relative; display: flex; flex: 1 1 auto; min-width: 0; padding: 3px; border-radius: 22px; background: var(--r-act-s2); border: 1px solid var(--r-act-line); }
+ .r-act-seg button { position: relative; z-index: 1; flex: 1; min-width: 0; min-height: 38px; border: 0; background: none; border-radius: 19px; color: var(--r-act-t2); font-size: 13.5px; font-weight: 650; white-space: nowrap; padding: 0 10px; }
+ .r-act-seg button[aria-pressed="true"] { color: var(--r-act-t1); }
+@@ -156,8 +160,48 @@ a.r-act-item:hover { background: var(--r-act-s2); }
+ .r-act-btn { min-height: 44px; padding: 0 18px; border-radius: 22px; border: 0; background: var(--r-act-accent); color: var(--r-act-accent-ink); font-weight: 700; }
+ .r-act-btn:disabled { opacity: .6; }
+ 
+-/* replay */
++/* replay: edge-to-edge map hero with soft fade scrims and floating style switcher */
++.r-act-map-hero { position: relative; border-radius: var(--r-act-r); overflow: hidden; }
+ .r-act-map { aspect-ratio: 10 / 8; border-radius: var(--r-act-r); border: 1px solid var(--r-act-line); background: var(--r-act-s2); }
++.r-act-map-scrim-top {
++  position: absolute; inset: 0 0 auto 0; height: 64px; pointer-events: none; z-index: 2;
++  background: linear-gradient(to bottom, color-mix(in srgb, var(--r-act-bg) 62%, transparent), transparent);
++}
++.r-act-map-scrim-bot {
++  position: absolute; inset: auto 0 0 0; height: 84px; pointer-events: none; z-index: 2;
++  background: linear-gradient(to top, color-mix(in srgb, var(--r-act-bg) 78%, transparent), transparent);
++}
++.r-act-map-controls {
++  position: absolute; left: 10px; right: 10px; bottom: 34px; z-index: 4;
++  display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none;
++}
++.r-act-map-controls > * { pointer-events: auto; }
++.r-map-style-seg {
++  display: inline-flex; padding: 3px; border-radius: 999px; gap: 2px;
++  background: color-mix(in srgb, var(--r-act-s1) 76%, transparent);
++  border: 1px solid var(--r-act-line2);
++  backdrop-filter: blur(16px) saturate(1.5); -webkit-backdrop-filter: blur(16px) saturate(1.5);
++}
++.r-map-style-seg button {
++  border: 0; background: none; padding: 5px 10px; border-radius: 999px;
++  font-size: 11.5px; font-weight: 650; color: var(--r-act-t2); white-space: nowrap; cursor: pointer;
++}
++.r-map-style-seg button[aria-pressed="true"] {
++  background: var(--r-act-s1); color: var(--r-act-t1); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
++}
++.r-map-3d-btn {
++  height: 30px; padding: 0 12px; border-radius: 999px;
++  background: color-mix(in srgb, var(--r-act-s1) 76%, transparent);
++  border: 1px solid var(--r-act-line2); color: var(--r-act-t1);
++  backdrop-filter: blur(16px) saturate(1.5); -webkit-backdrop-filter: blur(16px) saturate(1.5);
++  font-size: 11.5px; font-weight: 700; cursor: pointer;
++}
++.r-map-3d-btn[aria-pressed="true"] {
++  border-color: var(--r-acc); background: color-mix(in srgb, var(--r-acc) 22%, var(--r-act-s1));
++}
++@media (max-width: 959px) {
++  .r-act-map .maplibregl-ctrl-top-right { display: none; }
++}
+ .r-act-map-empty { display: grid; place-items: center; color: var(--r-act-t3); font-size: 13px; }
+ .r-act-rp-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+ .r-act-rp-status { font-size: 12.5px; min-width: 0; }
+diff --git a/apps/web/src/features/trips/detail/TripReplay.tsx b/apps/web/src/features/trips/detail/TripReplay.tsx
+index 62efccd..26a11e3 100644
+--- a/apps/web/src/features/trips/detail/TripReplay.tsx
++++ b/apps/web/src/features/trips/detail/TripReplay.tsx
+@@ -1,7 +1,7 @@
+ import React from 'react';
+ import { Eye, EyeOff, Pause, Play } from 'lucide-react';
+ import { useAuth, useBasemapConfig, useSavedPlaces } from '@panda/hooks';
+-import { RouteReplayMap } from '@panda/ui/charts';
++import { RouteReplayMap, type BasemapStyleChoice } from '@panda/ui/charts';
+ import { useDocumentTheme } from '@panda/ui/hooks';
+ import { formatAppTime } from '@panda/ui/lib/dateTime';
+ import { n0, n1 } from '../activity/activityModel';
+@@ -34,8 +34,13 @@ export function TripReplay({
+   const places = useSavedPlaces();
+   const isDark = useDocumentTheme();
+   const storeGlobalRedacted = usePrivacyMode();
++  const [mapStyleKey, setMapStyleKey] = React.useState<BasemapStyleChoice>('streets');
++  const [terrain3D, setTerrain3D] = React.useState(false);
+   const isGlobal = globalRedactedProp ?? storeGlobalRedacted;
+   const effectiveRedacted = redactedProp ?? isGlobal;
++  const isMapTiler = basemap.data?.resolved_provider === 'maptiler'
++    || Boolean(basemap.data?.styles?.some((s) => s.id === 'streets' && s.light_url.includes('/basemap/maptiler/')));
++  const hasTerrain = Boolean(basemap.data?.styles?.some((s) => s.id === 'terrain-rgb-v2'));
+   const redactedResult = React.useMemo(
+     () => redactRoute(model.route, places.data ?? [], effectiveRedacted),
+     [model.route, places.data, effectiveRedacted],
+@@ -46,19 +51,56 @@ export function TripReplay({
+ 
+   return (
+     <div className="r-act-replay" data-trip-replay>
+-      <RouteReplayMap
+-        route={redactedResult.route}
+-        routeSegments={effectiveRedacted || !model.segments.length ? undefined : model.segments}
+-        progress={effectiveRedacted ? null : reading.fraction}
+-        mode={isDark ? 'dark' : 'light'}
+-        basemapConfig={basemap.data}
+-        accessToken={accessToken}
+-        redacted={effectiveRedacted}
+-        fullyHidden={redactedResult.fullyHidden}
+-        height="auto"
+-        className="r-act-map"
+-        label="Trip route map with replay"
+-      />
++      <div className="r-act-map-hero">
++        <RouteReplayMap
++          route={redactedResult.route}
++          routeSegments={effectiveRedacted || !model.segments.length ? undefined : model.segments}
++          progress={effectiveRedacted ? null : reading.fraction}
++          mode={isDark ? 'dark' : 'light'}
++          mapStyleKey={mapStyleKey}
++          terrain3D={terrain3D && !effectiveRedacted}
++          basemapConfig={basemap.data}
++          accessToken={accessToken}
++          redacted={effectiveRedacted}
++          fullyHidden={redactedResult.fullyHidden}
++          height="auto"
++          className="r-act-map"
++          label="Trip route map with replay"
++        />
++        <div className="r-act-map-scrim-top" aria-hidden="true" />
++        <div className="r-act-map-scrim-bot" aria-hidden="true" />
++        {isMapTiler ? (
++          <div className="r-act-map-controls">
++            <div className="r-map-style-seg" role="group" aria-label="Map style">
++              {([
++                ['streets', 'Streets'],
++                ['minimal', 'Minimal'],
++                ['outdoor', 'Outdoor'],
++                ['satellite', 'Satellite'],
++              ] as const).map(([key, label]) => (
++                <button
++                  key={key}
++                  type="button"
++                  aria-pressed={mapStyleKey === key}
++                  onClick={() => setMapStyleKey(key)}
++                >
++                  {label}
++                </button>
++              ))}
++            </div>
++            {hasTerrain && !effectiveRedacted ? (
++              <button
++                type="button"
++                className="r-map-3d-btn"
++                aria-pressed={terrain3D}
++                onClick={() => setTerrain3D((v) => !v)}
++              >
++                3D
++              </button>
++            ) : null}
++          </div>
++        ) : null}
++      </div>
+       <div className="r-act-rp-tools">
+         <span className="r-act-rp-status muted">
+           {isGlobal
+diff --git a/apps/web/src/routes/__tests__/settings.test.tsx b/apps/web/src/routes/__tests__/settings.test.tsx
+index 6d65570..60ac497 100644
+--- a/apps/web/src/routes/__tests__/settings.test.tsx
++++ b/apps/web/src/routes/__tests__/settings.test.tsx
+@@ -137,11 +137,11 @@ describe('Settings page', () => {
+   it('shows the R cards including Maps & connected services, with the page title', async () => {
+     renderSettings();
+     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+-    for (const name of ['Account', 'Sign-in methods', 'Rivian account', 'Maps & connected services', 'Charging rates']) {
++    for (const name of ['Appearance', 'Account', 'Sign-in methods', 'Rivian account', 'Maps & connected services', 'Charging rates']) {
+       expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
+     }
+     expect(screen.getByRole('region', { name: 'Backups' })).toBeInTheDocument();
+-    for (const removed of [/units/i, /api access/i, /dashboards/i, /external/i, /places/i, /jobs/i, /raw telemetry/i, /appearance/i]) {
++    for (const removed of [/units/i, /api access/i, /dashboards/i, /external/i, /places/i, /jobs/i, /raw telemetry/i]) {
+       expect(screen.queryByRole('heading', { name: removed })).not.toBeInTheDocument();
+     }
+     const mapSwitch = await screen.findByRole('switch', { name: 'Map basemap' });
+diff --git a/apps/web/src/test/rVehicleHealth.test.tsx b/apps/web/src/test/rVehicleHealth.test.tsx
+index ab565d4..24a6e6c 100644
+--- a/apps/web/src/test/rVehicleHealth.test.tsx
++++ b/apps/web/src/test/rVehicleHealth.test.tsx
+@@ -127,8 +127,8 @@ describe('R vehicle health', () => {
+     expect(screen.getByText('Charge limit').nextSibling).toHaveTextContent('70%');
+     expect(screen.getByText('Battery health').nextSibling).toHaveTextContent('99.8%');
+     const tires = screen.getByRole('region', { name: 'Tires' });
+-    expect(within(tires).getByText('Front right').parentElement).toHaveTextContent('41.0 psi');
+-    expect(within(tires).getAllByText('OK')).toHaveLength(4);
++    expect(within(tires).getByRole('button', { name: /Front right tire 41\.0 psi/i })).toBeInTheDocument();
++    expect(tires.querySelectorAll('.r-tire-pin[data-tone="success"]')).toHaveLength(4);
+     const closures = screen.getByRole('region', { name: 'Closures' });
+     expect(within(closures).getByText('Doors').parentElement).toHaveTextContent('Locked');
+     expect(within(closures).getByText('Windows').parentElement).toHaveTextContent('Not reported');
+diff --git a/packages/types/src/api.ts b/packages/types/src/api.ts
+index a408d9b..bcb1479 100644
+--- a/packages/types/src/api.ts
++++ b/packages/types/src/api.ts
+@@ -411,9 +411,21 @@ export interface OutsideTemperatureSeries {
+ 
+ export type ExternalConnectionMode = 'remote' | 'custom' | 'disabled';
+ export type WeatherLocationPrecision = 'approximate' | 'exact';
+-export type BasemapProviderPreference = 'auto' | 'openfreemap' | 'carto';
+-export type ResolvedBasemapProvider = 'openfreemap' | 'carto' | 'custom' | 'disabled';
+-export type MapStylePreference = 'follow-theme' | 'positron' | 'bright' | 'liberty' | 'dark' | 'fiord' | '3d';
++export type BasemapProviderPreference = 'auto' | 'maptiler' | 'openfreemap' | 'carto';
++export type ResolvedBasemapProvider = 'maptiler' | 'openfreemap' | 'carto' | 'custom' | 'disabled';
++export type MapStylePreference =
++  | 'follow-theme'
++  | 'positron'
++  | 'bright'
++  | 'liberty'
++  | 'dark'
++  | 'fiord'
++  | '3d'
++  | 'streets'
++  | 'minimal'
++  | 'outdoor'
++  | 'satellite'
++  | 'terrain-rgb-v2';
+ 
+ export interface BasemapStyleDescriptor {
+   id: MapStylePreference;
+diff --git a/packages/ui/src/charts/RouteReplayMap.tsx b/packages/ui/src/charts/RouteReplayMap.tsx
+index 8ee9e73..1a9a17a 100644
+--- a/packages/ui/src/charts/RouteReplayMap.tsx
++++ b/packages/ui/src/charts/RouteReplayMap.tsx
+@@ -1,6 +1,15 @@
+ import * as React from 'react';
+ import { loadMapLibre, type BasemapConfig } from './TripMapChart';
+-import { basemapRequest, libertyStyleUrl, loadLibertyStyle, neutralStyle, type MapLibreStyleJson } from './openFreeMap';
++import {
++  BASEMAP_PROXY_PLACEHOLDER_ORIGIN,
++  basemapRequest,
++  loadLibertyStyle,
++  neutralStyle,
++  resolveMapStyleDescriptor,
++  terrainTileJsonUrl,
++  type BasemapStyleChoice,
++  type MapLibreStyleJson,
++} from './openFreeMap';
+ import { reportClientError } from '../lib/clientDiagnostics';
+ 
+ /** A route vertex: [longitude, latitude]. */
+@@ -23,6 +32,12 @@ export interface RouteReplayMapProps {
+    */
+   progress?: number | null;
+   mode?: 'light' | 'dark';
++  /** Active MapTiler/vector style preset when multiple styles are available. */
++  mapStyleKey?: BasemapStyleChoice;
++  /** Enables 3D terrain elevation and pitch (defaults flat 2D). */
++  terrain3D?: boolean;
++  /** Allows mouse scroll zoom directly without holding Ctrl. */
++  enableScrollZoom?: boolean;
+   basemapConfig?: BasemapConfig | null | undefined;
+   /** Bearer token for the same-origin basemap proxy. */
+   accessToken?: string | null;
+@@ -47,6 +62,8 @@ interface ReplayMapApi {
+   getSource(id: string): { setData(data: unknown): void } | undefined;
+   getLayer(id: string): unknown;
+   setPaintProperty(layer: string, name: string, value: unknown): void;
++  setTerrain?: (terrain: { source: string; exaggeration?: number } | null) => void;
++  easeTo?: (options: { pitch?: number; bearing?: number; duration?: number }) => void;
+   resize(): void;
+   remove(): void;
+   touchZoomRotate?: { disableRotation(): void };
+@@ -104,7 +121,7 @@ function routeGeoJson(route: RouteCoordinate[], segments?: RouteReplaySegment[])
+ }
+ 
+ export function RouteReplayMap({
+-  route, routeSegments, progress = null, mode = 'dark', basemapConfig, accessToken = null, height = 320, className, label = 'Trip route map',
++  route, routeSegments, progress = null, mode = 'dark', mapStyleKey = 'streets', terrain3D = false, enableScrollZoom, basemapConfig, accessToken = null, height = 320, className, label = 'Trip route map',
+   redacted = false, fullyHidden = false,
+   mapLoader = loadMapLibre, styleLoader = loadLibertyStyle,
+ }: RouteReplayMapProps) {
+@@ -116,12 +133,42 @@ export function RouteReplayMap({
+   const progressRef = React.useRef(progress);
+   const segmentsRef = React.useRef(routeSegments);
+   const tokenRef = React.useRef(accessToken);
++  const terrain3DRef = React.useRef(terrain3D);
+   progressRef.current = progress;
+   segmentsRef.current = routeSegments;
+   tokenRef.current = accessToken;
++  terrain3DRef.current = terrain3D;
+   const [failed, setFailed] = React.useState(false);
+   const routeKey = route.length > 1 ? `${route.length}:${route[0]!.join(',')}:${route.at(-1)!.join(',')}` : '';
+-  const styleUrl = libertyStyleUrl(basemapConfig);
++  const resolvedStyle = resolveMapStyleDescriptor(basemapConfig, mapStyleKey, mode);
++  const styleUrl = resolvedStyle?.url ?? null;
++  const isNativeDark = resolvedStyle?.isNativeDark ?? false;
++  const terrainUrl = terrainTileJsonUrl(basemapConfig);
++  const attributionLinks = React.useMemo(() => {
++    const fromConfig = basemapConfig?.attributions?.filter((item) => Boolean(item.label));
++    if (fromConfig && fromConfig.length > 0) return fromConfig;
++    return ATTRIBUTION;
++  }, [basemapConfig?.attributions]);
++
++  const applyTerrain = React.useCallback((enabled: boolean) => {
++    const map = mapRef.current;
++    if (!map || !loadedRef.current) return;
++    if (enabled && !redacted && terrainUrl) {
++      if (!map.getSource('mt-dem')) {
++        const demUrl = terrainUrl.startsWith('http') ? terrainUrl : `${BASEMAP_PROXY_PLACEHOLDER_ORIGIN}${terrainUrl}`;
++        map.addSource('mt-dem', { type: 'raster-dem', url: demUrl, tileSize: 256 });
++      }
++      map.setTerrain?.({ source: 'mt-dem', exaggeration: 1.5 });
++      map.easeTo?.({ pitch: 58, bearing: -14, duration: 520 });
++    } else {
++      map.setTerrain?.(null);
++      map.easeTo?.({ pitch: 0, bearing: 0, duration: 420 });
++    }
++  }, [redacted, terrainUrl]);
++
++  React.useEffect(() => {
++    applyTerrain(terrain3D);
++  }, [terrain3D, applyTerrain]);
+ 
+   const applyProgress = React.useCallback(() => {
+     const map = mapRef.current;
+@@ -170,9 +217,11 @@ export function RouteReplayMap({
+       try {
+         const background = cssColor('--rm-bg-elevated', mode === 'dark' ? '#1b1e1d' : '#e5ede7');
+         const stylePromise: Promise<MapLibreStyleJson> = styleUrl && !fullyHidden
+-          ? (redacted
+-            ? styleLoader(styleUrl, mode, tokenRef.current, undefined, true)
+-            : styleLoader(styleUrl, mode, tokenRef.current)
++          ? (isNativeDark
++            ? styleLoader(styleUrl, mode, tokenRef.current, undefined, redacted, true)
++            : redacted
++              ? styleLoader(styleUrl, mode, tokenRef.current, undefined, true)
++              : styleLoader(styleUrl, mode, tokenRef.current)
+           ).catch((error: unknown) => {
+             reportClientError(error, { event: 'maplibre.style_load_failed', area: 'map', operation: 'route-replay-style', severity: 'error' });
+             return neutralStyle(background);
+@@ -180,21 +229,26 @@ export function RouteReplayMap({
+           : Promise.resolve(neutralStyle(background));
+         const [maplibregl, style] = await Promise.all([mapLoader(), stylePromise]);
+         if (cancelled || !containerRef.current) return;
++        const isDesktop = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
++          ? window.matchMedia('(min-width: 960px)').matches
++          : false;
++        const directScroll = enableScrollZoom ?? isDesktop;
+         const map = new maplibregl.Map({
+           container: containerRef.current,
+           style: style as never,
+           bounds: bounds(route),
+           fitBoundsOptions: { padding: redacted ? 64 : 44, maxZoom: redacted ? 11 : 14 },
+           attributionControl: false,
+-          cooperativeGestures: true,
+-          dragRotate: false,
+-          pitchWithRotate: false,
++          cooperativeGestures: !directScroll,
++          dragRotate: Boolean(terrain3D && !redacted),
++          pitchWithRotate: Boolean(terrain3D && !redacted),
+           touchPitch: false,
+-          maxZoom: redacted ? 12 : 17,
++          maxPitch: 70,
++          maxZoom: redacted ? 12 : 18,
+           transformRequest: (url: string) => basemapRequest(url, tokenRef.current),
+         }) as unknown as ReplayMapApi;
+         mapRef.current = map;
+-        map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
++        map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'top-right');
+         map.touchZoomRotate?.disableRotation();
+         const markerElement = document.createElement('div');
+         markerElement.className = 'rm-replay-marker';
+@@ -247,6 +301,9 @@ export function RouteReplayMap({
+           });
+           loadedRef.current = true;
+           applyProgress();
++          if (terrain3DRef.current && !redacted && terrainUrl) {
++            applyTerrain(true);
++          }
+         });
+       } catch (error) {
+         fail(error, 'route-replay-initialize');
+@@ -266,7 +323,7 @@ export function RouteReplayMap({
+     };
+     // The route key and style identify the map; the route array is read through the closure.
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [routeKey, mode, styleUrl, redacted, fullyHidden, mapLoader, styleLoader]);
++  }, [routeKey, mode, styleUrl, isNativeDark, redacted, fullyHidden, enableScrollZoom, mapLoader, styleLoader]);
+ 
+   return (
+     <div
+@@ -326,10 +383,12 @@ export function RouteReplayMap({
+           color: 'var(--rm-text-secondary)', background: 'color-mix(in srgb, var(--rm-bg-surface) 78%, transparent)',
+         }}
+       >
+-        {ATTRIBUTION.map((item, index) => (
+-          <React.Fragment key={item.url}>
++        {attributionLinks.map((item, index) => (
++          <React.Fragment key={item.url ?? item.label}>
+             {index ? ' · ' : null}
+-            <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>{item.label}</a>
++            {item.url
++              ? <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>{item.label}</a>
++              : <span>{item.label}</span>}
+           </React.Fragment>
+         ))}
+       </p> : null}
+diff --git a/packages/ui/src/charts/index.ts b/packages/ui/src/charts/index.ts
+index 9f7b53f..5e63ac8 100644
+--- a/packages/ui/src/charts/index.ts
++++ b/packages/ui/src/charts/index.ts
+@@ -97,4 +97,14 @@ export { TirePressureTripsChart } from './TirePressureTripsChart';
+ export type { TirePressureTripsChartProps } from './TirePressureTripsChart';
+ export { RouteReplayMap, routePointAt } from './RouteReplayMap';
+ export type { RouteReplayMapProps, RouteReplaySegment, RouteDrawKind, RouteCoordinate } from './RouteReplayMap';
+-export { darkLiberty, libertyStyleUrl, loadLibertyStyle, basemapRequest, DARK_LIBERTY_COLORS } from './openFreeMap';
++export {
++  darkLiberty,
++  libertyStyleUrl,
++  loadLibertyStyle,
++  basemapRequest,
++  redactLibertyStyle,
++  resolveMapStyleDescriptor,
++  terrainTileJsonUrl,
++  DARK_LIBERTY_COLORS,
++} from './openFreeMap';
++export type { BasemapStyleChoice, ResolvedMapStyle } from './openFreeMap';
+diff --git a/packages/ui/src/charts/openFreeMap.test.ts b/packages/ui/src/charts/openFreeMap.test.ts
+index 6952625..b31953c 100644
+--- a/packages/ui/src/charts/openFreeMap.test.ts
++++ b/packages/ui/src/charts/openFreeMap.test.ts
+@@ -1,5 +1,14 @@
+ import { describe, expect, it, vi } from 'vitest';
+-import { basemapRequest, darkLiberty, DARK_LIBERTY_COLORS, libertyStyleUrl, loadLibertyStyle, redactLibertyStyle } from './openFreeMap';
++import {
++  basemapRequest,
++  darkLiberty,
++  DARK_LIBERTY_COLORS,
++  libertyStyleUrl,
++  loadLibertyStyle,
++  redactLibertyStyle,
++  resolveMapStyleDescriptor,
++  terrainTileJsonUrl,
++} from './openFreeMap';
+ 
+ const liberty = {
+   version: 8,
+@@ -52,4 +61,43 @@ describe('OpenFreeMap Liberty', () => {
+     expect(fetcher).toHaveBeenCalledTimes(1);
+     expect(first.layers[0]!.paint!['background-color']).toBe(DARK_LIBERTY_COLORS.bg);
+   });
++
++  it('resolves MapTiler native dark styles, skips recoloring, and redacts raster/satellite layers', async () => {
++    const mtConfig = {
++      enabled: true,
++      resolved_provider: 'maptiler',
++      revision: '7',
++      styles: [
++        { id: 'streets', label: 'Streets', kind: 'style', light_url: '/v1/external/basemap/maptiler/maps/streets-v2/style.json?v=7', dark_url: '/v1/external/basemap/maptiler/maps/streets-v2-dark/style.json?v=7', perspective_3d: false },
++        { id: 'satellite', label: 'Satellite', kind: 'style', light_url: '/v1/external/basemap/maptiler/maps/hybrid/style.json?v=7', dark_url: '/v1/external/basemap/maptiler/maps/hybrid/style.json?v=7', perspective_3d: false },
++        { id: 'terrain-rgb-v2', label: '3D Terrain', kind: 'style', light_url: '/v1/external/basemap/maptiler/tiles/terrain-rgb-v2/tiles.json?v=7', dark_url: '/v1/external/basemap/maptiler/tiles/terrain-rgb-v2/tiles.json?v=7', perspective_3d: true },
++      ],
++    };
++    expect(resolveMapStyleDescriptor(mtConfig as never, 'streets', 'dark')).toEqual({
++      url: '/v1/external/basemap/maptiler/maps/streets-v2-dark/style.json?v=7',
++      isNativeDark: true,
++      provider: 'maptiler',
++    });
++    expect(resolveMapStyleDescriptor(mtConfig as never, 'satellite', 'light')).toEqual({
++      url: '/v1/external/basemap/maptiler/maps/hybrid/style.json?v=7',
++      isNativeDark: true,
++      provider: 'maptiler',
++    });
++    expect(terrainTileJsonUrl(mtConfig as never)).toBe('/v1/external/basemap/maptiler/tiles/terrain-rgb-v2/tiles.json?v=7');
++
++    const mtHybrid = {
++      version: 8,
++      layers: [
++        { id: 'background', type: 'background', paint: { 'background-color': '#101418' } },
++        { id: 'satellite_raster', type: 'raster', paint: {} },
++        { id: 'hillshade_layer', type: 'hillshade', paint: {} },
++        { id: 'highway_motorway', type: 'line', paint: { 'line-color': '#fff' } },
++      ],
++    };
++    const fetcher = vi.fn(async () => new Response(JSON.stringify(mtHybrid)));
++    const nativeDark = await loadLibertyStyle('/v1/external/basemap/maptiler/maps/streets-v2-dark/style.json?v=7', 'dark', 't', fetcher as never, false, true);
++    expect(nativeDark.layers[0]!.paint!['background-color']).toBe('#101418');
++    const redacted = redactLibertyStyle(mtHybrid);
++    expect(redacted.layers.map((l) => l.id)).toEqual(['background', 'highway_motorway']);
++  });
+ });
+diff --git a/packages/ui/src/charts/openFreeMap.ts b/packages/ui/src/charts/openFreeMap.ts
+index 1a5bf71..056d0fd 100644
+--- a/packages/ui/src/charts/openFreeMap.ts
++++ b/packages/ui/src/charts/openFreeMap.ts
+@@ -13,6 +13,14 @@ export const OPENFREEMAP_LIBERTY_STYLE_ID = 'liberty';
+ export const BASEMAP_PROXY_PLACEHOLDER_ORIGIN = 'https://panda.invalid';
+ const BASEMAP_PROXY_PATH = '/v1/external/basemap/';
+ 
++export type BasemapStyleChoice = 'streets' | 'minimal' | 'outdoor' | 'satellite';
++
++export interface ResolvedMapStyle {
++  url: string;
++  isNativeDark: boolean;
++  provider: 'maptiler' | 'openfreemap';
++}
++
+ /** Map data colors for the dark Liberty style. These recolor map data, not app chrome. */
+ export const DARK_LIBERTY_COLORS = {
+   bg: '#12161b', land: '#151a20', res: '#181d24', park: '#16301f', wood: '#173322', grass: '#1a3324', water: '#1b4166', river: '#2d6aa0',
+@@ -81,7 +89,8 @@ export function redactLibertyStyle<T extends MapLibreStyleJson>(source: T): T {
+   style.layers = style.layers.reduce<StyleLayer[]>((acc, layer) => {
+     if (layer.type === 'symbol') return acc;
+     if (layer.type === 'fill-extrusion') return acc;
+-    if (/building|poi|house|number|address|housenumber|aeroway/i.test(layer.id)) return acc;
++    if (layer.type === 'raster') return acc;
++    if (/building|poi|house|number|address|housenumber|aeroway|hillshade|satellite/i.test(layer.id)) return acc;
+     if (layer.type === 'line') {
+       const isMajorHighway = highwayPattern.test(layer.id) && !/casing|link/i.test(layer.id);
+       if (!isMajorHighway && hiddenLinePattern.test(layer.id)) return acc;
+@@ -107,6 +116,33 @@ export function libertyStyleUrl(config: BasemapConfig | null | undefined): strin
+   return descriptor?.light_url || null;
+ }
+ 
++/** Resolves the active vector style descriptor for MapTiler or OpenFreeMap. */
++export function resolveMapStyleDescriptor(
++  config: BasemapConfig | null | undefined,
++  choice: BasemapStyleChoice = 'streets',
++  mode: 'light' | 'dark' = 'dark',
++): ResolvedMapStyle | null {
++  if (!config?.enabled) return null;
++  const isMapTiler = config.resolved_provider === 'maptiler'
++    || Boolean(config.styles?.some((style) => style.id === choice && style.light_url.includes('/basemap/maptiler/')));
++  if (isMapTiler) {
++    const descriptor = config.styles?.find((style) => style.id === choice && style.kind === 'style')
++      ?? config.styles?.find((style) => style.id === 'streets' && style.kind === 'style')
++      ?? config.styles?.find((style) => style.id === 'follow-theme' && style.kind === 'style');
++    const url = descriptor ? (mode === 'dark' ? (descriptor.dark_url || descriptor.light_url) : descriptor.light_url) : null;
++    if (url) return { url, isNativeDark: true, provider: 'maptiler' };
++  }
++  const fallback = libertyStyleUrl(config);
++  return fallback ? { url: fallback, isNativeDark: false, provider: 'openfreemap' } : null;
++}
++
++/** Returns the proxied terrain-rgb-v2 tiles.json path when MapTiler 3D terrain is available. */
++export function terrainTileJsonUrl(config: BasemapConfig | null | undefined): string | null {
++  if (!config?.enabled) return null;
++  const descriptor = config.styles?.find((style) => style.id === 'terrain-rgb-v2' && style.kind === 'style');
++  return descriptor?.light_url || null;
++}
++
+ /**
+  * Rewrites a proxied basemap request to the current origin and adds the bearer
+  * token. Other URLs pass through unchanged.
+@@ -130,15 +166,16 @@ export function basemapRequest(url: string, token: string | null, origin = typeo
+ 
+ const styleCache = new Map<string, Promise<MapLibreStyleJson>>();
+ 
+-/** Loads the Liberty style once per URL, mode, and redaction setting. */
++/** Loads a vector style once per URL, mode, redaction setting, and native-dark flag. */
+ export function loadLibertyStyle(
+   url: string,
+   mode: 'light' | 'dark',
+   token: string | null,
+   fetcher: typeof fetch = fetch,
+   redacted = false,
++  isNativeDark = false,
+ ) {
+-  const key = `${mode}|${redacted ? 'redacted' : 'full'}|${url}`;
++  const key = `${mode}|${redacted ? 'redacted' : 'full'}|${isNativeDark ? 'native' : 'recolor'}|${url}`;
+   let pending = styleCache.get(key);
+   if (!pending) {
+     const request = basemapRequest(url, token);
+@@ -148,7 +185,7 @@ export function loadLibertyStyle(
+         return response.json() as Promise<MapLibreStyleJson>;
+       })
+       .then((json) => {
+-        const themed = mode === 'dark' ? darkLiberty(json) : json;
++        const themed = mode === 'dark' && !isNativeDark ? darkLiberty(json) : json;
+         return redacted ? redactLibertyStyle(themed) : themed;
+       });
+     pending.catch(() => styleCache.delete(key));

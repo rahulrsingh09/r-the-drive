@@ -134,7 +134,7 @@
 @keyframes now-road-scroll-v { from { background-position: 0 66px; } to { background-position: 0 0; } }
 
 .now-hero-top-wrap { position: relative; z-index: 3; width: 100%; height: 100%; display: flex; align-items: flex-start; justify-content: flex-end; }
-.now-macro-car-frame { position: relative; z-index: 3; height: 390px; aspect-ratio: 514 / 1050; margin-top: -120px; margin-right: -20px; }
+.now-macro-car-frame { position: relative; z-index: 3; height: 360px; aspect-ratio: 514 / 1050; margin-top: -90px; margin-right: -10px; }
 .now-macro-car-img {
   width: 100%; height: 100%; display: block; object-fit: contain; transform: rotate(180deg);
   filter: var(--r-car-filter, none) drop-shadow(0 28px 36px rgba(0, 0, 0, 0.55));
@@ -286,7 +286,7 @@
     width: 520px; height: 200px; top: 58%; right: -40px; transform: translateY(-50%); filter: blur(52px);
   }
   .now-hero-desktop-side {
-    display: flex; position: relative; z-index: 3; width: 640px; max-width: none; margin-right: -110px;
+    display: flex; position: relative; z-index: 3; width: 780px; max-width: none; margin-right: -160px;
     align-items: center; justify-content: center;
   }
   .now-desktop-side-img {
@@ -295,7 +295,7 @@
     transition: filter .35s var(--now-ease);
   }
   .now-studio[data-mode="driving"] .now-desktop-side-img { animation: now-side-glide 2.0s ease-in-out infinite; }
-  @keyframes now-side-glide { 0%, 100% { transform: scaleX(-1) translateY(0); } 50% { transform: scaleX(-1) translateY(-2.5px); } }
+  @keyframes now-side-glide { 0%, 100% { transform: scaleX(-1) translateY(0); } 50% { transform: scaleX(-1) translateY(-6px); } }
   .now-desktop-drive-fx { display: block; position: absolute; left: -120px; right: -42px; inset-block: 0; z-index: 1; pointer-events: none; }
   .now-desktop-drive-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .now-slip-streak { animation: now-slipstream 1.15s linear infinite; }

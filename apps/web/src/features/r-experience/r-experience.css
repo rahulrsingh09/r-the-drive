@@ -26,7 +26,7 @@
 .r-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- shell: bottom bar on phone, left rail at 960 px and wider ---------- */
-.r-app { min-height: 100dvh; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+.r-app { min-height: 100dvh; padding-top: env(safe-area-inset-top); padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 .r-rail { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: flex; padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--r-bg) 82%, transparent); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); border-top: 1px solid var(--r-line); }
 .r-brand { display: none; }
