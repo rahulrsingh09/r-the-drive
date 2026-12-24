@@ -5,6 +5,7 @@ use super::{
 
 enum Source {
     Backup,
+    MapTiler,
     OpenFreeMap,
     Configured,
 }
@@ -27,6 +28,9 @@ impl Presentation {
     ) -> Self {
         let source = match settings.id.as_str() {
             connections::S3_BACKUP => Source::Backup,
+            connections::BASEMAP if resolve_basemap_provider(settings) == "maptiler" => {
+                Source::MapTiler
+            }
             connections::BASEMAP if resolve_basemap_provider(settings) == "openfreemap" => {
                 Source::OpenFreeMap
             }
@@ -34,13 +38,19 @@ impl Presentation {
         };
         let (enabled, mode, endpoint) = match source {
             Source::Backup => (backup.0, "custom".into(), backup.1.clone()),
-            Source::OpenFreeMap | Source::Configured => (
+            Source::MapTiler | Source::OpenFreeMap | Source::Configured => (
                 settings.is_active(),
                 settings.mode.clone(),
                 active_endpoint(settings),
             ),
         };
         let (privacy_url, terms_url, attribution, attribution_url) = match source {
+            Source::MapTiler => (
+                Some("https://www.maptiler.com/privacy-policy/"),
+                Some("https://www.maptiler.com/terms/"),
+                Some("© MapTiler © OpenStreetMap contributors".into()),
+                Some("https://www.maptiler.com/copyright/".into()),
+            ),
             Source::OpenFreeMap => (
                 Some("https://openfreemap.org/privacy/"),
                 Some("https://openfreemap.org/tos/"),

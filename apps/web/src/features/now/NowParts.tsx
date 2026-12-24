@@ -7,6 +7,8 @@ import { useEfficiencyUnit } from '../r-experience/efficiencyUnit';
 import { RVehicleTurn } from '../r-experience/RVehicleOrbit';
 import { RVehicleLockStatus } from '../r-experience/RVehicleLockStatus';
 import { RPageActions } from '../r-experience/RAppLayout';
+import r2OverheadUrl from '../r-experience/assets/r2-overhead.webp';
+import r2SideUrl from '../r-experience/assets/r2-side.webp';
 import type { Vehicle } from '@panda/types';
 import { NowBarChart, NowLineChart, paddedDomain } from './NowCharts';
 import {
@@ -61,10 +63,89 @@ export function CountUp({ value, decimals = 0, animate }: { value: number; decim
   return <span className="now-num">{shown.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}</span>;
 }
 
-/** The car stage. The turn rests on the page; nothing sits on top of the car. */
-export function NowStage({ vehicle, children, mode }: { vehicle: Vehicle; children?: React.ReactNode; mode?: 'charging' }) {
-  return <div className="now-stage now-car" data-mode={mode}>
-    <RVehicleTurn vehicle={vehicle} />
+/** The edge-to-edge R2 studio stage: Phone shows top-down overhead; Desktop shows dramatic side profile. */
+export function NowStage({ vehicle, children, mode }: { vehicle: Vehicle; children?: React.ReactNode; mode?: 'charging' | 'driving' }) {
+  const isR2 = /r2/i.test(vehicle.model ?? '');
+  if (!isR2) {
+    return <div className="now-stage now-car" data-mode={mode}>
+      <RVehicleTurn vehicle={vehicle} />
+      {children}
+    </div>;
+  }
+  return <div className="now-stage now-car now-studio" data-mode={mode ?? 'parked'}>
+    <div className="now-studio-aura" aria-hidden="true" />
+    {mode === 'charging' ? (
+      <div className="now-rivian-charge-fx" aria-hidden="true">
+        <div className="now-charge-ripple" />
+        <div className="now-charge-ripple r2" />
+        <div className="now-charge-ripple r3 now-desk-only" />
+        <div className="now-pack-bar-glow now-desk-only" />
+        <div className="now-energy-dot d1" />
+        <div className="now-energy-dot d2" />
+        <div className="now-energy-dot d3" />
+        <div className="now-rise-dot p1 now-desk-only" />
+        <div className="now-rise-dot p2 now-desk-only" />
+        <div className="now-rise-dot p3 now-desk-only" />
+        <div className="now-rise-dot p4 now-desk-only" />
+        <div className="now-rise-dot p5 now-desk-only" />
+        <div className="now-rise-dot p6 now-desk-only" />
+      </div>
+    ) : null}
+    {mode === 'driving' ? (
+      <>
+        <div className="now-road-fx-vert" aria-hidden="true">
+          <svg className="now-phone-headlight-svg" viewBox="0 0 393 420" preserveAspectRatio="xMaxYMin slice" fill="none">
+            <defs>
+              <linearGradient id="now-ph-beam-grad" x1="0" y1="120" x2="0" y2="395" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#e8f9ff" stopOpacity="0.28" />
+                <stop offset="35%" stopColor="#d2f0ff" stopOpacity="0.13" />
+                <stop offset="75%" stopColor="#b8e4ff" stopOpacity="0.035" />
+                <stop offset="100%" stopColor="#b8e4ff" stopOpacity="0" />
+              </linearGradient>
+              <filter id="now-ph-beam-blur" x="-60%" y="-20%" width="220%" height="160%">
+                <feGaussianBlur stdDeviation="22" />
+              </filter>
+            </defs>
+            <g filter="url(#now-ph-beam-blur)">
+              <polygon points="274,122 294,122 232,395 130,395" fill="url(#now-ph-beam-grad)" />
+              <polygon points="346,122 366,122 424,395 322,395" fill="url(#now-ph-beam-grad)" />
+            </g>
+          </svg>
+          <div className="now-road-lane-v v1" />
+          <div className="now-road-lane-v v2" />
+        </div>
+        <div className="now-desktop-drive-fx" aria-hidden="true">
+          <svg className="now-desktop-drive-svg" viewBox="0 0 960 320" preserveAspectRatio="none" fill="none">
+            <defs>
+              <linearGradient id="now-dk-beam-grad" x1="560" y1="170" x2="40" y2="170" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#e8f9ff" stopOpacity="0.28" />
+                <stop offset="38%" stopColor="#cdeeff" stopOpacity="0.12" />
+                <stop offset="100%" stopColor="#b8e4ff" stopOpacity="0" />
+              </linearGradient>
+              <filter id="now-dk-beam-blur" x="-20%" y="-60%" width="140%" height="220%">
+                <feGaussianBlur stdDeviation="24" />
+              </filter>
+            </defs>
+            <polygon points="560,152 560,188 40,290 40,56" fill="url(#now-dk-beam-grad)" filter="url(#now-dk-beam-blur)" />
+            <line className="now-slip-streak" x1="120" y1="88" x2="290" y2="88" stroke="rgba(245,247,250,0.22)" strokeWidth="1.5" strokeLinecap="round" />
+            <line className="now-slip-streak s2" x1="200" y1="138" x2="360" y2="138" stroke="rgba(245,247,250,0.18)" strokeWidth="1.5" strokeLinecap="round" />
+            <line className="now-slip-streak s3" x1="80" y1="210" x2="250" y2="210" stroke="rgba(245,247,250,0.16)" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </div>
+        <div className="now-desktop-road-wrap" aria-hidden="true">
+          <div className="now-desktop-road-line l1" />
+          <div className="now-desktop-road-line l2" />
+        </div>
+      </>
+    ) : null}
+    <div className="now-hero-top-wrap">
+      <div className="now-macro-car-frame">
+        <img className="now-macro-car-img" src={r2OverheadUrl} alt="" aria-hidden="true" draggable={false} />
+      </div>
+    </div>
+    <div className="now-hero-desktop-side">
+      <img className="now-desktop-side-img" src={r2SideUrl} alt={`Rivian ${vehicle.model ?? 'R2'}`} draggable={false} />
+    </div>
     {children}
   </div>;
 }
