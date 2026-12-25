@@ -109,6 +109,7 @@ export function TripReplay({
           </div>
         ) : null}
       </div>
+      <div className="r-act-rp-after">
       <div className="r-act-rp-tools">
         <span className="r-act-rp-status muted">
           {isGlobal
@@ -180,8 +181,9 @@ export function TripReplay({
         ) : null}
       </dl>
       <p className="r-act-note">
-        Replay uses the car&apos;s own timestamped positions. Speed is distance over time. Scroll to zoom, drag to pan, and toggle 3D to tilt terrain.
+        Replay uses the car&apos;s own timestamped positions. Speed is distance over time. Scroll to zoom, drag to pan, and toggle 3D or Top view.
       </p>
+      </div>
     </div>
   );
 }

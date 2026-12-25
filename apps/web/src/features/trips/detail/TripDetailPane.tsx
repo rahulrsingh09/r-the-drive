@@ -127,7 +127,8 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, allTrip
               onToggleLocalRedact={() => setLocalRedacted((v) => !v)}
             />
           )
-          : <div className="r-act-map r-act-map-empty"><p>No route was recorded for this trip.</p></div>}
+          : <div className="r-act-map-hero"><div className="r-act-map r-act-map-empty"><p>No route was recorded for this trip.</p></div></div>}
+        <div className="r-act-dcontent">
         <h1 className="r-act-dtitle">{displayTitle}</h1>
         <p className="muted">{formatAppDate(trip.start, { weekday: 'short', month: 'short', day: 'numeric', year: undefined })} · {formatAppTime(trip.start)} – {formatAppTime(trip.end)}</p>
         <div className="r-act-hero" data-trip-hero>
@@ -167,35 +168,41 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, allTrip
           </div>
         ) : null}
 
-        <h2 className="r-act-h2">Odometer check</h2>
-        <section className="r-act-card pad" data-odometer-check>
-          <div className="r-act-odo">
-            <div><p className="r-act-label">Start</p><p className="v num">{trip.odometerStart != null ? n1(trip.odometerStart) : '–'}</p></div>
-            <ChevronRight className="r-act-odo-arrow" aria-label="to" />
-            <div><p className="r-act-label">End</p><p className="v num">{trip.odometerEnd != null ? n1(trip.odometerEnd) : '–'}</p></div>
-            <p className={`r-act-odo-res ${matches ? 'ok' : 'warn'}`} data-odometer-result>
-              {odometerDiff == null ? 'No odometer reading'
-                : matches ? <><Check aria-hidden="true" />Matches the trip</>
-                  : <><TriangleAlert aria-hidden="true" />Differs by {n1(Math.abs(odometerDiff))} mi</>}
-            </p>
+        <div className="r-act-bento">
+          <div className="r-act-bento-main">
+            <TripTelemetryCharts
+              store={store}
+              model={model}
+              timeline={timeline}
+              start={trip.start}
+              socStart={trip.socStart}
+              socEnd={trip.socEnd}
+            />
           </div>
-          <p className="r-act-note">Odometer miles, start to end of this trip. The trip distance comes from the route.</p>
-        </section>
+          <div className="r-act-bento-side">
+            <h2 className="r-act-h2">Odometer check</h2>
+            <section className="r-act-card pad" data-odometer-check>
+              <div className="r-act-odo">
+                <div><p className="r-act-label">Start</p><p className="v num">{trip.odometerStart != null ? n1(trip.odometerStart) : '–'}</p></div>
+                <ChevronRight className="r-act-odo-arrow" aria-label="to" />
+                <div><p className="r-act-label">End</p><p className="v num">{trip.odometerEnd != null ? n1(trip.odometerEnd) : '–'}</p></div>
+                <p className={`r-act-odo-res ${matches ? 'ok' : 'warn'}`} data-odometer-result>
+                  {odometerDiff == null ? 'No odometer reading'
+                    : matches ? <><Check aria-hidden="true" />Matches the trip</>
+                      : <><TriangleAlert aria-hidden="true" />Differs by {n1(Math.abs(odometerDiff))} mi</>}
+                </p>
+              </div>
+              <p className="r-act-note">Odometer miles, start to end of this trip. The trip distance comes from the route.</p>
+            </section>
 
-        <TripTelemetryCharts
-          store={store}
-          model={model}
-          timeline={timeline}
-          start={trip.start}
-          socStart={trip.socStart}
-          socEnd={trip.socEnd}
-        />
-
-        <h2 className="r-act-h2">Details</h2>
-        <dl className="r-act-card r-act-kv" data-trip-details>
-          {details.map(([label, value]) => <div key={label}><dt className="r-act-label">{label}</dt><dd className="v num">{value}</dd></div>)}
-        </dl>
-        {approximate.length ? <p className="r-act-note">{approximate.join(' and ')} is the nearest town, not an address.</p> : null}
+            <h2 className="r-act-h2">Details</h2>
+            <dl className="r-act-card r-act-kv" data-trip-details>
+              {details.map(([label, value]) => <div key={label}><dt className="r-act-label">{label}</dt><dd className="v num">{value}</dd></div>)}
+            </dl>
+            {approximate.length ? <p className="r-act-note">{approximate.join(' and ')} is the nearest town, not an address.</p> : null}
+          </div>
+        </div>
+        </div>
       </div>
     </div>
   );

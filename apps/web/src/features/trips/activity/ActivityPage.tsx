@@ -91,11 +91,9 @@ export function ActivityPage({ vehicleId, selection, search, canManage }: {
   const rawItems = React.useMemo(() => activityFeed(activity.data, options), [activity.data, filter, period, place, activity.today]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = React.useMemo(() => (query.trim() ? rawItems.filter((item) => matchesActivityQuery(item, query)) : rawItems), [rawItems, query]);
   const order = React.useMemo(() => detailOrder(items), [items]);
-  const first = order[0] ?? null;
   const roadTripSelection: ActivitySelection = selection == null && search.rt ? { kind: 'road_trip', id: search.rt } : null;
   const explicitSelection = selection ?? roadTripSelection;
-  // Desktop opens the newest item when nothing is selected.
-  const selected: ActivitySelection = explicitSelection ?? (wide && first ? { kind: first.kind, id: first.id } : null);
+  const selected: ActivitySelection = explicitSelection;
   const memoryKey = JSON.stringify([filter, period, place]);
 
   const goBack = () => navigate({ to: '/trips', search: withoutRoadTrip(search) });
@@ -177,12 +175,16 @@ export function ActivityPage({ vehicleId, selection, search, canManage }: {
 
   React.useEffect(() => { listMemory.animated = true; }, []);
 
-  if (!wide && explicitSelection) {
+  if (explicitSelection) {
     return (
-      <div className={`r-act r-act-single${activeRoadTrip ? ' has-rt-drawer' : ''}`} data-activity-detail-page>
+      <div
+        className={`r-act r-act-detail-page${!wide && activeRoadTrip ? ' has-rt-drawer' : ''}`}
+        data-activity-detail-page
+        data-detail-kind={explicitSelection.kind}
+      >
         <HidePageActions />
         {detail}
-        {activeRoadTrip ? (
+        {!wide && activeRoadTrip ? (
           <RoadTripDrawer
             roadTrip={activeRoadTrip}
             selected={selected}
@@ -220,11 +222,6 @@ export function ActivityPage({ vehicleId, selection, search, canManage }: {
     </header>
   );
 
-  if (wide) {
-    return (
-      <ActivitySplit memoryKey={memoryKey} top={top} banner={<RMissedDriveBanner vehicleId={vehicleId} />} list={list} detail={detail} />
-    );
-  }
   return (
     <div className="r-act r-act-single" data-activity-list-page>
       <PhoneScrollMemory memoryKey={memoryKey} />
@@ -253,66 +250,6 @@ function PhoneScrollMemory({ memoryKey }: { memoryKey: string }) {
     listMemory.key = memoryKey;
   }, [memoryKey]);
   return null;
-}
-
-/** Desktop: header fixed, list and detail columns each scroll on their own, the page does not scroll. */
-function ActivitySplit({ memoryKey, top, banner, list, detail }: {
-  memoryKey: string; top: React.ReactNode; banner: React.ReactNode; list: React.ReactNode; detail: React.ReactNode;
-}) {
-  const rootRef = React.useRef<HTMLDivElement>(null);
-  const listRef = React.useRef<HTMLDivElement>(null);
-  const [height, setHeight] = React.useState<number | null>(null);
-
-  React.useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root) return undefined;
-    const fit = () => {
-      const topEdge = root.getBoundingClientRect().top + window.scrollY;
-      let next = Math.max(420, window.innerHeight - topEdge - 16);
-      // Shell padding under the page can still overflow the window; take it off so the page itself never scrolls.
-      root.style.height = `${next}px`;
-      const overflow = document.documentElement.scrollHeight - window.innerHeight;
-      if (overflow > 0) next = Math.max(420, next - overflow);
-      root.style.height = '';
-      setHeight(next);
-    };
-    fit();
-    document.documentElement.classList.add('r-act-locked');
-    window.addEventListener('resize', fit);
-    return () => {
-      window.removeEventListener('resize', fit);
-      document.documentElement.classList.remove('r-act-locked');
-    };
-  }, []);
-
-  // Restore after the column has its height; before that it cannot scroll.
-  const restoredKey = React.useRef<string | null>(null);
-  React.useLayoutEffect(() => {
-    const element = listRef.current;
-    if (!element || height == null || restoredKey.current === memoryKey) return;
-    if (listMemory.key === memoryKey) element.scrollTop = listMemory.listTop;
-    else { listMemory.listTop = 0; element.scrollTop = 0; }
-    listMemory.key = memoryKey;
-    restoredKey.current = memoryKey;
-  }, [height, memoryKey]);
-
-  return (
-    <div ref={rootRef} className="r-act r-act-split" style={height ? { height } : undefined} data-activity-split>
-      {top}
-      {banner}
-      <div className="r-act-cols">
-        <div
-          ref={listRef}
-          className="r-act-col"
-          data-col="list"
-          onScroll={(event) => { if (restoredKey.current === memoryKey) listMemory.listTop = event.currentTarget.scrollTop; }}
-        >
-          {list}
-        </div>
-        <div className="r-act-col r-act-pane" data-col="detail">{detail}</div>
-      </div>
-    </div>
-  );
 }
 
 function ActivityList({ data, items, options, search, selected, query, onQueryChange, loading, error, onRetry, onSelect }: {

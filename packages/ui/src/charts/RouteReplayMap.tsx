@@ -369,9 +369,9 @@ export function RouteReplayMap({
         <div
           data-map-power-legend
           style={{
-            position: 'absolute', zIndex: 2, right: 8, bottom: 8, display: 'inline-flex', gap: 9, padding: '4px 9px',
+            position: 'absolute', zIndex: 3, right: 14, bottom: 10, display: 'inline-flex', gap: 9, padding: '4px 10px',
             borderRadius: 999, fontSize: 10.5, fontWeight: 600, color: 'var(--rm-text-secondary)',
-            background: 'color-mix(in srgb, var(--rm-bg-surface) 82%, transparent)',
+            background: 'color-mix(in srgb, var(--rm-bg-surface) 84%, transparent)',
             border: '1px solid var(--rm-border-default)', pointerEvents: 'none',
           }}
         >
@@ -389,8 +389,8 @@ export function RouteReplayMap({
       {styleUrl ? <p
         data-map-attribution
         style={{
-          position: 'absolute', zIndex: 2, left: 8, bottom: 6, margin: 0, fontSize: 10, lineHeight: 1.4, padding: '2px 7px', borderRadius: 6,
-          color: 'var(--rm-text-secondary)', background: 'color-mix(in srgb, var(--rm-bg-surface) 78%, transparent)',
+          position: 'absolute', zIndex: 3, left: 14, bottom: 10, margin: 0, fontSize: 10, lineHeight: 1.4, padding: '2px 8px', borderRadius: 6,
+          color: 'var(--rm-text-secondary)', background: 'color-mix(in srgb, var(--rm-bg-surface) 80%, transparent)',
         }}
       >
         {attributionLinks.map((item, index) => (

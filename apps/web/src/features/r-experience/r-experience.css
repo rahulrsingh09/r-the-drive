@@ -53,6 +53,7 @@ html.r-interface {
 .r-rail-foot { display: none; }
 .r-rail-settings { display: none; }
 .r-main { position: relative; max-width: 560px; margin: 0 auto; padding: 0 var(--r-gutter); overflow-x: clip; }
+.r-main:has([data-detail-kind="trip"]) { max-width: none; padding: 0; }
 .r-main:focus { outline: none; }
 .r-skip-link { position: absolute; top: 0; left: 20px; padding: 12px; background: var(--r-s2); transform: translateY(-150%); z-index: 60; }
 .r-skip-link:focus { transform: translateY(0); }
