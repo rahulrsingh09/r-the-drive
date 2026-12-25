@@ -234,7 +234,13 @@ export function RouteReplayMap({
           : Promise.resolve(neutralStyle(background));
         const [maplibregl, style] = await Promise.all([mapLoader(), stylePromise]);
         if (cancelled || !containerRef.current) return;
+        const isTouchPrimary = typeof window !== 'undefined'
+          && typeof window.matchMedia === 'function'
+          && window.matchMedia('(pointer: coarse)').matches;
         const directScroll = enableScrollZoom ?? true;
+        // Desktop gets direct mouse wheel zoom; touch devices keep cooperativeGestures
+        // so 1-finger vertical swipe scrolls the page smoothly while 2-finger pinch zooms/pans/tilts.
+        const useCooperative = isTouchPrimary ? true : !directScroll;
         const start3D = Boolean(terrain3DRef.current && !redacted);
         const map = new maplibregl.Map({
           container: containerRef.current,
@@ -250,8 +256,9 @@ export function RouteReplayMap({
             maxZoom: redacted ? 11 : 14.5,
           },
           attributionControl: false,
-          cooperativeGestures: !directScroll,
+          cooperativeGestures: useCooperative,
           scrollZoom: directScroll,
+          touchZoomRotate: true,
           dragRotate: !redacted,
           pitchWithRotate: !redacted,
           touchPitch: !redacted,
@@ -262,9 +269,8 @@ export function RouteReplayMap({
           transformRequest: (url: string) => basemapRequest(url, tokenRef.current),
         }) as unknown as ReplayMapApi;
         mapRef.current = map;
-        if (directScroll) map.scrollZoom?.enable();
+        if (directScroll && !useCooperative) map.scrollZoom?.enable();
         map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'top-right');
-        map.touchZoomRotate?.disableRotation();
         const markerElement = document.createElement('div');
         markerElement.className = 'rm-replay-marker';
         markerElement.setAttribute('aria-hidden', 'true');
