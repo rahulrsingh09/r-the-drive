@@ -8,6 +8,7 @@ enum StartupStage {
     Refresh,
     Baseline,
     Enrichment,
+    OtaDetails,
     Wallboxes,
     History,
     Schedule,
@@ -19,7 +20,8 @@ impl StartupStage {
         match self {
             Self::Refresh => Self::Baseline,
             Self::Baseline => Self::Enrichment,
-            Self::Enrichment => Self::Wallboxes,
+            Self::Enrichment => Self::OtaDetails,
+            Self::OtaDetails => Self::Wallboxes,
             Self::Wallboxes => Self::History,
             Self::History => Self::Schedule,
             Self::Schedule | Self::Complete => Self::Complete,
@@ -61,6 +63,11 @@ impl VehiclePoll<'_> {
                         fetch_vehicle_enrichment_for_vehicle(vehicle_id, pool, client, age_key)
                             .await;
                     self.report("vehicle_enrichment", &result, serde_json::Value::Null);
+                }
+                StartupStage::OtaDetails => {
+                    let result =
+                        fetch_ota_details_for_vehicle(vehicle_id, pool, client, age_key).await;
+                    self.report("ota_details", &result, serde_json::Value::Null);
                 }
                 StartupStage::Wallboxes => {
                     let result =
