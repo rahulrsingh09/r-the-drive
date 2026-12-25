@@ -70,63 +70,59 @@ export function ActivitySearchBar({
 }) {
   const [open, setOpen] = React.useState(false);
   const inputRef = React.useRef<HTMLInputElement>(null);
+  const isOpen = open || Boolean(query);
 
-  const expand = () => {
-    setOpen((prev) => {
-      const next = !prev;
-      if (next) setTimeout(() => inputRef.current?.focus(), 0);
-      else onChange('');
-      return next;
-    });
+  const toggle = () => {
+    if (isOpen) {
+      setOpen(false);
+      onChange('');
+    } else {
+      setOpen(true);
+      setTimeout(() => inputRef.current?.focus(), 0);
+    }
   };
 
-  if (!open && !query) {
-    return (
-      <div className="r-act-search-row">
-        <button
-          type="button"
-          className="r-act-search-btn"
-          aria-expanded={false}
-          aria-label="Search activity"
-          onClick={expand}
-        >
-          <Search aria-hidden="true" />
-        </button>
-      </div>
-    );
-  }
-
   return (
-    <div className="r-act-search-row">
+    <>
       <button
         type="button"
         className="r-act-search-btn"
-        aria-expanded={true}
-        aria-label="Hide activity search"
-        onClick={expand}
+        aria-expanded={isOpen}
+        aria-label={isOpen ? 'Hide activity search' : 'Search activity'}
+        onClick={toggle}
       >
         <Search aria-hidden="true" />
       </button>
-      <div className="r-act-search-box">
-        <input
-          ref={inputRef}
-          type="search"
-          aria-label="Search activity"
-          placeholder="Search places, DC, unpriced…"
-          value={query}
-          onChange={(event) => onChange(event.target.value)}
-        />
-        {query ? (
-          <button
-            type="button"
-            className="r-act-search-clear"
-            aria-label="Clear search"
-            onClick={() => { onChange(''); inputRef.current?.focus(); }}
-          >
-            <X aria-hidden="true" />
-          </button>
-        ) : null}
-      </div>
-    </div>
+      {isOpen ? (
+        <div className="r-act-search-panel">
+          <div className="r-act-search-box">
+            <Search aria-hidden="true" />
+            <input
+              ref={inputRef}
+              type="search"
+              aria-label="Search activity"
+              placeholder="Search places, DC, unpriced…"
+              value={query}
+              onChange={(event) => onChange(event.target.value)}
+            />
+            <button
+              type="button"
+              className="r-act-search-clear"
+              aria-label={query ? 'Clear search' : 'Close search'}
+              onClick={() => {
+                if (query) {
+                  onChange('');
+                  inputRef.current?.focus();
+                } else {
+                  setOpen(false);
+                }
+              }}
+            >
+              <X aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
