@@ -104,10 +104,20 @@ export function RThemeButton() {
   );
 }
 
-function RTopActions({ area }: { area: RAreaKey }) {
+function RTopActions({ area, syncing = false }: { area: RAreaKey; syncing?: boolean }) {
   const redacted = usePrivacyMode();
   return (
     <div className="r-top-actions">
+      {syncing && (
+        <span
+          className="r-mobile-sync"
+          role="status"
+          aria-label="Reconnecting live updates. Showing last recorded readings."
+          title="Reconnecting live updates · Showing last recorded readings"
+        >
+          <span className="r-sync-dot" aria-hidden="true" />
+        </span>
+      )}
       <button
         type="button"
         className="r-iconbtn"
@@ -125,7 +135,7 @@ function RTopActions({ area }: { area: RAreaKey }) {
   );
 }
 
-const HeaderSlot = React.createContext<{ area: RAreaKey; claim: () => () => void } | null>(null);
+const HeaderSlot = React.createContext<{ area: RAreaKey; syncing: boolean; claim: () => () => void } | null>(null);
 
 /**
  * The gear and theme buttons inside a page's own title row. A page that renders it takes the
@@ -134,7 +144,7 @@ const HeaderSlot = React.createContext<{ area: RAreaKey; claim: () => () => void
 export function RPageActions() {
   const slot = React.useContext(HeaderSlot);
   React.useLayoutEffect(() => slot?.claim(), [slot]);
-  return slot ? <RTopActions area={slot.area} /> : null;
+  return slot ? <RTopActions area={slot.area} syncing={slot.syncing} /> : null;
 }
 
 /** For pages with their own back control (phone detail pages): no gear and theme row. */
@@ -156,7 +166,7 @@ export function RPageHeader({ title, sub, extra }: { title: React.ReactNode; sub
         <h1>{title}</h1>
         {(sub || extra) && <div className="r-top-sub">{extra}{sub}</div>}
       </div>
-      {slot && <RTopActions area={slot.area} />}
+      {slot && <RTopActions area={slot.area} syncing={slot.syncing} />}
     </header>
   );
 }
@@ -214,10 +224,12 @@ export function RAppLayout({ children, activeKey, footer }: {
   const active = rNavigationTab(pathname);
   const { navRef, ink } = useTabInk(active);
   const [headers, setHeaders] = React.useState(0);
+  const syncing = connection.onlineState === 'connecting' && !connection.banner;
   const slot = React.useMemo(() => ({
     area: active,
+    syncing,
     claim: () => { setHeaders(count => count + 1); return () => setHeaders(count => count - 1); },
-  }), [active]);
+  }), [active, syncing]);
   React.useEffect(() => { document.title = `${AREA_TITLES[active]} · R`; }, [active]);
   return (
     <div className="r-app" data-area={activeKey}>
@@ -232,31 +244,33 @@ export function RAppLayout({ children, activeKey, footer }: {
           ))}
           <span className="r-tab-ink" aria-hidden="true" style={{ transform: `translateX(${ink.x}px)`, opacity: ink.shown ? 1 : 0 }} />
         </nav>
-        <Link to="/settings" className="r-tab r-rail-settings" aria-label="Settings" aria-current={active === 'settings' ? 'page' : undefined}>
-          <SettingsIcon size={24} aria-hidden="true" /><span>Settings</span>
-        </Link>
+        <div className="r-rail-foot">
+          {syncing && (
+            <div
+              className="r-rail-sync"
+              role="status"
+              aria-label="Reconnecting live updates. Showing last recorded readings."
+              title="Reconnecting live updates · Showing last recorded readings"
+            >
+              <span className="r-sync-dot" aria-hidden="true" />
+              <span>Syncing live…</span>
+            </div>
+          )}
+          <Link to="/settings" className="r-tab r-rail-settings" aria-label="Settings" aria-current={active === 'settings' ? 'page' : undefined}>
+            <SettingsIcon size={24} aria-hidden="true" /><span>Settings</span>
+          </Link>
+        </div>
       </div>
       <main id="r-content" className="r-main" tabIndex={-1}>
         <RConnectionBannerView banner={connection.banner} vehicleId={connection.vehicleId} />
         {connection.renewal && !connection.banner && <p className="r-notice">
           <Link to="/settings">{connection.renewal.message}</Link>
         </p>}
-        {headers === 0 && <RTopActions area={active} />}
+        {headers === 0 && <RTopActions area={active} syncing={syncing} />}
         <HeaderSlot.Provider value={slot}>
           <div className="r-page" key={pathname}>{children}{footer}</div>
         </HeaderSlot.Provider>
       </main>
-      {connection.onlineState === 'connecting' && !connection.banner && (
-        <div
-          className="r-sync-pill"
-          role="status"
-          aria-label="Reconnecting live updates. Showing last recorded readings."
-          title="Reconnecting live updates · Showing last recorded readings"
-        >
-          <span className="r-sync-dot" aria-hidden="true" />
-          <span>Syncing live…</span>
-        </div>
-      )}
     </div>
   );
 }
