@@ -14,9 +14,15 @@
 }
 html.r-interface {
   background-color: var(--r-bg);
+  background-image:
+    radial-gradient(110% 620px at 88% 0px, var(--r-glow-a) 0%, var(--r-glow-b) 44%, transparent 80%),
+    radial-gradient(80% 480px at 6% -20px, var(--r-glow-b) 0%, transparent 72%),
+    linear-gradient(160deg, var(--r-glow-b) 0px, var(--r-glow-c) 460px, var(--r-bg) 820px);
+  background-repeat: no-repeat;
+  min-height: 100%;
 }
 .r-experience {
-  background: var(--r-bg); color: var(--r-t1); font-size: 15px; line-height: 1.4; -webkit-font-smoothing: antialiased;
+  background: transparent; color: var(--r-t1); font-size: 15px; line-height: 1.4; -webkit-font-smoothing: antialiased;
   font-family: 'Inter', ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   font-feature-settings: "cv11", "ss01";
   --r-ease: cubic-bezier(.2,.8,.2,1); --r-radius: 18px; --r-radius-sm: 12px; --r-gutter: 16px;

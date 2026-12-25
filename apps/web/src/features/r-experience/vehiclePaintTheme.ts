@@ -18,6 +18,8 @@ export interface R2PaintDefinition {
   carFilter: string;
   dark: readonly [string, string, string];
   light: readonly [string, string, string];
+  safariBarDark: string;
+  safariBarLight: string;
 }
 
 /** Official Rivian R2 exterior paint palette (8 finishes). */
@@ -29,6 +31,8 @@ export const OFFICIAL_R2_PAINTS: readonly R2PaintDefinition[] = [
     carFilter: 'none',
     dark: ['rgba(46,132,144,0.56)', 'rgba(24,72,86,0.36)', 'rgba(12,28,36,0.22)'],
     light: ['rgba(62,150,164,0.30)', 'rgba(120,182,192,0.20)', 'rgba(208,224,232,0.14)'],
+    safariBarDark: '#16353d',
+    safariBarLight: '#dcebef',
   },
   {
     key: 'esker',
@@ -37,6 +41,8 @@ export const OFFICIAL_R2_PAINTS: readonly R2PaintDefinition[] = [
     carFilter: 'saturate(0.08) brightness(1.30) contrast(0.96)',
     dark: ['rgba(164,178,194,0.36)', 'rgba(84,94,106,0.22)', 'rgba(30,36,42,0.14)'],
     light: ['rgba(154,168,184,0.26)', 'rgba(196,204,214,0.18)', 'rgba(226,232,238,0.12)'],
+    safariBarDark: '#2a3037',
+    safariBarLight: '#e9edf2',
   },
   {
     key: 'halfmoon',
@@ -45,6 +51,8 @@ export const OFFICIAL_R2_PAINTS: readonly R2PaintDefinition[] = [
     carFilter: 'saturate(0.14) brightness(0.96)',
     dark: ['rgba(108,118,130,0.40)', 'rgba(54,60,68,0.24)', 'rgba(24,28,32,0.14)'],
     light: ['rgba(118,128,140,0.24)', 'rgba(174,182,192,0.16)', 'rgba(220,225,232,0.12)'],
+    safariBarDark: '#23272c',
+    safariBarLight: '#e5e8ec',
   },
   {
     key: 'glacier',
@@ -53,6 +61,8 @@ export const OFFICIAL_R2_PAINTS: readonly R2PaintDefinition[] = [
     carFilter: 'saturate(0.05) brightness(1.52) contrast(0.92)',
     dark: ['rgba(186,204,220,0.32)', 'rgba(92,108,124,0.20)', 'rgba(32,38,46,0.12)'],
     light: ['rgba(168,186,202,0.24)', 'rgba(206,216,226,0.16)', 'rgba(232,238,244,0.12)'],
+    safariBarDark: '#2c333b',
+    safariBarLight: '#ecf0f4',
   },
   {
     key: 'midnight',
@@ -61,6 +71,8 @@ export const OFFICIAL_R2_PAINTS: readonly R2PaintDefinition[] = [
     carFilter: 'saturate(0.12) brightness(0.56) contrast(1.18)',
     dark: ['rgba(74,84,98,0.36)', 'rgba(34,40,48,0.24)', 'rgba(14,17,22,0.16)'],
     light: ['rgba(88,98,112,0.22)', 'rgba(154,164,176,0.16)', 'rgba(212,218,226,0.12)'],
+    safariBarDark: '#171b21',
+    safariBarLight: '#e2e5ea',
   },
   {
     key: 'forest',
@@ -69,6 +81,8 @@ export const OFFICIAL_R2_PAINTS: readonly R2PaintDefinition[] = [
     carFilter: 'hue-rotate(-32deg) saturate(0.95)',
     dark: ['rgba(52,118,86,0.52)', 'rgba(24,62,44,0.32)', 'rgba(12,28,20,0.18)'],
     light: ['rgba(64,132,96,0.28)', 'rgba(124,178,148,0.18)', 'rgba(206,226,214,0.14)'],
+    safariBarDark: '#163325',
+    safariBarLight: '#dcebe2',
   },
   {
     key: 'borealis',
@@ -77,6 +91,8 @@ export const OFFICIAL_R2_PAINTS: readonly R2PaintDefinition[] = [
     carFilter: 'hue-rotate(84deg) saturate(1.18) brightness(0.94)',
     dark: ['rgba(116,78,158,0.52)', 'rgba(58,36,86,0.32)', 'rgba(24,16,38,0.18)'],
     light: ['rgba(126,88,170,0.28)', 'rgba(176,146,208,0.18)', 'rgba(226,214,240,0.14)'],
+    safariBarDark: '#2c1e3f',
+    safariBarLight: '#e9e1f2',
   },
   {
     key: 'launch',
@@ -85,6 +101,8 @@ export const OFFICIAL_R2_PAINTS: readonly R2PaintDefinition[] = [
     carFilter: 'hue-rotate(-68deg) saturate(0.68) brightness(1.06)',
     dark: ['rgba(118,140,104,0.48)', 'rgba(60,74,52,0.30)', 'rgba(24,32,20,0.18)'],
     light: ['rgba(124,148,110,0.28)', 'rgba(176,194,164,0.18)', 'rgba(224,234,216,0.14)'],
+    safariBarDark: '#2a3324',
+    safariBarLight: '#e7eee2',
   },
 ] as const;
 
@@ -164,6 +182,29 @@ export function applyPaintCssVars(paintKey: R2PaintKey, matchPaint: boolean, isD
   root.style.setProperty('--r-glow-c', stops[2]);
   root.style.setProperty('--r-paint-swatch', activePaint.swatch);
   root.style.setProperty('--r-car-filter', activePaint.carFilter);
+
+  // Sync Safari browser top bar tint when not in iOS Home Screen standalone mode.
+  // In standalone mode, keeping <meta name="theme-color"> absent lets
+  // apple-mobile-web-app-status-bar-style="black-translucent" render the live
+  // radial gradient + R2 car seamlessly behind the iOS clock & battery.
+  const isStandalone = typeof window !== 'undefined' && (
+    (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches)
+    || Boolean((window.navigator as { standalone?: boolean }).standalone)
+  );
+  const existingMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-r-paint-bar]');
+  if (isStandalone) {
+    existingMeta?.remove();
+  } else {
+    const barColor = isDark ? glowPaint.safariBarDark : glowPaint.safariBarLight;
+    const meta = existingMeta ?? (() => {
+      const el = document.createElement('meta');
+      el.name = 'theme-color';
+      el.dataset.rPaintBar = 'true';
+      document.head.appendChild(el);
+      return el;
+    })();
+    meta.content = barColor;
+  }
 }
 
 export function useVehiclePaintTheme(vehicleColor?: string | null) {
