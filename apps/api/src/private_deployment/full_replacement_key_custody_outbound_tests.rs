@@ -7,7 +7,7 @@ async fn full_replacement_key_custody_optional_traffic_always_denied() {
         require_optional_traffic(),
         Err(PolicyError::OptionalTraffic)
     ));
-    for id in [RIVIAN_ACCOUNT, S3_BACKUP, OPEN_METEO] {
+    for id in [RIVIAN_ACCOUNT, S3_BACKUP, OPEN_METEO, BASEMAP] {
         assert!(connection_allowed(id));
         assert!(require_connection_allowed(id).is_ok());
     }
