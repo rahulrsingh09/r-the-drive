@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, waitFor } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { RouteReplayMap, routePointAt } from '../../../../packages/ui/src/charts/RouteReplayMap';
 import type { BasemapConfig } from '../../../../packages/ui/src/charts/TripMapChart';
@@ -7,7 +7,7 @@ import type { BasemapConfig } from '../../../../packages/ui/src/charts/TripMapCh
 function fakeMapLibre() {
   const handlers: Record<string, () => void> = {};
   const sources: Record<string, { setData: ReturnType<typeof vi.fn> }> = {};
-  const marker = { setLngLat: vi.fn(() => marker), addTo: vi.fn(() => marker), remove: vi.fn() };
+  const marker = { setLngLat: vi.fn(() => marker), setRotation: vi.fn(() => marker), addTo: vi.fn(() => marker), remove: vi.fn() };
   const map = {
     options: null as unknown as Record<string, unknown>,
     on: vi.fn((event: string, cb: () => void) => { handlers[event] = cb; }),
@@ -31,12 +31,13 @@ describe('RouteReplayMap', () => {
     const styleLoader = vi.fn(async () => ({ version: 8, layers: [] }));
     const mapLoader = async () => fake.lib as never;
     const config = { enabled: true, revision: '1', styles: [{ id: 'liberty', label: 'Liberty', kind: 'style', light_url: '/v1/external/basemap/openfreemap/styles/liberty', dark_url: '', perspective_3d: false }] } as unknown as BasemapConfig;
-    const { rerender, getByText } = render(
+    const { rerender, getByLabelText, getByText } = render(
       <RouteReplayMap route={route} progress={2} mode="dark" basemapConfig={config} mapLoader={mapLoader} styleLoader={styleLoader} />,
     );
     await waitFor(() => expect(fake.lib.Map).toHaveBeenCalled());
     expect(styleLoader).toHaveBeenCalledWith('/v1/external/basemap/openfreemap/styles/liberty', 'dark', null);
-    expect(fake.map.options).toMatchObject({ cooperativeGestures: true, attributionControl: false, dragRotate: false });
+    expect(fake.map.options).toMatchObject({ cooperativeGestures: false, attributionControl: false, dragRotate: true });
+    fireEvent.click(getByLabelText('Show map attribution'));
     expect(getByText('OpenFreeMap')).toHaveAttribute('href', 'https://openfreemap.org');
     fake.load();
     expect(fake.map.addLayer).toHaveBeenCalledWith(expect.objectContaining({ id: 'replay-route-line' }));

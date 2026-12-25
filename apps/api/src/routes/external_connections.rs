@@ -2457,7 +2457,7 @@ mod tests {
             saved.private_network_policy_state = "configured".into();
             saved.bearer_token_encrypted = Some(vec![1, 2, 3]);
             assert!(!saved.is_active());
-            if *id != connections::OPEN_METEO {
+            if !matches!(*id, connections::OPEN_METEO | connections::BASEMAP) {
                 assert!(matches!(
                     connections::require_enabled(&pool, id).await,
                     Err(AppError::ExternalConnectionDisabled(_))

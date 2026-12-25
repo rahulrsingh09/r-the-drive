@@ -138,6 +138,9 @@ impl ConnectionSettingsRow {
         let allowed = connection_allowed(&self.id)
             && match self.id.as_str() {
                 OPEN_METEO => crate::private_deployment::weather::settings_allowed(&self),
+                BASEMAP => self.mode != "custom"
+                    && !self.allow_private_network
+                    && self.private_network_allowlist.is_empty(),
                 _ => true,
             };
         if !allowed {
@@ -156,6 +159,12 @@ impl ConnectionSettingsRow {
             OPEN_METEO => {
                 connection_allowed(&self.id)
                     && crate::private_deployment::weather::settings_allowed(self)
+            }
+            BASEMAP => {
+                connection_allowed(&self.id)
+                    && self.mode != "custom"
+                    && !self.allow_private_network
+                    && self.private_network_allowlist.is_empty()
             }
             _ => connection_allowed(&self.id),
         }

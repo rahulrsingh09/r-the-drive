@@ -7,7 +7,7 @@ mod full_replacement_key_custody_tests;
 
 use crate::{
     errors::AppError,
-    services::external_connections::{OPEN_METEO, RIVIAN_ACCOUNT, S3_BACKUP},
+    services::external_connections::{BASEMAP, OPEN_METEO, RIVIAN_ACCOUNT, S3_BACKUP},
 };
 use std::{sync::OnceLock, time::Duration};
 
@@ -36,7 +36,7 @@ pub enum PolicyError {
 }
 
 pub fn connection_allowed(id: &str) -> bool {
-    [RIVIAN_ACCOUNT, S3_BACKUP, OPEN_METEO].contains(&id)
+    [RIVIAN_ACCOUNT, S3_BACKUP, OPEN_METEO, BASEMAP].contains(&id)
 }
 
 pub fn require_connection_allowed(id: &str) -> Result<(), AppError> {
@@ -173,11 +173,30 @@ pub fn vehicle_artwork_content_type(value: Option<&str>) -> Result<&'static str,
     }
 }
 
+fn is_approved_basemap_url(url: &url::Url) -> bool {
+    let host_allowed = match url.host() {
+        Some(url::Host::Domain(host)) => {
+            host.eq_ignore_ascii_case("api.maptiler.com")
+                || host.eq_ignore_ascii_case("tiles.openfreemap.org")
+        }
+        _ => false,
+    };
+    url.scheme() == "https"
+        && host_allowed
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && url.fragment().is_none()
+}
+
 pub async fn optional_client_for_url(
     url: &url::Url,
     allowlist: &[ipnet::IpNet],
 ) -> Result<reqwest::Client, crate::errors::AppError> {
-    let _ = (url, allowlist);
+    let _ = allowlist;
+    if is_approved_basemap_url(url) {
+        return crate::services::outbound::outbound_client_for_url(url, &[]).await;
+    }
     Err(crate::errors::AppError::ExternalConnectionDisabled(
         "optional providers".into(),
     ))
@@ -376,21 +395,36 @@ mod tests {
             require_optional_traffic(),
             Err(PolicyError::OptionalTraffic)
         ));
-        for id in [NOMINATIM, BASEMAP, ICONIFY] {
+        for id in [NOMINATIM, ICONIFY] {
             assert!(!connection_allowed(id), "{id}");
             assert!(require_connection_allowed(id).is_err(), "{id}");
         }
+        assert!(connection_allowed(BASEMAP));
+        assert!(require_connection_allowed(BASEMAP).is_ok());
         assert!(OPTIONAL_CONNECTIONS
             .iter()
-            .filter(|id| **id != OPEN_METEO)
+            .filter(|id| !matches!(**id, OPEN_METEO | BASEMAP))
             .all(|id| !connection_allowed(id)));
         assert!(vehicle_artwork_allowed());
     }
 
     #[tokio::test]
     async fn optional_provider_clients_stay_denied() {
-        let url = url::Url::parse("https://tiles.openfreemap.org/styles/liberty").unwrap();
-        assert!(optional_client_for_url(&url, &[]).await.is_err());
+        for raw in [
+            "https://example.invalid/styles/liberty",
+            "http://api.maptiler.com/maps/streets-v2/style.json",
+            "https://api.maptiler.com.evil.test/maps/streets-v2/style.json",
+            "https://api.maptiler.com:444/maps/streets-v2/style.json",
+        ] {
+            let url = url::Url::parse(raw).unwrap();
+            assert!(optional_client_for_url(&url, &[]).await.is_err(), "{raw}");
+        }
+        assert!(is_approved_basemap_url(
+            &url::Url::parse("https://api.maptiler.com/maps/streets-v2/style.json").unwrap()
+        ));
+        assert!(is_approved_basemap_url(
+            &url::Url::parse("https://tiles.openfreemap.org/styles/liberty").unwrap()
+        ));
     }
 
     #[test]

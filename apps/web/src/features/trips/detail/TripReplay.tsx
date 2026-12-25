@@ -5,7 +5,7 @@ import { RouteReplayMap, type BasemapStyleChoice } from '@panda/ui/charts';
 import { useDocumentTheme } from '@panda/ui/hooks';
 import { formatAppTime } from '@panda/ui/lib/dateTime';
 import { n0, n1 } from '../activity/activityModel';
-import { readingAt, REPLAY_SPEEDS, type ReplayModel } from '../activity/replayModel';
+import { readingAt, type ReplayModel } from '../activity/replayModel';
 import { redactRoute, togglePrivacyMode, usePrivacyMode } from '../../privacy/privacyMode';
 import { useReplayState, type ReplayStore } from './replayStore';
 import r2OverheadUrl from '../../r-experience/assets/r2-overhead.webp';
@@ -19,7 +19,7 @@ export interface TripReplayProps {
   onToggleLocalRedact?: () => void;
 }
 
-/** Map with replay: play or pause, scrubber, 30× / 60× / 240×, 1-tap redact toggle, and readout. */
+/** Map with replay: floating map Play/Pause control, hairline scrubber, 1-tap redact toggle, and readout. */
 export function TripReplay({
   model,
   store,
@@ -70,27 +70,27 @@ export function TripReplay({
         />
         <div className="r-act-map-scrim-top" aria-hidden="true" />
         <div className="r-act-map-scrim-bot" aria-hidden="true" />
-        {isMapTiler || !effectiveRedacted ? (
-          <div className="r-act-map-controls">
-            {isMapTiler ? (
-              <div className="r-map-style-seg" role="group" aria-label="Map style">
-                {([
-                  ['streets', 'Streets'],
-                  ['minimal', 'Minimal'],
-                  ['outdoor', 'Outdoor'],
-                  ['satellite', 'Satellite'],
-                ] as const).map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    aria-pressed={mapStyleKey === key}
-                    onClick={() => setMapStyleKey(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            ) : <span />}
+        <div className="r-act-map-controls">
+          {isMapTiler ? (
+            <div className="r-map-style-seg" role="group" aria-label="Map style">
+              {([
+                ['streets', 'Streets'],
+                ['minimal', 'Minimal'],
+                ['outdoor', 'Outdoor'],
+                ['satellite', 'Satellite'],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={mapStyleKey === key}
+                  onClick={() => setMapStyleKey(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : <span />}
+          <div className="r-act-map-controls-right">
             {!effectiveRedacted ? (
               <div className="r-map-view-seg" role="group" aria-label="Map camera view">
                 <button
@@ -109,8 +109,18 @@ export function TripReplay({
                 </button>
               </div>
             ) : null}
+            <button
+              type="button"
+              className="r-map-play-btn"
+              aria-label={state.playing ? 'Pause replay' : 'Play replay'}
+              onClick={() => store.toggle()}
+              disabled={total <= 0}
+              data-replay-play
+            >
+              {state.playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+            </button>
           </div>
-        ) : null}
+        </div>
       </div>
       <div className="r-act-rp-after">
       <div className="r-act-rp-tools">
@@ -135,30 +145,7 @@ export function TripReplay({
           </button>
         )}
       </div>
-      <div className="r-act-rp-bar">
-        <button
-          type="button"
-          className="r-act-rp-play"
-          aria-label={state.playing ? 'Pause replay' : 'Play replay'}
-          onClick={() => store.toggle()}
-          disabled={total <= 0}
-          data-replay-play
-        >
-          {state.playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-        </button>
-        <button
-          type="button"
-          className="r-act-rp-speed-btn num"
-          aria-label={`Replay speed ${state.speed}×`}
-          title="Tap to cycle replay speed (30×, 60×, 240×)"
-          onClick={() => {
-            const idx = REPLAY_SPEEDS.indexOf(state.speed);
-            store.setSpeed(REPLAY_SPEEDS[(idx + 1) % REPLAY_SPEEDS.length]!);
-          }}
-          data-replay-speed
-        >
-          {state.speed}×
-        </button>
+      <div className="r-act-rp-scrub">
         <input
           type="range"
           min={0}
@@ -188,9 +175,6 @@ export function TripReplay({
           </div>
         ) : null}
       </dl>
-      <p className="r-act-note">
-        Replay uses the car&apos;s own timestamped positions. Speed is distance over time. Scroll to zoom, drag to pan, and toggle 3D or Top view.
-      </p>
       </div>
     </div>
   );

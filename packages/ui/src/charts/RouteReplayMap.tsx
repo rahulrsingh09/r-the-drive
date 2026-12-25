@@ -55,7 +55,12 @@ export interface RouteReplayMapProps {
   styleLoader?: typeof loadLibertyStyle;
 }
 
-interface MarkerApi { setLngLat(point: RouteCoordinate): MarkerApi; addTo(map: unknown): MarkerApi; remove(): void }
+interface MarkerApi {
+  setLngLat(point: RouteCoordinate): MarkerApi;
+  setRotation?(angle: number): MarkerApi;
+  addTo(map: unknown): MarkerApi;
+  remove(): void;
+}
 interface ReplayMapApi {
   on(event: string, cb: (event?: unknown) => void): void;
   addControl(control: unknown, position?: string): void;
@@ -92,14 +97,24 @@ function lineFeature(coordinates: RouteCoordinate[]) {
 function routeBearingAt(route: RouteCoordinate[], fraction: number): number {
   const last = route.length - 1;
   if (last < 1) return 0;
-  let index = Math.max(0, Math.min(last - 1, Math.floor(fraction)));
-  let next = index + 1;
-  while (index > 0 && route[index]![0] === route[next]![0] && route[index]![1] === route[next]![1]) {
-    index -= 1;
-    next = index + 1;
+  const minDeltaSq = 0.00015 * 0.00015; // ~15m lookahead to smooth noisy GPS vertices
+  let start = Math.max(0, Math.min(last - 1, Math.floor(fraction)));
+  let end = start + 1;
+  while (end < last) {
+    const dlng = route[end]![0] - route[start]![0];
+    const dlat = route[end]![1] - route[start]![1];
+    if (dlng * dlng + dlat * dlat >= minDeltaSq) break;
+    end += 1;
   }
-  const [lng1, lat1] = route[index]!;
-  const [lng2, lat2] = route[next]!;
+  while (start > 0) {
+    const dlng = route[end]![0] - route[start]![0];
+    const dlat = route[end]![1] - route[start]![1];
+    if (dlng * dlng + dlat * dlat >= minDeltaSq) break;
+    start -= 1;
+  }
+  const [lng1, lat1] = route[start]!;
+  const [lng2, lat2] = route[end]!;
+  if (lng1 === lng2 && lat1 === lat2) return 0;
   const phi1 = (lat1 * Math.PI) / 180;
   const phi2 = (lat2 * Math.PI) / 180;
   const dLambda = ((lng2 - lng1) * Math.PI) / 180;
@@ -217,7 +232,11 @@ export function RouteReplayMap({
       marker.setLngLat(head);
       if (markerImgRef.current) {
         const heading = routeBearingAt(route, pointerFraction);
-        markerImgRef.current.style.transform = `rotate(${Math.round(heading)}deg)`;
+        if (typeof marker.setRotation === 'function') {
+          marker.setRotation(heading);
+        } else {
+          markerImgRef.current.style.transform = `rotate(${Math.round(heading)}deg)`;
+        }
       }
       if (!shownRef.current) { marker.addTo(map); shownRef.current = true; }
     } else if (shownRef.current) {
@@ -303,10 +322,11 @@ export function RouteReplayMap({
         map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'top-right');
         const markerElement = document.createElement('div');
         markerElement.setAttribute('aria-hidden', 'true');
-        if (markerImageUrl && !redacted) {
+        const useCarMarker = Boolean(markerImageUrl && !redacted);
+        if (useCarMarker) {
           markerElement.className = 'rm-replay-car-marker';
           const img = document.createElement('img');
-          img.src = markerImageUrl;
+          img.src = markerImageUrl!;
           img.alt = '';
           img.draggable = false;
           img.className = 'rm-replay-car-img';
@@ -316,7 +336,11 @@ export function RouteReplayMap({
           markerElement.className = 'rm-replay-marker';
           markerImgRef.current = null;
         }
-        markerRef.current = new maplibregl.Marker({ element: markerElement }).setLngLat(route[0]!) as unknown as MarkerApi;
+        markerRef.current = new maplibregl.Marker(
+          useCarMarker
+            ? { element: markerElement, anchor: 'center', rotationAlignment: 'map', pitchAlignment: 'map' }
+            : { element: markerElement },
+        ).setLngLat(route[0]!) as unknown as MarkerApi;
         map.on('error', (event) => {
           const details = event as { error?: unknown } | undefined;
           reportClientError(details?.error ?? event, { event: 'maplibre.error', area: 'map', operation: 'route-replay-resource', severity: 'error' });
