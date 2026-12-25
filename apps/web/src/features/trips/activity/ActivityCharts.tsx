@@ -52,6 +52,7 @@ export function LineChart({
 }: LineChartProps) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = React.useState<number | null>(null);
+  const gradId = React.useId().replace(/:/g, '');
   const pt = 14;
   const pb = 22;
   const xs = points.map((point) => point.x);
@@ -96,6 +97,14 @@ export function LineChart({
     <div ref={ref} className="r-act-chart" data-testid={testId}>
       {plotted.length < 2 ? null : (
         <svg viewBox={`0 0 ${width} ${height}`} height={height} role="img" aria-label={label}>
+          {area ? (
+            <defs>
+              <linearGradient id={`act-area-${gradId}`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={color} stopOpacity="0.28" />
+                <stop offset="100%" stopColor={color} stopOpacity="0" />
+              </linearGradient>
+            </defs>
+          ) : null}
           <g className="r-act-grid">{ticks.map((tick) => <line key={tick} x1={0} x2={width} y1={Y(tick)} y2={Y(tick)} />)}</g>
           {reference ? (
             <g className="r-act-ref">
@@ -103,8 +112,8 @@ export function LineChart({
               <text x={width / 2} y={Y(reference.value) - 5} textAnchor="middle">{reference.label}</text>
             </g>
           ) : null}
-          {area && first && last ? <path d={`${path}L${last.x},${Y(y0)}L${first.x},${Y(y0)}Z`} fill={color} opacity={0.12} /> : null}
-          <path d={path} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" className="r-act-draw" pathLength={1} />
+          {area && first && last ? <path d={`${path}L${last.x},${Y(y0)}L${first.x},${Y(y0)}Z`} fill={`url(#act-area-${gradId})`} /> : null}
+          <path d={path} fill="none" stroke={color} strokeWidth={2.25} strokeLinejoin="round" strokeLinecap="round" className="r-act-draw" pathLength={1} />
           {endLabels && first && last ? (
             <g className="r-act-ends">
               <circle cx={first.x} cy={first.y} r={4} fill={color} />

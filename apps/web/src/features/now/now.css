@@ -262,9 +262,9 @@
 .now-chart { position: relative; min-width: 0; }
 .now-chart svg { display: block; width: 100%; overflow: visible; }
 .now-chart-base { stroke: var(--rm-border-strong); }
-.now-chart-grid line { stroke: var(--now-line); stroke-width: 1; }
-.now-chart-axis { fill: var(--now-t3); font-size: 11px; paint-order: stroke; stroke: var(--now-s1); stroke-width: 3px; stroke-linejoin: round; }
-.now-chart-dot { stroke: var(--now-s1); stroke-width: 2; }
+.now-chart-grid line { stroke: var(--now-line); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.72; }
+.now-chart-axis { fill: var(--now-t3); font-size: 11px; stroke: none; }
+.now-chart-dot { stroke: var(--rm-bg-page); stroke-width: 2; }
 .now-chart-empty { height: 64px; }
 .now-grow { transform-box: fill-box; transform-origin: bottom; animation: now-grow .7s var(--now-ease) both; animation-delay: calc(var(--i, 0) * 18ms); }
 @keyframes now-grow { from { transform: scaleY(0); } to { transform: none; } }

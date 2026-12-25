@@ -360,15 +360,17 @@ function ActivityList({ data, items, options, search, selected, query, onQueryCh
           options={[{ value: 'all', label: 'All' }, { value: 'trips', label: 'Trips' }, { value: 'charges', label: 'Charges' }]}
           onChange={(value) => setFilter(value)}
         />
-        <label className="r-act-period">
-          <span className="sr-only">Period</span>
-          <select value={options.period} onChange={(event) => setPeriod(event.target.value)} data-activity-period>
+        <span className="r-act-period">
+          <span className="r-act-period-label" aria-hidden="true">
+            {options.period === '7' ? '7 days' : options.period === '30' ? '30 days' : 'All time'}
+          </span>
+          <ChevronDown aria-hidden="true" />
+          <select aria-label="Period" value={options.period} onChange={(event) => setPeriod(event.target.value)} data-activity-period>
             <option value="7">7 days</option>
             <option value="30">30 days</option>
             <option value="all">All time</option>
           </select>
-          <ChevronDown aria-hidden="true" />
-        </label>
+        </span>
         <ActivitySearchBar query={query} onChange={onQueryChange} />
       </div>
       {options.place ? (

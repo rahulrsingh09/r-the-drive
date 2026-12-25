@@ -269,6 +269,7 @@ export function LineChart({ width: w, big, label, points, xDomain, yDomain, tick
 }) {
   const { show, hide } = useTip();
   const [hover, setHover] = React.useState<number | null>(null);
+  const gradId = React.useId().replace(/:/g, '');
   const h = scaleH(height, big); const pt = 14; const pb = 22;
   if (!points.length) return <p className="ri-empty">No data yet.</p>;
   const xs = points.map(p => p.x);
@@ -294,6 +295,14 @@ export function LineChart({ width: w, big, label, points, xDomain, yDomain, tick
   const refVisible = refY != null && Number.isFinite(refY) && refY >= pt - 4 && refY <= h - pb + 4;
   return (
     <svg viewBox={`0 0 ${w} ${h}`} height={h} role="img" aria-label={label}>
+      {area && P.length > 1 && (
+        <defs>
+          <linearGradient id={`ri-area-${gradId}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity="0.26" />
+            <stop offset="100%" stopColor={color} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+      )}
       <g className="ri-grid">{ticks.map(t => <line key={t} x1="0" x2={w} y1={Y(t)} y2={Y(t)} />)}</g>
       {refVisible && referenceLine && (
         <g className="ri-refline">
@@ -301,7 +310,7 @@ export function LineChart({ width: w, big, label, points, xDomain, yDomain, tick
           <text x={w - 2} y={Math.max(pt + 9, refY - 5)} textAnchor="end" className="ri-ax">{referenceLine.label}</text>
         </g>
       )}
-      {area && P.length > 1 && <path d={`${d}L${P[P.length - 1]!.x},${Y(y0)}L${P[0]!.x},${Y(y0)}Z`} fill={color} opacity=".12" className="ri-fade" />}
+      {area && P.length > 1 && <path d={`${d}L${P[P.length - 1]!.x},${Y(y0)}L${P[0]!.x},${Y(y0)}Z`} fill={`url(#ri-area-${gradId})`} className="ri-fade" />}
       <path d={d} fill="none" stroke={color} strokeWidth="2" strokeOpacity={lineOpacity} strokeLinejoin="round" strokeLinecap="round" className="ri-draw" style={{ '--len': lengthOf(P) } as React.CSSProperties} />
       {overlay && OP.length > 1 && (
         <path d={pathOf(OP)} fill="none" stroke={overlay.color} strokeWidth={overlay.width ?? 2.25} strokeDasharray={overlay.dashed ? '5 4' : undefined} strokeLinejoin="round" strokeLinecap="round" className="ri-fade" />
@@ -349,12 +358,16 @@ export function BarChart({ width: w, big, label, bars, max, height = 150, pt = 2
 }) {
   const h = scaleH(height, big); const n = bars.length;
   if (!n) return <p className="ri-empty">No data yet.</p>;
-  const gap = Math.max(2, Math.min(10, w / n * 0.3)); const bw = (w - gap * (n - 1)) / n;
+  const gap = Math.max(2, Math.min(12, w / n * 0.28));
+  const rawBw = (w - gap * (n - 1)) / n;
+  const bw = Math.min(54, rawBw);
+  const groupW = n * bw + Math.max(0, n - 1) * gap;
+  const offsetX = Math.max(0, (w - groupW) / 2);
   const top = max ?? Math.max(...bars.map(b => b.segs.reduce((s, x) => s + x.v, 0)), 1);
   const H = (v: number) => v / (top || 1) * (h - pt - pb);
   const axis = fitAxisLabels(bars.flatMap((bar, i) => {
     if (!bar.label) return [];
-    const x = i * (bw + gap); const edge = n > 12 && (i === 0 || i === n - 1);
+    const x = offsetX + i * (bw + gap); const edge = n > 12 && (i === 0 || i === n - 1);
     const anchor: AxisLabel['anchor'] = edge ? (i === 0 ? 'start' : 'end') : 'middle';
     return [{ x: edge ? (i === 0 ? x : x + bw) : x + bw / 2, text: bar.label, anchor }];
   }), w);
@@ -362,7 +375,7 @@ export function BarChart({ width: w, big, label, bars, max, height = 150, pt = 2
     <svg viewBox={`0 0 ${w} ${h}`} height={h} role="img" aria-label={label}>
       <line x1="0" x2={w} y1={h - pb} y2={h - pb} stroke="var(--ri-line2)" />
       {bars.map((bar, i) => {
-        const x = i * (bw + gap); let y = h - pb; const total = bar.segs.reduce((s, x) => s + x.v, 0);
+        const x = offsetX + i * (bw + gap); let y = h - pb; const total = bar.segs.reduce((s, x) => s + x.v, 0);
         const isSelected = selectedIndex === i;
         const barTip = bar.segs.find(s => s.tip)?.tip;
         return (
@@ -458,6 +471,7 @@ export function MultiLine({ width: w, big, label, series, xDomain, yDomain, xTic
 }) {
   const { show, hide } = useTip();
   const [hover, setHover] = React.useState<{ seriesIndex: number; px: number; py: number; tip?: string | undefined } | null>(null);
+  const multiGradId = React.useId().replace(/:/g, '');
   const h = scaleH(height, big); const pt = 18; const pb = 22; const [x0, x1] = xDomain; const [y0, y1] = yDomain;
   const X = (v: number) => 4 + (v - x0) / ((x1 - x0) || 1) * (w - 8);
   const Y = (v: number) => pt + (1 - (v - y0) / ((y1 - y0) || 1)) * (h - pt - pb);
@@ -497,6 +511,14 @@ export function MultiLine({ width: w, big, label, series, xDomain, yDomain, xTic
 
   return (
     <svg viewBox={`0 0 ${w} ${h}`} height={h} role="img" aria-label={label}>
+      <defs>
+        {mappedSeries.map((s) => (
+          <linearGradient key={s.seriesIndex} id={`ri-ml-${multiGradId}-${s.seriesIndex}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={s.stroke} stopOpacity="0.24" />
+            <stop offset="100%" stopColor={s.stroke} stopOpacity="0" />
+          </linearGradient>
+        ))}
+      </defs>
       <g className="ri-grid">{yTicks.map(t => <line key={t} x1="0" x2={w} y1={Y(t)} y2={Y(t)} />)}</g>
       <g className="ri-axis">
         {yTicks.map(t => <text key={t} x="2" y={Y(t) - 4}>{yFormat ? yFormat(t) : `${t}${yUnit}`}</text>)}
@@ -518,8 +540,7 @@ export function MultiLine({ width: w, big, label, series, xDomain, yDomain, xTic
             {showArea && (
               <path
                 d={`${d}L${s.coords[s.coords.length - 1]!.x},${Y(y0)}L${s.coords[0]!.x},${Y(y0)}Z`}
-                fill={s.stroke}
-                opacity=".1"
+                fill={`url(#ri-ml-${multiGradId}-${s.seriesIndex})`}
                 className="ri-fade"
               />
             )}

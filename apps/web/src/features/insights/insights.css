@@ -38,8 +38,16 @@
 @media (min-width: 960px) { .ri-top { padding-top: 28px; } }
 .ri-top h1 { margin: 0; font-size: 26px; line-height: 1.15; letter-spacing: -.02em; font-weight: 700; }
 .ri-sub { margin-top: 6px; min-height: 18px; font-size: 13px; color: var(--ri-t3); }
-.ri-filters { position: sticky; top: 0; z-index: 10; padding: 10px 0; background: var(--ri-bg); }
-.ri-seg { position: relative; display: flex; flex: 1 1 auto; min-width: 0; padding: 3px; border-radius: 22px; background: var(--ri-s2); border: 1px solid var(--ri-line); }
+.ri-filters {
+  position: sticky; top: 0; z-index: 10; padding: 10px 0;
+  background: transparent;
+}
+.ri-seg {
+  position: relative; display: flex; flex: 1 1 auto; min-width: 0; padding: 3px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ri-s2) 72%, transparent);
+  backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid var(--ri-line);
+}
 .ri-seg > button, .ri-seg > a { position: relative; z-index: 1; flex: 1; min-width: 0; min-height: 38px; display: grid; place-items: center; border: 0; background: none; border-radius: 19px;
   color: var(--ri-t2); font-size: 13.5px; font-weight: 650; white-space: nowrap; padding: 0 6px; text-decoration: none; transition: color .25s; cursor: pointer; }
 .ri-seg > [aria-pressed="true"], .ri-seg > [aria-current="page"] { color: var(--ri-t1); }
@@ -53,7 +61,11 @@
 
 /* layout */
 .ri-ins-grid { display: grid; gap: 12px; }
-.ri-card { background: var(--ri-s1); border: 1px solid var(--ri-line); border-radius: var(--ri-r); box-shadow: var(--ri-shadow); min-width: 0; }
+.ri-card {
+  background: color-mix(in srgb, var(--ri-s1) 68%, transparent);
+  backdrop-filter: blur(18px) saturate(1.25); -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  border: 1px solid var(--ri-line); border-radius: var(--ri-r); box-shadow: var(--ri-shadow); min-width: 0;
+}
 .ri-pad { padding: 16px; }
 .ri-rise { animation: ri-rise .55s var(--ri-ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
 @keyframes ri-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
@@ -77,8 +89,11 @@
 .ri-big-sm { font-size: 32px; }
 .ri-kpi { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
 .ri-kpi-aside { text-align: right; }
-.ri-spec { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 0; background: var(--ri-line); border-radius: var(--ri-r); overflow: hidden; border: 1px solid var(--ri-line); }
-.ri-spec > div { background: var(--ri-s1); padding: 14px; min-width: 0; }
+.ri-spec {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; margin: 0; padding: 14px 2px;
+  background: transparent; border-radius: 0; border-top: 1px solid var(--ri-line); border-bottom: 1px solid var(--ri-line);
+}
+.ri-spec > div { background: transparent; padding: 0; min-width: 0; }
 .ri-spec dd { margin: 0; }
 .ri-spec .ri-v { font-weight: 700; font-size: 17px; margin-top: 3px; }
 .ri-spec-in { margin-top: 14px; }
@@ -92,11 +107,11 @@
 /* charts */
 .ri-chart { position: relative; }
 .ri-chart svg { display: block; width: 100%; overflow: visible; }
-.ri-chart .ri-grid line { stroke: var(--ri-line); stroke-width: 1; }
+.ri-chart .ri-grid line { stroke: var(--ri-line); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.72; }
 .ri-chart .ri-axis text, .ri-chart text.ri-ax { fill: var(--ri-t3); font-size: 11px; }
 .ri-chart text.ri-lab { fill: var(--ri-t2); font-size: 11.5px; font-weight: 600; }
 .ri-chart text.ri-lab1 { fill: var(--ri-t1); font-size: 12px; font-weight: 700; }
-.ri-chart text { paint-order: stroke; stroke: var(--ri-s1); stroke-width: 3px; stroke-linejoin: round; }
+.ri-chart text { stroke: none; }
 .ri-grow { transform-box: fill-box; transform-origin: bottom; animation: ri-grow .7s var(--ri-ease) both; animation-delay: calc(var(--i, 0) * 18ms); }
 @keyframes ri-grow { from { transform: scaleY(0); } }
 .ri-draw { stroke-dasharray: var(--len); stroke-dashoffset: var(--len); animation: ri-draw 1.4s var(--ri-ease) .15s forwards; }
@@ -242,7 +257,11 @@ table.ri-data td:last-child, table.ri-data th:last-child { text-align: right; }
 .ri-sw-stem.is-selected .ri-sw-line { background: var(--ri-t1); }
 .ri-sw-stem-axis { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ri-t3); }
 
-.ri-sw-canvas { margin-top: 14px; padding: 14px 16px 10px; border-radius: 14px; background: var(--ri-s2); border: 1px solid var(--ri-line); }
+.ri-sw-canvas {
+  margin-top: 14px; padding: 14px 16px 10px; border-radius: 14px;
+  background: color-mix(in srgb, var(--ri-s2) 60%, transparent);
+  border: 1px solid var(--ri-line);
+}
 .ri-sw-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 14px; margin-bottom: 8px; }
 .ri-sw-title { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ri-sw-pip { width: 8px; height: 8px; border-radius: 50%; flex: none; }

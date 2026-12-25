@@ -102,7 +102,7 @@ export function ChargeDetailPane({ sessionId, vehicleId, canManage, charges, hea
   const reportedPeak = charge.session.peak_power_kw;
 
   return (
-    <div className="r-act-detail" data-charge-detail={charge.id}>
+    <div className="r-act-detail" data-charge-detail={charge.id} data-charge-category={charge.category}>
       {header}
       <div className="r-act-dbody">
         <h1 className="r-act-dtitle">{redactPlaceName(chargeTitle(charge), { category: charge.category, kind: 'charge' }, redacted)}</h1>
@@ -177,6 +177,7 @@ export function ChargeDetailPane({ sessionId, vehicleId, canManage, charges, hea
               ticks={[0, powerTop / 2, powerTop]}
               tickFormat={(value) => `${n0(value)} kW`}
               color={color}
+              area
               {...(xDomain ? { xDomain } : {})}
               xLabels={xLabels}
               testId={big ? 'charge-power-chart-big' : 'charge-power-chart'}

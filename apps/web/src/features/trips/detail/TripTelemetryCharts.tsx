@@ -38,21 +38,24 @@ function PowerRegenChart({
   if (points.length < 2) return <p className="r-act-empty">No power or regen samples for this trip.</p>;
 
   const width = 480;
-  const height = 152;
+  const height = 158;
+  const pl = 62;
+  const pr = 10;
   const pt = 14;
-  const pb = 22;
+  const pb = 24;
+  const plotW = width - pl - pr;
   const xMax = Math.max(totalMinutes, points.at(-1)![0], 1);
   const maxPos = Math.max(30, ...points.map(([, kw]) => (kw > 0 ? kw : 0)));
   const maxNeg = Math.max(15, ...points.map(([, kw]) => (kw < 0 ? Math.abs(kw) : 0)));
   const totalSpan = maxPos + maxNeg;
   const zeroY = pt + (maxPos / totalSpan) * (height - pt - pb);
-  const X = (minute: number) => (minute / xMax) * width;
+  const X = (minute: number) => pl + (minute / xMax) * plotW;
   const Y = (kw: number) => (kw >= 0
     ? zeroY - (kw / maxPos) * (zeroY - pt)
     : zeroY + (Math.abs(kw) / maxNeg) * (height - pb - zeroY));
 
   const path = points.map(([m, kw], i) => `${i ? 'L' : 'M'}${X(m).toFixed(1)},${Y(kw).toFixed(1)}`).join('');
-  const barWidth = Math.max(3, Math.min(12, width / points.length - 1));
+  const barWidth = Math.max(4, Math.min(14, plotW / points.length - 2));
   const time = (minute: number) => formatAppTime(start.getTime() + minute * 60_000);
 
   let activeIdx: number | null = hoverIdx;
@@ -68,36 +71,46 @@ function PowerRegenChart({
         : 'var(--r-act-accent)'
   );
 
+  const minuteFromEvent = (event: React.PointerEvent<SVGRectElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    if (!box.width) return null;
+    const svgX = ((event.clientX - box.left) / box.width) * width;
+    return Math.min(1, Math.max(0, (svgX - pl) / plotW)) * xMax;
+  };
+
   return (
     <div className="r-act-chart" data-testid="trip-power-regen-chart">
       <svg viewBox={`0 0 ${width} ${height}`} height={height} role="img" aria-label="Drive power and regenerative braking kW">
         <g className="r-act-grid">
-          <line x1={0} x2={width} y1={zeroY} y2={zeroY} className="r-act-baseline" />
+          <line x1={pl} x2={width - pr} y1={pt} y2={pt} />
+          <line x1={pl} x2={width - pr} y1={zeroY} y2={zeroY} className="r-act-baseline" />
+          <line x1={pl} x2={width - pr} y1={height - pb} y2={height - pb} />
         </g>
         {points.map(([minute, kw], index) => {
-          const x = X(minute) - barWidth / 2;
+          const cx = X(minute);
+          const x = Math.max(pl, Math.min(width - pr - barWidth, cx - barWidth / 2));
           const y = Y(kw);
           const kind = classifyDrawKind(kw, kw < 0 ? kw : null);
           return (
             <rect
               key={`${minute}-${index}`}
-              x={Math.max(0, x)}
+              x={x}
               y={Math.min(y, zeroY)}
               width={barWidth}
               height={Math.max(1.5, Math.abs(y - zeroY))}
-              rx={Math.min(2, barWidth / 2)}
+              rx={Math.min(2.5, barWidth / 2)}
               fill={colorOf(kind)}
-              opacity={0.78}
+              opacity={0.82}
             />
           );
         })}
-        <path d={path} fill="none" stroke="var(--r-act-t1)" strokeWidth={1.35} opacity={0.65} />
+        <path d={path} fill="none" stroke="var(--r-act-t1)" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" opacity={0.72} />
         <g className="r-act-axis">
-          <text x={2} y={pt + 8}>+{n0(maxPos)} kW</text>
-          <text x={2} y={zeroY - 4}>0 kW</text>
-          <text x={2} y={height - pb}>−{n0(maxNeg)} regen</text>
-          <text x={0} y={height - 4} textAnchor="start">{time(points[0]![0])}</text>
-          <text x={width} y={height - 4} textAnchor="end">{time(points.at(-1)![0])}</text>
+          <text x={pl - 8} y={pt + 4} textAnchor="end">+{n0(maxPos)} kW</text>
+          <text x={pl - 8} y={zeroY + 4} textAnchor="end">0 kW</text>
+          <text x={pl - 8} y={height - pb + 3} textAnchor="end">−{n0(maxNeg)} kW</text>
+          <text x={pl} y={height - 5} textAnchor="start">{time(points[0]![0])}</text>
+          <text x={width - pr} y={height - 5} textAnchor="end">{time(points.at(-1)![0])}</text>
         </g>
         {activePt ? (
           <g className="r-act-cursor" data-chart-cursor>
@@ -114,9 +127,8 @@ function PowerRegenChart({
           style={{ touchAction: 'none' }}
           onPointerDown={(event) => {
             event.currentTarget.setPointerCapture?.(event.pointerId);
-            const box = event.currentTarget.getBoundingClientRect();
-            if (!box.width) return;
-            const rawMin = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * xMax;
+            const rawMin = minuteFromEvent(event);
+            if (rawMin == null) return;
             let best = 0;
             for (let i = 1; i < points.length; i += 1) {
               if (Math.abs(points[i]![0] - rawMin) < Math.abs(points[best]![0] - rawMin)) best = i;
@@ -125,9 +137,8 @@ function PowerRegenChart({
             onScrub?.(rawMin);
           }}
           onPointerMove={(event) => {
-            const box = event.currentTarget.getBoundingClientRect();
-            if (!box.width) return;
-            const rawMin = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) * xMax;
+            const rawMin = minuteFromEvent(event);
+            if (rawMin == null) return;
             let best = 0;
             for (let i = 1; i < points.length; i += 1) {
               if (Math.abs(points[i]![0] - rawMin) < Math.abs(points[best]![0] - rawMin)) best = i;
@@ -141,7 +152,7 @@ function PowerRegenChart({
         />
       </svg>
       {hoverIdx != null && activePt ? (
-        <div className="r-act-tip" role="status" style={{ left: Math.min(Math.max((activePt[0] / xMax) * 100, 14), 86) + '%', top: Y(activePt[1]) }}>
+        <div className="r-act-tip" role="status" style={{ left: Math.min(Math.max((X(activePt[0]) / width) * 100, 18), 86) + '%', top: Y(activePt[1]) }}>
           {activePt[1] < 0 ? `Regen ${n0(activePt[1])} kW` : `+${n0(activePt[1])} kW`} · {time(activePt[0])}
         </div>
       ) : null}
