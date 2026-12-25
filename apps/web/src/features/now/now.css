@@ -19,7 +19,7 @@
 .now-muted { color: var(--now-t3); }
 
 /* header */
-.now-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 0 6px; }
+.now-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: calc(18px + env(safe-area-inset-top, 0px)) 0 6px; }
 .now-top-text { min-width: 0; }
 .now-top h1 { margin: 0; font-size: 26px; line-height: 1.15; letter-spacing: -.02em; font-weight: 700; overflow-wrap: anywhere; }
 .now-sub { margin-top: 6px; font-size: 13px; color: var(--now-t3); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

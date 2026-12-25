@@ -100,14 +100,16 @@ export function InsightsHub({ tab = 'cost' }: { tab?: InsightTab }) {
   return (
     <RAppLayout activeKey="insights">
       <div className="ri">
-        <div className="ri-top">
-          <div className="ri-top-text">
-            <h1>Insights</h1>
-            <p className="ri-sub">{first ? `Since ${monthDay(first)}, the first day of data` : '\u00a0'}</p>
+        <div className="ri-sticky-head">
+          <div className="ri-top">
+            <div className="ri-top-text">
+              <h1>Insights</h1>
+              <p className="ri-sub">{first ? `Since ${monthDay(first)}, the first day of data` : '\u00a0'}</p>
+            </div>
+            <RPageActions />
           </div>
-          <RPageActions />
+          <InsightTabs tab={tab} />
         </div>
-        <InsightTabs tab={tab} />
         {!authReady || !vehicleSelectionReady ? <p className="ri-muted" role="status" aria-busy="true">Loading your vehicle…</p>
           : !effectiveVehicleId ? <NoVehicleState />
             : <InsightsBody key={effectiveVehicleId} tab={tab} vehicleId={effectiveVehicleId} onFirstDay={setFirst} />}

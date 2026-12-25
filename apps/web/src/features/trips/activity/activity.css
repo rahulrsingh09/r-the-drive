@@ -27,10 +27,18 @@
 .r-act-single { max-width: 820px; margin: 0 auto; }
 .r-act-detail-page { width: 100%; margin: 0 auto; }
 .r-act-detail-page[data-detail-kind="charge"],
-.r-act-detail-page[data-detail-kind="road_trip"] { max-width: 860px; padding-top: 12px; }
+.r-act-detail-page[data-detail-kind="road_trip"] { max-width: 860px; padding-top: 0; }
 
-.r-act-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 0 6px; }
-@media (min-width: 960px) { .r-act-top { padding-top: 28px; } }
+.r-act-sticky-head {
+  position: sticky; top: 0; z-index: 20;
+  margin: 0 calc(var(--r-gutter, 16px) * -1) 10px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) var(--r-gutter, 16px) 10px;
+  background: color-mix(in srgb, var(--r-act-bg) 80%, transparent);
+  backdrop-filter: blur(22px) saturate(1.45); -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  border-bottom: 1px solid color-mix(in srgb, var(--r-act-line) 75%, transparent);
+}
+@media (min-width: 960px) { .r-act-sticky-head { padding-top: 20px; padding-bottom: 12px; } }
+.r-act-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 0 0 10px; }
 .r-act-single[data-activity-detail-page] { padding-top: 12px; }
 .r-act-top h1 { margin: 0; font-size: 26px; line-height: 1.15; letter-spacing: -.02em; font-weight: 700; }
 .r-act-sub { margin-top: 6px; font-size: 13px; color: var(--r-act-t3); }
@@ -54,7 +62,7 @@
 
 /* filters */
 .r-act-filters {
-  position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0 12px;
+  position: relative; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0;
   background: transparent;
 }
 .r-act-seg {
@@ -482,10 +490,18 @@ a.r-act-item:hover { background: var(--r-act-s2); }
 .r-act-rt-callout svg { width: 18px; height: 18px; flex: none; color: var(--r-act-accent); }
 .r-act-rt-callout span { flex: 1; min-width: 0; line-height: 1.4; }
 
-/* Floating DetailHeader over full-bleed Trip map hero; clean bar on Charge/RoadTrip */
+/* Floating sticky DetailHeader over full-bleed Trip map hero; frosted sticky bar on Charge/RoadTrip */
 .r-act-dhead-wrap {
-  position: relative; z-index: 12;
+  position: sticky; top: 0; z-index: 20;
   background: transparent;
+}
+.r-act-detail-page[data-detail-kind="charge"] .r-act-dhead-wrap,
+.r-act-detail-page[data-detail-kind="road_trip"] .r-act-dhead-wrap {
+  margin: 0 calc(var(--r-gutter, 16px) * -1) 8px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) var(--r-gutter, 16px) 10px;
+  background: color-mix(in srgb, var(--r-act-bg) 80%, transparent);
+  backdrop-filter: blur(22px) saturate(1.45); -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  border-bottom: 1px solid color-mix(in srgb, var(--r-act-line) 75%, transparent);
 }
 .r-act-detail-page[data-detail-kind="trip"] .r-act-dhead-wrap {
   margin: 0 0 calc(-64px - env(safe-area-inset-top, 0px));

@@ -39,9 +39,7 @@ html.r-interface {
 .r-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- shell: bottom bar on phone, left rail at 960 px and wider ---------- */
-.r-app { min-height: 100dvh; overflow-x: clip; padding-top: env(safe-area-inset-top); padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
-.r-app:has(.now-is-r2),
-.r-app:has([data-detail-kind="trip"]) { padding-top: 0; }
+.r-app { min-height: 100dvh; overflow-x: clip; padding-top: 0; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
 .r-rail { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: flex; padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   background: color-mix(in srgb, var(--r-bg) 82%, transparent); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); border-top: 1px solid var(--r-line); }
 .r-brand { display: none; }
@@ -61,7 +59,15 @@ html.r-interface {
 .r-skip-link:focus { transform: translateY(0); }
 .r-top-actions { display: flex; gap: 8px; align-items: center; flex: none; }
 .r-main > .r-top-actions { justify-content: flex-end; padding-top: 12px; }
-.r-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 0 6px; }
+.r-top {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  margin: 0 calc(var(--r-gutter) * -1) 8px;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) var(--r-gutter) 12px;
+  background: color-mix(in srgb, var(--r-bg) 80%, transparent);
+  backdrop-filter: blur(22px) saturate(1.45); -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  border-bottom: 1px solid color-mix(in srgb, var(--r-line) 75%, transparent);
+}
 .r-top-text { min-width: 0; }
 .r-top h1 { margin: 0; font-size: 26px; line-height: 1.15; letter-spacing: -.035em; font-weight: 750; font-feature-settings: "tnum", "cv11", "ss01", "ss03"; }
 .r-top-sub { margin-top: 6px; font-size: 13px; color: var(--r-t3); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -94,7 +100,7 @@ html.r-interface {
   .r-gearbtn { display: none; }
   .r-main { max-width: 1180px; --r-gutter: 36px; }
   .r-main > .r-top-actions { padding-top: 20px; }
-  .r-top { padding-top: 28px; }
+  .r-top { padding-top: 22px; padding-bottom: 14px; }
   .r-top h1 { font-size: 30px; }
 }
 
