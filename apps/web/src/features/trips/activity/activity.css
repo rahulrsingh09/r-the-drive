@@ -241,42 +241,62 @@ a.r-act-item:hover { background: var(--r-act-s2); }
   width: 100%; margin: 0;
 }
 .r-act-map {
-  width: 100%; height: 430px; border-radius: 0; border: 0; background: var(--r-act-s2);
+  width: 100%; height: 460px; border-radius: 0; border: 0; background: var(--r-act-s2);
 }
 @media (min-width: 960px) {
-  .r-act-map { height: clamp(460px, 55vh, 580px); }
+  .r-act-map { height: clamp(500px, 60vh, 620px); }
+  .r-act-map-hero::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+    background:
+      linear-gradient(to right, color-mix(in srgb, var(--r-act-bg) 78%, transparent) 0%, color-mix(in srgb, var(--r-act-bg) 28%, transparent) 6%, transparent 15%),
+      linear-gradient(to left, color-mix(in srgb, var(--r-act-bg) 68%, transparent) 0%, color-mix(in srgb, var(--r-act-bg) 22%, transparent) 5%, transparent 13%);
+  }
 }
 .r-act-map-scrim-top {
-  position: absolute; inset: 0 0 auto 0; height: 112px; pointer-events: none; z-index: 2;
+  position: absolute; inset: 0 0 auto 0; height: 150px; pointer-events: none; z-index: 2;
   background: linear-gradient(
     to bottom,
-    color-mix(in srgb, var(--r-act-bg) 72%, transparent) 0%,
-    color-mix(in srgb, var(--r-act-bg) 32%, transparent) 55%,
+    color-mix(in srgb, var(--r-act-bg) 86%, transparent) 0%,
+    color-mix(in srgb, var(--r-act-bg) 48%, transparent) 44%,
+    color-mix(in srgb, var(--r-act-bg) 16%, transparent) 74%,
     transparent 100%
   );
 }
 .r-act-map-scrim-bot {
-  position: absolute; inset: auto 0 0 0; height: 180px; pointer-events: none; z-index: 2;
+  position: absolute; inset: auto 0 0 0; height: 64%; pointer-events: none; z-index: 2;
   background: linear-gradient(
     to top,
     var(--r-act-bg) 0%,
-    color-mix(in srgb, var(--r-act-bg) 88%, transparent) 24%,
-    color-mix(in srgb, var(--r-act-bg) 42%, transparent) 60%,
+    var(--r-act-bg) 16%,
+    color-mix(in srgb, var(--r-act-bg) 93%, transparent) 32%,
+    color-mix(in srgb, var(--r-act-bg) 72%, transparent) 52%,
+    color-mix(in srgb, var(--r-act-bg) 38%, transparent) 74%,
+    color-mix(in srgb, var(--r-act-bg) 12%, transparent) 90%,
     transparent 100%
   );
 }
-@media (min-width: 960px) {
-  .r-act-map-scrim-bot { height: 220px; }
-}
 .r-act-map-controls {
-  position: absolute; left: 0; right: 0; bottom: 44px; z-index: 4;
+  position: absolute; left: 0; right: 0; bottom: 60px; z-index: 4;
   max-width: 1080px; margin: 0 auto; padding: 0 var(--r-gutter, 16px);
   display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none;
+}
+.r-act-map [data-map-power-legend],
+.r-act-map [data-map-attribution] {
+  bottom: 28px !important;
+  z-index: 4 !important;
+}
+@media (min-width: 960px) {
+  .r-act-map-controls { bottom: 82px; }
+  .r-act-map [data-map-power-legend],
+  .r-act-map [data-map-attribution] { bottom: 48px !important; }
 }
 .r-act-map-controls > * { pointer-events: auto; }
 .r-act-rp-after {
   position: relative; z-index: 5;
-  max-width: 1080px; margin: -18px auto 0; padding: 0 var(--r-gutter, 16px);
+  max-width: 1080px; margin: -24px auto 0; padding: 0 var(--r-gutter, 16px);
+}
+@media (min-width: 960px) {
+  .r-act-rp-after { margin-top: -42px; }
 }
 .r-act-dcontent {
   position: relative; z-index: 5;
