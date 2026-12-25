@@ -30,13 +30,15 @@ export function DetailHeader({ kind, position, search, parentRoadTrip = null, on
   return (
     <div className="r-act-dhead-wrap">
       <div className="r-act-dhead">
-        <button type="button" className="r-act-iconbtn r-act-back" aria-label="Back to activity" onClick={onBack}>
-          <ChevronLeft aria-hidden="true" />
-        </button>
-        <h2 className="r-act-dhead-t" data-detail-position>
-          {label}
-          {position ? <span className="muted"> · {position.index + 1} of {position.total}</span> : null}
-        </h2>
+        <div className="r-act-dhead-pill">
+          <button type="button" className="r-act-back-btn" aria-label="Back to activity" onClick={onBack}>
+            <ChevronLeft aria-hidden="true" />
+          </button>
+          <h2 className="r-act-dhead-t" data-detail-position>
+            {label}
+            {position ? <span className="muted"> · {position.index + 1} of {position.total}</span> : null}
+          </h2>
+        </div>
         <div className="r-act-dnav">
           <button
             type="button"
