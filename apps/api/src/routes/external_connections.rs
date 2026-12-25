@@ -39,7 +39,7 @@ const MAPTILER_PROXY_ROUTE: &str = "/external/basemap/maptiler/{*resource}";
 // Bump this whenever the cached response representation or rewritten dependent
 // URL contract changes. It versions both Redis entries and browser-facing URLs.
 const OPENFREEMAP_CACHE_FORMAT: &str = "v3";
-const MAPTILER_CACHE_FORMAT: &str = "v1";
+const MAPTILER_CACHE_FORMAT: &str = "v2";
 // MapLibre requires style sprite URLs to be absolute before transformRequest
 // runs. The browser rewrites this reserved origin to its current Panda
 // origin and attaches authentication, so it is never contacted directly.
@@ -1065,12 +1065,16 @@ fn maptiler_resource_class(resource: &str) -> &'static str {
         } else {
             "sprite"
         }
+    } else if resource.starts_with("sprites/") {
+        "sprite"
     } else if resource.starts_with("fonts/") {
         "font"
     } else if resource.starts_with("tiles/") {
         "tile"
     } else if resource.starts_with("data/") {
         "data"
+    } else if resource.starts_with("resources/") {
+        "resource"
     } else {
         "other"
     }
@@ -1127,14 +1131,16 @@ fn maptiler_resource_is_allowed(resource: &str) -> bool {
         ("maps", [style, asset]) => {
             maptiler_style_name(style) && (*asset == "style.json" || maptiler_sprite_asset(asset))
         }
+        ("sprites", [id, asset]) => is_maptiler_ident(id) && maptiler_sprite_asset(asset),
         ("tiles", [tileset, "tiles.json"]) => is_maptiler_ident(tileset),
         ("tiles", [tileset, z, x, y_ext]) => {
-            let ext_ok = ["pbf", "webp", "jpg", "jpeg", "png"].iter().any(|ext| {
-                y_ext
-                    .strip_suffix(&format!(".{ext}"))
-                    .is_some_and(is_ascii_decimal)
-            });
-            is_maptiler_ident(tileset) && is_ascii_decimal(z) && is_ascii_decimal(x) && ext_ok
+            let y_ok = is_ascii_decimal(y_ext)
+                || ["pbf", "mvt", "webp", "jpg", "jpeg", "png"].iter().any(|ext| {
+                    y_ext
+                        .strip_suffix(&format!(".{ext}"))
+                        .is_some_and(is_ascii_decimal)
+                });
+            is_maptiler_ident(tileset) && is_ascii_decimal(z) && is_ascii_decimal(x) && y_ok
         }
         ("fonts", [font, range]) if font.len() <= 512 => {
             range.strip_suffix(".pbf").is_some_and(|stem| {
@@ -1145,6 +1151,11 @@ fn maptiler_resource_is_allowed(resource: &str) -> bool {
             })
         }
         ("data", [id, "features.json"]) => is_maptiler_ident(id),
+        ("resources", [asset]) => ["svg", "png"].iter().any(|ext| {
+            asset
+                .strip_suffix(&format!(".{ext}"))
+                .is_some_and(is_maptiler_ident)
+        }),
         _ => false,
     }
 }
@@ -2280,29 +2291,34 @@ mod tests {
     fn maptiler_proxy_allowlist_and_json_rewrite_strip_keys() {
         assert!(maptiler_resource_is_allowed("maps/streets-v2-dark/style.json"));
         assert!(maptiler_resource_is_allowed("maps/streets-v2/sprite@2x.json"));
+        assert!(maptiler_resource_is_allowed("sprites/general/sprite@2x.json"));
+        assert!(maptiler_resource_is_allowed("sprites/general/sprite@2x.png"));
         assert!(maptiler_resource_is_allowed("maps/hybrid/style.json"));
         assert!(maptiler_resource_is_allowed("tiles/terrain-rgb-v2/tiles.json"));
+        assert!(maptiler_resource_is_allowed("tiles/terrain-rgb-v2/12/658/1431"));
+        assert!(maptiler_resource_is_allowed("tiles/v3/12/658/1431"));
         assert!(maptiler_resource_is_allowed("tiles/v3/13/1308/2864.pbf"));
         assert!(maptiler_resource_is_allowed("tiles/satellite-v2/13/1308/2864.jpg"));
         assert!(maptiler_resource_is_allowed("fonts/Noto%20Sans%20Regular/0-255.pbf"));
         assert!(maptiler_resource_is_allowed("data/abc_123/features.json"));
+        assert!(maptiler_resource_is_allowed("resources/logo.svg"));
         assert!(!maptiler_resource_is_allowed("maps/evil-style/style.json"));
         assert!(!maptiler_resource_is_allowed("maps/streets-v2/style.json?key=secret"));
         assert!(!maptiler_resource_is_allowed("../tiles/v3/tiles.json"));
         assert!(!maptiler_resource_is_allowed("tiles/v3/13/1308/2864.exe"));
         let rewritten = rewrite_maptiler_json(
-            br#"{"sprite":"https://api.maptiler.com/maps/streets-v2-dark/sprite?key=SECRET_KEY","glyphs":"https://api.maptiler.com/fonts/{fontstack}/{range}.pbf?key=SECRET_KEY","sources":{"openmaptiles":{"url":"https://api.maptiler.com/tiles/v3/tiles.json?key=SECRET_KEY"}}}"#,
+            br#"{"sprite":"https://api.maptiler.com/sprites/general/sprite?key=SECRET_KEY","glyphs":"https://api.maptiler.com/fonts/{fontstack}/{range}.pbf?key=SECRET_KEY","sources":{"openmaptiles":{"url":"https://api.maptiler.com/tiles/v3/tiles.json?key=SECRET_KEY"}}}"#,
         )
         .expect("valid JSON");
         let text = String::from_utf8(rewritten).unwrap();
         assert!(!text.contains("SECRET_KEY"));
         assert!(!text.contains("api.maptiler.com"));
-        assert!(text.contains("https://panda.invalid/v1/external/basemap/maptiler/maps/streets-v2-dark/sprite?cf=v1"));
-        assert!(text.contains("https://panda.invalid/v1/external/basemap/maptiler/fonts/{fontstack}/{range}.pbf?cf=v1"));
-        assert!(text.contains("https://panda.invalid/v1/external/basemap/maptiler/tiles/v3/tiles.json?cf=v1"));
+        assert!(text.contains("https://panda.invalid/v1/external/basemap/maptiler/sprites/general/sprite?cf=v2"));
+        assert!(text.contains("https://panda.invalid/v1/external/basemap/maptiler/fonts/{fontstack}/{range}.pbf?cf=v2"));
+        assert!(text.contains("https://panda.invalid/v1/external/basemap/maptiler/tiles/v3/tiles.json?cf=v2"));
         assert_eq!(
             maptiler_cache_key(42, "maps/streets-v2-dark/style.json"),
-            "external:basemap:maptiler:v1:42:maps/streets-v2-dark/style.json"
+            "external:basemap:maptiler:v2:42:maps/streets-v2-dark/style.json"
         );
         let styles = basemap_styles("maptiler", "99");
         assert!(styles.iter().any(|s| s.id == "streets"));

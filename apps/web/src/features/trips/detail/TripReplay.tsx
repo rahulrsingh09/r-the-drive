@@ -89,14 +89,22 @@ export function TripReplay({
               ))}
             </div>
             {!effectiveRedacted ? (
-              <button
-                type="button"
-                className="r-map-3d-btn"
-                aria-pressed={terrain3D}
-                onClick={() => setTerrain3D((v) => !v)}
-              >
-                3D
-              </button>
+              <div className="r-map-view-seg" role="group" aria-label="Map camera view">
+                <button
+                  type="button"
+                  aria-pressed={terrain3D}
+                  onClick={() => setTerrain3D(true)}
+                >
+                  3D
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={!terrain3D}
+                  onClick={() => setTerrain3D(false)}
+                >
+                  Top
+                </button>
+              </div>
             ) : null}
           </div>
         ) : null}
