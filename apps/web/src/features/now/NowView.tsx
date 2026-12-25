@@ -128,22 +128,45 @@ export function NowView({ vehicle, vehicleControl }: { vehicle: Vehicle; vehicle
     ? cold : null;
   const coldRangeImpactMi = freshCold?.cold_range_impact_km != null && freshCold.cold_range_impact_km > 0
     ? freshCold.cold_range_impact_km / 1.609344 : null;
+  const isR2 = /r2/i.test(vehicle.model ?? '');
   const battery = <BatteryCard battery={vehicleReading(status, 'battery_level')} limit={vehicleReading(status, 'battery_limit')}
-    rangeMi={vehicleReading(status, 'range_miles')} animate={animate}
+    rangeMi={vehicleReading(status, 'range_miles')} animate={animate} studio={isR2}
     coldLimitedPct={freshCold?.cold_limited_soc_pct ?? null} coldRangeImpactMi={coldRangeImpactMi} />;
 
   if (dayOne) {
-    return <div className="now" data-activity="parked" data-state="day-one" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
+    return <div className={`now${isR2 ? ' now-is-r2' : ''}`} data-activity="parked" data-state="day-one" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
       {pullReady && <div className="now-pull-hint" role="status">Release to refresh</div>}
-      {header}
-      <div className="now-grid">
-        <div className="now-main"><NowStage vehicle={vehicle} />{battery}<NowTiles status={status} /></div>
-        <div className="now-side">
-          <h2 className="now-h2">Latest</h2>
-          <EmptyCard title="Your first drive shows up here" text="R records every drive and charge from now on. A trip appears a few minutes after you park." />
-          <NowSetupChecklist vehicle={vehicle} status={status} name={name} />
-        </div>
-      </div>
+      {isR2 ? (
+        <>
+          <div className="now-hero-shell">
+            <NowStage vehicle={vehicle} />
+            {header}
+            <div className="now-hero-left">
+              {battery}
+              <NowTiles status={status} />
+            </div>
+          </div>
+          <div className="now-below-grid">
+            <div className="now-side">
+              <h2 className="now-h2">Latest</h2>
+              <EmptyCard title="Your first drive shows up here" text="R records every drive and charge from now on. A trip appears a few minutes after you park." />
+              <NowSetupChecklist vehicle={vehicle} status={status} name={name} />
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          {header}
+          <div className="now-grid">
+            <div className="now-main"><NowStage vehicle={vehicle} />{battery}<NowTiles status={status} /></div>
+            <div className="now-side">
+              <h2 className="now-h2">Latest</h2>
+              <EmptyCard title="Your first drive shows up here" text="R records every drive and charge from now on. A trip appears a few minutes after you park." />
+              <NowSetupChecklist vehicle={vehicle} status={status} name={name} />
+            </div>
+          </div>
+        </>
+      )}
     </div>;
   }
 
@@ -153,27 +176,57 @@ export function NowView({ vehicle, vehicleControl }: { vehicle: Vehicle; vehicle
   const month = trips.data && charges.data ? monthSummary(tripItems, chargeItems, parks.data?.periods ?? [], places.data, now) : null;
   const retry = () => { void trips.refetch(); void charges.refetch(); void parks.refetch(); };
   const failed = trips.isError || charges.isError;
-  return <div className="now" data-activity="parked" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
+  return <div className={`now${isR2 ? ' now-is-r2' : ''}`} data-activity="parked" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
     {pullReady && <div className="now-pull-hint" role="status">Release to refresh</div>}
-    {header}
-    {snapshot.isError && <p className="now-alert" role="alert">The car readings could not be refreshed.{' '}
-      <button type="button" className="now-retry" onClick={() => void snapshot.refetch()}>Retry</button></p>}
-    <div className="now-grid">
-      <div className="now-main">
-        <NowStage vehicle={vehicle} />
-        {battery}
-        <NowTiles status={status} />
-      </div>
-      <div className="now-side">
-        <h2 className="now-h2">Latest</h2>
-        <NowLatest trip={latestTrip} track={track.isPlaceholderData ? undefined : track.data} charge={latestCharge} places={places.data} />
-        <h2 className="now-h2">This week</h2>
-        {week ? <NowWeek week={week} animate={animate} />
-          : failed ? <p className="now-alert" role="alert">This week could not be loaded.{' '}
-            <button type="button" className="now-retry" onClick={retry}>Retry</button></p>
-          : <div className="now-skel" style={{ height: 220, borderRadius: 18 }} aria-busy="true" aria-label="Loading this week" />}
-      </div>
-    </div>
+    {isR2 ? (
+      <>
+        <div className="now-hero-shell">
+          <NowStage vehicle={vehicle} />
+          {header}
+          <div className="now-hero-left">
+            {snapshot.isError && <p className="now-alert" role="alert">The car readings could not be refreshed.{' '}
+              <button type="button" className="now-retry" onClick={() => void snapshot.refetch()}>Retry</button></p>}
+            {battery}
+            <NowTiles status={status} />
+          </div>
+        </div>
+        <div className="now-below-grid">
+          <div className="now-below-col">
+            <h2 className="now-h2">Latest</h2>
+            <NowLatest trip={latestTrip} track={track.isPlaceholderData ? undefined : track.data} charge={latestCharge} places={places.data} />
+          </div>
+          <div className="now-below-col">
+            <h2 className="now-h2">This week</h2>
+            {week ? <NowWeek week={week} animate={animate} />
+              : failed ? <p className="now-alert" role="alert">This week could not be loaded.{' '}
+                <button type="button" className="now-retry" onClick={retry}>Retry</button></p>
+              : <div className="now-skel" style={{ height: 220, borderRadius: 18 }} aria-busy="true" aria-label="Loading this week" />}
+          </div>
+        </div>
+      </>
+    ) : (
+      <>
+        {header}
+        {snapshot.isError && <p className="now-alert" role="alert">The car readings could not be refreshed.{' '}
+          <button type="button" className="now-retry" onClick={() => void snapshot.refetch()}>Retry</button></p>}
+        <div className="now-grid">
+          <div className="now-main">
+            <NowStage vehicle={vehicle} />
+            {battery}
+            <NowTiles status={status} />
+          </div>
+          <div className="now-side">
+            <h2 className="now-h2">Latest</h2>
+            <NowLatest trip={latestTrip} track={track.isPlaceholderData ? undefined : track.data} charge={latestCharge} places={places.data} />
+            <h2 className="now-h2">This week</h2>
+            {week ? <NowWeek week={week} animate={animate} />
+              : failed ? <p className="now-alert" role="alert">This week could not be loaded.{' '}
+                <button type="button" className="now-retry" onClick={retry}>Retry</button></p>
+              : <div className="now-skel" style={{ height: 220, borderRadius: 18 }} aria-busy="true" aria-label="Loading this week" />}
+          </div>
+        </div>
+      </>
+    )}
     {month && <NowMonth month={month} />}
   </div>;
 }

@@ -194,11 +194,11 @@ export function LimitBar({
   </>;
 }
 
-export function BatteryCard({ battery, limit, rangeMi, animate, coldLimitedPct, coldRangeImpactMi }: {
-  battery: number | null; limit: number | null; rangeMi: number | null; animate: boolean;
+export function BatteryCard({ battery, limit, rangeMi, animate, studio = false, coldLimitedPct, coldRangeImpactMi }: {
+  battery: number | null; limit: number | null; rangeMi: number | null; animate: boolean; studio?: boolean;
   coldLimitedPct?: number | null | undefined; coldRangeImpactMi?: number | null | undefined;
 }) {
-  return <section className="now-card now-batt now-rise" style={{ '--i': 1 } as React.CSSProperties} aria-label="Battery">
+  return <section className={`${studio ? 'now-batt now-batt-studio' : 'now-card now-batt'} now-rise`} style={{ '--i': 1 } as React.CSSProperties} aria-label="Battery">
     <div className="now-batt-row">
       <div>
         <div className="now-label">Battery</div>
@@ -212,13 +212,15 @@ export function BatteryCard({ battery, limit, rangeMi, animate, coldLimitedPct, 
       </div>
     </div>
     {battery != null && (
-      <LimitBar
-        battery={battery}
-        limit={limit}
-        animate={animate}
-        coldLimitedPct={coldLimitedPct}
-        coldRangeImpactMi={coldRangeImpactMi}
-      />
+      <div className="now-batt-bar-wrap">
+        <LimitBar
+          battery={battery}
+          limit={limit}
+          animate={animate}
+          coldLimitedPct={coldLimitedPct}
+          coldRangeImpactMi={coldRangeImpactMi}
+        />
+      </div>
     )}
   </section>;
 }

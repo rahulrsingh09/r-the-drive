@@ -9,7 +9,7 @@ import { togglePrivacyMode, usePrivacyMode } from '../privacy/privacyMode';
 import { RMark } from './RMark';
 import { useRConnection, type RConnectionBanner } from './useRConnection';
 import {
-  RIconActivity, RIconCar, RIconGear, RIconInsights, RIconMoon, RIconNow, RIconOffline, RIconSun, RIconWarn,
+  RIconActivity, RIconCar, RIconInsights, RIconMoon, RIconNow, RIconOffline, RIconSun, RIconWarn,
 } from './RShellIcons';
 
 export type RTabKey = 'now' | 'activity' | 'insights' | 'car';

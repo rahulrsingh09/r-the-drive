@@ -11,10 +11,10 @@ export interface SwitchProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonE
 export const Switch = React.forwardRef<HTMLButtonElement, SwitchProps>(
   ({ checked, onChange, size = 'sm', className, disabled, onClick, ...props }, ref) => {
     const geometry = size === 'sm'
-      ? { track: 'h-[22px] w-10', thumb: 'top-[2px] h-4 w-4', off: 'translate-x-[2px] bg-fg-tertiary', on: 'translate-x-[22px] bg-fg' }
-      : { track: 'h-6 w-11', thumb: 'top-1 h-4 w-4', off: 'translate-x-1 bg-fg-tertiary', on: 'translate-x-6 bg-fg' };
+      ? { track: 'h-[22px] w-10', thumb: 'top-[2px] h-4 w-4', off: 'translate-x-[2px] bg-fg-tertiary', on: 'translate-x-[22px] bg-white' }
+      : { track: 'h-6 w-11', thumb: 'top-1 h-4 w-4', off: 'translate-x-1 bg-fg-tertiary', on: 'translate-x-6 bg-white' };
     const state = checked
-      ? { track: 'border-accent/60 bg-accent', thumb: geometry.on }
+      ? { track: 'border-status-positive/70 bg-status-positive', thumb: geometry.on }
       : { track: 'border-border bg-bg-elevated', thumb: geometry.off };
     const handleClick: React.MouseEventHandler<HTMLButtonElement> = event => {
       onClick?.(event);

@@ -49,18 +49,19 @@ export function RVehicleOverhead({ vehicle, fallback }: RVehicleOverheadProps) {
     setFailed(false);
   }, [overheadUrl]);
 
+  if (isR2) {
+    return (
+      <img
+        src={r2OverheadUrl}
+        className="r-car-overhead-img r-car-overhead-studio"
+        alt=""
+        aria-hidden="true"
+        draggable={false}
+      />
+    );
+  }
+
   if (!overheadUrl || failed || loaded.isError || !loaded.src) {
-    if (isR2) {
-      return (
-        <img
-          src={r2OverheadUrl}
-          className="r-car-overhead-img r-car-overhead-studio"
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-        />
-      );
-    }
     return <>{fallback}</>;
   }
 
