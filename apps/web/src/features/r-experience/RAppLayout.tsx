@@ -238,9 +238,6 @@ export function RAppLayout({ children, activeKey, footer }: {
       </div>
       <main id="r-content" className="r-main" tabIndex={-1}>
         <RConnectionBannerView banner={connection.banner} vehicleId={connection.vehicleId} />
-        {connection.onlineState === 'connecting' && !connection.banner && <p className="r-connection-status" role="status">
-          Reconnecting live updates · Showing last recorded readings.
-        </p>}
         {connection.renewal && !connection.banner && <p className="r-notice">
           <Link to="/settings">{connection.renewal.message}</Link>
         </p>}
@@ -249,6 +246,17 @@ export function RAppLayout({ children, activeKey, footer }: {
           <div className="r-page" key={pathname}>{children}{footer}</div>
         </HeaderSlot.Provider>
       </main>
+      {connection.onlineState === 'connecting' && !connection.banner && (
+        <div
+          className="r-sync-pill"
+          role="status"
+          aria-label="Reconnecting live updates. Showing last recorded readings."
+          title="Reconnecting live updates · Showing last recorded readings"
+        >
+          <span className="r-sync-dot" aria-hidden="true" />
+          <span>Syncing live…</span>
+        </div>
+      )}
     </div>
   );
 }
