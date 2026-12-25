@@ -401,8 +401,6 @@ a.r-act-item:hover { background: var(--r-act-s2); }
 .r-act-map-empty { display: grid; place-items: center; color: var(--r-act-t3); font-size: 13px; }
 .r-act-rp-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
 .r-act-rp-status { font-size: 12.5px; min-width: 0; }
-.r-act-rp-scrub { margin-top: 4px; padding: 0 2px; }
-.r-act-rp-scrub input[type=range] { display: block; width: 100%; accent-color: var(--r-act-accent); height: 22px; margin: 0; cursor: pointer; }
 /* Seamless borderless replay readout strip (zero dead empty cells) */
 .r-act-rp-read {
   display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 14px;
@@ -415,11 +413,6 @@ a.r-act-item:hover { background: var(--r-act-s2); }
 .r-act-rp-read dd { margin: 2px 0 0; font-size: 15px; font-weight: 720; letter-spacing: -.015em; }
 .rm-replay-marker { position: relative; width: 22px; height: 22px; }
 .rm-replay-marker::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--rm-chart-accent); border: 3px solid var(--rm-bg-surface); box-shadow: 0 0 0 0 var(--rm-chart-accent); animation: r-act-ping 1.6s ease-out infinite; }
-.rm-replay-car-marker { width: 15px; height: 30px; pointer-events: none; display: grid; place-items: center; }
-@media (min-width: 960px) {
-  .rm-replay-car-marker { width: 18px; height: 36px; }
-}
-.rm-replay-car-img { width: 100%; height: 100%; object-fit: contain; filter: var(--r-car-filter, none) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.72)); }
 @keyframes r-act-ping { 70% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--rm-chart-accent) 0%, transparent); } }
 
 /* motion */

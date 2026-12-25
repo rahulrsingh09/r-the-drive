@@ -8,7 +8,6 @@ import { n0, n1 } from '../activity/activityModel';
 import { readingAt, type ReplayModel } from '../activity/replayModel';
 import { redactRoute, togglePrivacyMode, usePrivacyMode } from '../../privacy/privacyMode';
 import { useReplayState, type ReplayStore } from './replayStore';
-import r2OverheadUrl from '../../r-experience/assets/r2-overhead.webp';
 
 export interface TripReplayProps {
   model: ReplayModel;
@@ -19,7 +18,7 @@ export interface TripReplayProps {
   onToggleLocalRedact?: () => void;
 }
 
-/** Map with replay: floating map Play/Pause control, hairline scrubber, 1-tap redact toggle, and readout. */
+/** Map with replay: floating map Play/Pause control, 1-tap redact toggle, and live readout. */
 export function TripReplay({
   model,
   store,
@@ -63,7 +62,6 @@ export function TripReplay({
           accessToken={accessToken}
           redacted={effectiveRedacted}
           fullyHidden={redactedResult.fullyHidden}
-          markerImageUrl={effectiveRedacted ? undefined : r2OverheadUrl}
           height="auto"
           className="r-act-map"
           label="Trip route map with replay"
@@ -144,19 +142,6 @@ export function TripReplay({
             {effectiveRedacted ? 'Redacted' : 'Redact'}
           </button>
         )}
-      </div>
-      <div className="r-act-rp-scrub">
-        <input
-          type="range"
-          min={0}
-          max={1000}
-          value={total > 0 ? Math.round((state.minute / total) * 1000) : 1000}
-          aria-label="Replay position"
-          aria-valuetext={`${formatAppTime(startedAt.getTime() + state.minute * 60_000)}, ${n1(reading.miles)} mi`}
-          onChange={(event) => { store.stop(); store.seek((Number(event.target.value) / 1000) * total); }}
-          disabled={total <= 0}
-          data-replay-scrubber
-        />
       </div>
       <dl className={`r-act-rp-read${reading.powerKw != null ? ' r-act-rp-read-5' : ''}`} data-replay-readout>
         <div><dt>Time</dt><dd className="num" data-readout="time">{formatAppTime(startedAt.getTime() + state.minute * 60_000)}</dd></div>

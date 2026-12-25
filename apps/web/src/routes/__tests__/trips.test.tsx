@@ -187,18 +187,15 @@ describe('Trip detail', () => {
     expect(screen.getByText('Bellevue is the nearest town, not an address.')).toBeInTheDocument();
   });
 
-  it('plays, pauses, and scrubs the trip replay', async () => {
+  it('plays and pauses the trip replay from the map control', async () => {
     renderPage({ selection: { kind: 'trip', id: 't1' } });
     const play = await screen.findByRole('button', { name: 'Play replay' });
     const readout = document.querySelector('[data-replay-readout]')!;
     expect(readout.querySelector('[data-readout="distance"]')).toHaveTextContent('12.0 mi');
-    fireEvent.change(screen.getByLabelText('Replay position'), { target: { value: '500' } });
-    expect(readout.querySelector('[data-readout="distance"]')).not.toHaveTextContent('12.0 mi');
-    expect(readout.querySelector('[data-readout="battery"]')).toHaveTextContent('76%');
-    expect(document.querySelector('[data-chart-cursor]')).toBeInTheDocument();
     fireEvent.click(play);
     expect(await screen.findByRole('button', { name: 'Pause replay' })).toBeInTheDocument();
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)); });
+    expect(document.querySelector('[data-chart-cursor]')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Pause replay' }));
     expect(screen.getByRole('button', { name: 'Play replay' })).toBeInTheDocument();
   });
