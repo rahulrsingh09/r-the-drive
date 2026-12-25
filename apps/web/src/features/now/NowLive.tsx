@@ -79,39 +79,58 @@ export function NowLiveCharging({ vehicle, status, session, place, places, contr
   const yMax = dc ? Math.max(250, Math.ceil(peak / 50) * 50) : Math.ceil(peak / 4) * 4;
   const marker = reading.battery != null && reading.powerKw != null ? { x: reading.battery, y: reading.powerKw } : null;
   const sub = [name, reading.startedAt ? `started ${formatAppTime(reading.startedAt)}` : null].filter(Boolean).join(' · ');
-  return <div className="now" data-activity="charging">
-    <NowHeader name={vehicleName(vehicle)} chipState="charging" chip={`Charging · ${dc ? 'DC fast' : 'AC'}`} sub={sub || undefined} control={control} />
-    <div className="now-grid">
-      <div className="now-main">
-        <NowStage vehicle={vehicle} mode="charging"><div className="now-flow" aria-hidden="true"><i /><i /><i /></div></NowStage>
-        <section className="now-card now-batt now-live-card" aria-label="Charging now">
-          <div className="now-batt-row">
-            <div><div className="now-label">Battery</div>
-              <div className="now-big"><span className="now-num">{reading.battery == null ? '–' : n0(reading.battery)}</span><small>%</small></div></div>
-            <div className="now-range"><div className="now-label">Charging at</div>
-              <div className="now-range-v"><span className="now-num">{reading.powerKw == null ? '–' : reading.powerKw >= 20 ? n0(reading.powerKw) : n1(reading.powerKw)}</span> <small>kW</small></div></div>
-          </div>
-          {reading.battery != null && <LimitBar battery={reading.battery} limit={limit} animate={false} charging />}
-          <div className="now-sum-grid now-live-grid">
-            <div><div className="now-label">Added</div><div className="now-v now-num">{reading.addedKwh == null ? '–' : <>+{n1(Math.max(0, reading.addedKwh))} <small>kWh</small></>}</div></div>
-            <div><div className="now-label">Time left</div><div className="now-v now-num">{done ? 'Done' : reading.leftMin != null && reading.leftMin > 0 ? durationText(reading.leftMin) : '–'}</div></div>
-            <div><div className="now-label">Range added</div><div className="now-v now-num">{reading.rangeAddedMi == null ? '–' : <>+{n0(Math.max(0, reading.rangeAddedMi))} <small>mi</small></>}</div></div>
-          </div>
-          {liveFootNote ? <p className="now-live-meta">{liveFootNote}</p> : null}
-        </section>
-      </div>
-      <div className="now-side">
-        <h2 className="now-h2">This session</h2>
-        <section className="now-card now-pad" aria-label="Power by battery level">
-          <div className="now-ctitle"><b>Power by battery level</b><span className="now-muted">{reading.at ? formatAppTime(reading.at) : ''}</span></div>
-          {points.length || marker ? <NowLineChart height={170} padTop={14} padBottom={22} label="Power by battery level so far" color={color}
-            points={points} xDomain={[x0, x1]} yDomain={[0, yMax]} ticks={[0, yMax / 2, yMax]} tickFormat={value => `${n0(value)} kW`} marker={marker} />
-            : <p className="now-note">The power curve appears after the first readings.</p>}
-          <div className="now-axis-x" aria-hidden="true"><span>{x0}%</span><span>{x1}%</span></div>
-          {estimated && <p className="now-note">Estimated: power comes from the battery level change where the charger reports none.</p>}
-        </section>
-      </div>
+  const isR2 = /r2/i.test(vehicle.model ?? '');
+  const liveHeader = <NowHeader name={vehicleName(vehicle)} chipState="charging" chip={`Charging · ${dc ? 'DC fast' : 'AC'}`} sub={sub || undefined} control={control} />;
+  const liveCard = <section className={`now-batt now-live-card${isR2 ? ' now-batt-studio' : ' now-card'}`} aria-label="Charging now">
+    <div className="now-batt-row">
+      <div><div className="now-label">Battery</div>
+        <div className="now-big"><span className="now-num">{reading.battery == null ? '–' : n0(reading.battery)}</span><small>%</small></div></div>
+      <div className="now-range"><div className="now-label">Charging at</div>
+        <div className="now-range-v"><span className="now-num">{reading.powerKw == null ? '–' : reading.powerKw >= 20 ? n0(reading.powerKw) : n1(reading.powerKw)}</span> <small>kW</small></div></div>
     </div>
+    {reading.battery != null && <LimitBar battery={reading.battery} limit={limit} animate={false} charging />}
+    <div className="now-sum-grid now-live-grid">
+      <div><div className="now-label">Added</div><div className="now-v now-num">{reading.addedKwh == null ? '–' : <>+{n1(Math.max(0, reading.addedKwh))} <small>kWh</small></>}</div></div>
+      <div><div className="now-label">Time left</div><div className="now-v now-num">{done ? 'Done' : reading.leftMin != null && reading.leftMin > 0 ? durationText(reading.leftMin) : '–'}</div></div>
+      <div><div className="now-label">Range added</div><div className="now-v now-num">{reading.rangeAddedMi == null ? '–' : <>+{n0(Math.max(0, reading.rangeAddedMi))} <small>mi</small></>}</div></div>
+    </div>
+    {liveFootNote ? <p className="now-live-meta">{liveFootNote}</p> : null}
+  </section>;
+  const sessionCard = <div className="now-side">
+    <h2 className="now-h2">This session</h2>
+    <section className="now-card now-pad" aria-label="Power by battery level">
+      <div className="now-ctitle"><b>Power by battery level</b><span className="now-muted">{reading.at ? formatAppTime(reading.at) : ''}</span></div>
+      {points.length || marker ? <NowLineChart height={170} padTop={14} padBottom={22} label="Power by battery level so far" color={color}
+        points={points} xDomain={[x0, x1]} yDomain={[0, yMax]} ticks={[0, yMax / 2, yMax]} tickFormat={value => `${n0(value)} kW`} marker={marker} />
+        : <p className="now-note">The power curve appears after the first readings.</p>}
+      <div className="now-axis-x" aria-hidden="true"><span>{x0}%</span><span>{x1}%</span></div>
+      {estimated && <p className="now-note">Estimated: power comes from the battery level change where the charger reports none.</p>}
+    </section>
+  </div>;
+  return <div className={`now${isR2 ? ' now-is-r2' : ''}`} data-activity="charging">
+    {isR2 ? (
+      <>
+        <div className="now-hero-shell">
+          <NowStage vehicle={vehicle} mode="charging" />
+          {liveHeader}
+          <div className="now-hero-left">
+            {liveCard}
+          </div>
+        </div>
+        {sessionCard}
+      </>
+    ) : (
+      <>
+        {liveHeader}
+        <div className="now-grid">
+          <div className="now-main">
+            <NowStage vehicle={vehicle} mode="charging"><div className="now-flow" aria-hidden="true"><i /><i /><i /></div></NowStage>
+            {liveCard}
+          </div>
+          {sessionCard}
+        </div>
+      </>
+    )}
   </div>;
 }
 

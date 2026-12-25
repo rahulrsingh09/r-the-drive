@@ -32,10 +32,10 @@ export function RAppearanceCard() {
         <span className="r-muted">{paint.matchPaint ? `${paint.activePaint.name} · Auto glow` : 'Neutral glow'}</span>
       </div>
 
-      <div className="r-trow r-trow-top">
+      <div className="r-trow r-trow-top r-trow-theme">
         <div>
           <div>Theme mode</div>
-          <div className="r-trow-sub">Switch interface and maps between light, dark, or system</div>
+          <div className="r-trow-sub">Light, dark, or system</div>
         </div>
         <div className="r-seg-inline" role="radiogroup" aria-label="Theme mode">
           {MODES.map((mode) => (

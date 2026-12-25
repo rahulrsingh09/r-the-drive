@@ -40,7 +40,6 @@ export function TripReplay({
   const [terrain3D, setTerrain3D] = React.useState(true);
   const isGlobal = globalRedactedProp ?? storeGlobalRedacted;
   const effectiveRedacted = redactedProp ?? isGlobal;
-  const hasTerrain = Boolean(basemap.data?.styles?.some((s) => s.id === 'terrain-rgb-v2'));
   const redactedResult = React.useMemo(
     () => redactRoute(model.route, places.data ?? [], effectiveRedacted),
     [model.route, places.data, effectiveRedacted],
@@ -89,7 +88,7 @@ export function TripReplay({
                 </button>
               ))}
             </div>
-            {hasTerrain && !effectiveRedacted ? (
+            {!effectiveRedacted ? (
               <button
                 type="button"
                 className="r-map-3d-btn"
@@ -173,7 +172,7 @@ export function TripReplay({
         ) : null}
       </dl>
       <p className="r-act-note">
-        Replay uses the car&apos;s own timestamped positions. Speed is distance over time. Use two fingers, or Ctrl and scroll, to move the map.
+        Replay uses the car&apos;s own timestamped positions. Speed is distance over time. Scroll to zoom, drag to pan, and toggle 3D to tilt terrain.
       </p>
     </div>
   );

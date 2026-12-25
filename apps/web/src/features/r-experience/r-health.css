@@ -7,7 +7,11 @@
 .r-car-grid { display: grid; gap: 4px; min-width: 0; }
 .r-car-column { display: grid; gap: 4px; align-content: start; min-width: 0; }
 .r-car-section h2 { margin: 22px 2px 10px; color: var(--rm-text-tertiary); font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.r-car-card { min-width: 0; overflow: hidden; border: 1px solid var(--rm-border-default); border-radius: 18px; background: var(--rm-bg-surface); }
+.r-car-card {
+  min-width: 0; overflow: hidden; border: 1px solid var(--rm-border-default); border-radius: 18px;
+  background: color-mix(in srgb, var(--rm-bg-surface) 74%, transparent);
+  backdrop-filter: blur(18px) saturate(1.25); -webkit-backdrop-filter: blur(18px) saturate(1.25);
+}
 .r-car-pad { padding: 16px; }
 .r-car-note { margin: 8px 2px 0; color: var(--rm-text-tertiary); font-size: 12.5px; line-height: 1.5; }
 
@@ -63,7 +67,12 @@
 .r-tp-rl { top: 79.5%; left: 6.4%; transform: translate(-50%, -50%); }
 .r-tp-rr { top: 79.5%; left: 93.4%; transform: translate(-50%, -50%); }
 
-.r-car-turn-disclosure { margin-top: 12px; border: 1px solid var(--rm-border-default); border-radius: 16px; background: var(--rm-bg-surface); overflow: hidden; }
+.r-car-turn-disclosure {
+  margin-top: 12px; border: 1px solid var(--rm-border-default); border-radius: 16px;
+  background: color-mix(in srgb, var(--rm-bg-surface) 74%, transparent);
+  backdrop-filter: blur(18px) saturate(1.25); -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  overflow: hidden;
+}
 .r-car-turn-disclosure > summary { padding: 12px 16px; font-size: 13px; font-weight: 650; color: var(--rm-text-secondary); cursor: pointer; list-style: none; }
 .r-car-turn-disclosure > summary::-webkit-details-marker { display: none; }
 .r-car-turn-disclosure[open] > summary { border-bottom: 1px solid var(--rm-border-default); }
@@ -83,7 +92,13 @@
 
 /* Closures: doors, frunk, liftgate, windows. */
 .r-car-closures { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.r-car-closure { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 12px; border-radius: 14px; background: var(--rm-bg-elevated); font-size: 14px; }
+.r-car-closure {
+  display: flex; align-items: center; gap: 10px; min-width: 0; padding: 12px; border-radius: 14px;
+  background: color-mix(in srgb, var(--rm-bg-surface) 74%, transparent);
+  border: 1px solid var(--rm-border-default);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  font-size: 14px;
+}
 .r-car-closure span { display: block; color: var(--rm-text-tertiary); font-size: 12.5px; font-weight: 500; }
 .r-car-closure strong { font-weight: 650; }
 
@@ -183,7 +198,13 @@
 .r-car-parallax[open] > .r-parallax-head { border-bottom: 1px solid var(--rm-border-default); }
 
 /* Apple-minimal health banner & tire history bottom sheet */
-.r-car-summary { display: inline-flex; align-items: center; gap: 9px; justify-self: start; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--rm-border-default); background: var(--rm-bg-surface); font-size: 13px; font-weight: 600; color: var(--rm-text-primary); }
+.r-car-summary {
+  display: inline-flex; align-items: center; gap: 9px; justify-self: start; padding: 7px 13px; border-radius: 999px;
+  border: 1px solid var(--rm-border-default);
+  background: color-mix(in srgb, var(--rm-bg-surface) 72%, transparent);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  font-size: 13px; font-weight: 600; color: var(--rm-text-primary);
+}
 .r-car-summary-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rm-status-warning); flex: none; }
 .r-car-summary[data-ok] .r-car-summary-dot { background: var(--rm-status-positive); }
 

@@ -27,64 +27,64 @@ export const OFFICIAL_R2_PAINTS: readonly R2PaintDefinition[] = [
     name: 'Catalina Cove',
     swatch: 'linear-gradient(135deg,#3d818e,#1c424b)',
     carFilter: 'none',
-    dark: ['rgba(46,132,144,0.42)', 'rgba(24,72,86,0.24)', 'rgba(12,28,36,0.12)'],
-    light: ['rgba(62,150,164,0.28)', 'rgba(120,182,192,0.18)', 'rgba(208,224,232,0.12)'],
+    dark: ['rgba(46,132,144,0.56)', 'rgba(24,72,86,0.36)', 'rgba(12,28,36,0.22)'],
+    light: ['rgba(62,150,164,0.30)', 'rgba(120,182,192,0.20)', 'rgba(208,224,232,0.14)'],
   },
   {
     key: 'esker',
     name: 'Esker Silver',
     swatch: 'linear-gradient(135deg,#d4dbe2,#858f99)',
     carFilter: 'saturate(0.08) brightness(1.30) contrast(0.96)',
-    dark: ['rgba(164,178,194,0.30)', 'rgba(84,94,106,0.18)', 'rgba(30,36,42,0.11)'],
-    light: ['rgba(154,168,184,0.24)', 'rgba(196,204,214,0.15)', 'rgba(226,232,238,0.10)'],
+    dark: ['rgba(164,178,194,0.36)', 'rgba(84,94,106,0.22)', 'rgba(30,36,42,0.14)'],
+    light: ['rgba(154,168,184,0.26)', 'rgba(196,204,214,0.18)', 'rgba(226,232,238,0.12)'],
   },
   {
     key: 'halfmoon',
     name: 'Half Moon Grey',
     swatch: 'linear-gradient(135deg,#8a929b,#434950)',
     carFilter: 'saturate(0.14) brightness(0.96)',
-    dark: ['rgba(108,118,130,0.32)', 'rgba(54,60,68,0.20)', 'rgba(24,28,32,0.11)'],
-    light: ['rgba(118,128,140,0.22)', 'rgba(174,182,192,0.14)', 'rgba(220,225,232,0.10)'],
+    dark: ['rgba(108,118,130,0.40)', 'rgba(54,60,68,0.24)', 'rgba(24,28,32,0.14)'],
+    light: ['rgba(118,128,140,0.24)', 'rgba(174,182,192,0.16)', 'rgba(220,225,232,0.12)'],
   },
   {
     key: 'glacier',
     name: 'Glacier White',
     swatch: 'linear-gradient(135deg,#f3f6f8,#b4bcc4)',
     carFilter: 'saturate(0.05) brightness(1.52) contrast(0.92)',
-    dark: ['rgba(186,204,220,0.26)', 'rgba(92,108,124,0.16)', 'rgba(32,38,46,0.10)'],
-    light: ['rgba(168,186,202,0.22)', 'rgba(206,216,226,0.14)', 'rgba(232,238,244,0.10)'],
+    dark: ['rgba(186,204,220,0.32)', 'rgba(92,108,124,0.20)', 'rgba(32,38,46,0.12)'],
+    light: ['rgba(168,186,202,0.24)', 'rgba(206,216,226,0.16)', 'rgba(232,238,244,0.12)'],
   },
   {
     key: 'midnight',
     name: 'Midnight',
     swatch: 'linear-gradient(135deg,#3b414a,#111418)',
     carFilter: 'saturate(0.12) brightness(0.56) contrast(1.18)',
-    dark: ['rgba(74,84,98,0.28)', 'rgba(34,40,48,0.18)', 'rgba(14,17,22,0.12)'],
-    light: ['rgba(88,98,112,0.20)', 'rgba(154,164,176,0.14)', 'rgba(212,218,226,0.10)'],
+    dark: ['rgba(74,84,98,0.36)', 'rgba(34,40,48,0.24)', 'rgba(14,17,22,0.16)'],
+    light: ['rgba(88,98,112,0.22)', 'rgba(154,164,176,0.16)', 'rgba(212,218,226,0.12)'],
   },
   {
     key: 'forest',
     name: 'Forest Green',
     swatch: 'linear-gradient(135deg,#41735a,#1b3528)',
     carFilter: 'hue-rotate(-32deg) saturate(0.95)',
-    dark: ['rgba(52,118,86,0.40)', 'rgba(24,62,44,0.22)', 'rgba(12,28,20,0.12)'],
-    light: ['rgba(64,132,96,0.26)', 'rgba(124,178,148,0.16)', 'rgba(206,226,214,0.12)'],
+    dark: ['rgba(52,118,86,0.52)', 'rgba(24,62,44,0.32)', 'rgba(12,28,20,0.18)'],
+    light: ['rgba(64,132,96,0.28)', 'rgba(124,178,148,0.18)', 'rgba(206,226,214,0.14)'],
   },
   {
     key: 'borealis',
     name: 'Borealis',
     swatch: 'linear-gradient(135deg,#7e5ca3,#35224a)',
     carFilter: 'hue-rotate(84deg) saturate(1.18) brightness(0.94)',
-    dark: ['rgba(116,78,158,0.40)', 'rgba(58,36,86,0.24)', 'rgba(24,16,38,0.12)'],
-    light: ['rgba(126,88,170,0.26)', 'rgba(176,146,208,0.16)', 'rgba(226,214,240,0.12)'],
+    dark: ['rgba(116,78,158,0.52)', 'rgba(58,36,86,0.32)', 'rgba(24,16,38,0.18)'],
+    light: ['rgba(126,88,170,0.28)', 'rgba(176,146,208,0.18)', 'rgba(226,214,240,0.14)'],
   },
   {
     key: 'launch',
     name: 'Launch Green',
     swatch: 'linear-gradient(135deg,#8d9e80,#4a5642)',
     carFilter: 'hue-rotate(-68deg) saturate(0.68) brightness(1.06)',
-    dark: ['rgba(118,140,104,0.38)', 'rgba(60,74,52,0.22)', 'rgba(24,32,20,0.12)'],
-    light: ['rgba(124,148,110,0.26)', 'rgba(176,194,164,0.16)', 'rgba(224,234,216,0.12)'],
+    dark: ['rgba(118,140,104,0.48)', 'rgba(60,74,52,0.30)', 'rgba(24,32,20,0.18)'],
+    light: ['rgba(124,148,110,0.28)', 'rgba(176,194,164,0.18)', 'rgba(224,234,216,0.14)'],
   },
 ] as const;
 
@@ -94,6 +94,7 @@ const PAINT_BY_KEY = new Map<R2PaintKey, R2PaintDefinition>(
 
 const STORAGE_KEY = 'r.vehiclePaintTheme.v1';
 const CHANGE_EVENT = 'r:vehicle-paint-theme-change';
+let lastDetectedPaintKey: R2PaintKey = 'catalina';
 
 export interface StoredPaintTheme {
   matchPaint: boolean;
@@ -168,11 +169,32 @@ export function applyPaintCssVars(paintKey: R2PaintKey, matchPaint: boolean, isD
 export function useVehiclePaintTheme(vehicleColor?: string | null) {
   const isDark = useDocumentTheme();
   const [pref, setPref] = React.useState<StoredPaintTheme>(() => readStoredPaintTheme());
-  const detectedKey = matchVehiclePaintKey(vehicleColor);
+  const [detectedKey, setDetectedKey] = React.useState<R2PaintKey>(() => {
+    if (vehicleColor?.trim()) {
+      lastDetectedPaintKey = matchVehiclePaintKey(vehicleColor);
+    }
+    return lastDetectedPaintKey;
+  });
+
+  React.useEffect(() => {
+    if (!vehicleColor?.trim()) return;
+    const nextDetected = matchVehiclePaintKey(vehicleColor);
+    if (nextDetected !== lastDetectedPaintKey) {
+      lastDetectedPaintKey = nextDetected;
+      setDetectedKey(nextDetected);
+      window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
+    } else {
+      setDetectedKey(nextDetected);
+    }
+  }, [vehicleColor]);
+
   const activeKey = pref.overrideKey ?? detectedKey;
 
   React.useEffect(() => {
-    const sync = () => setPref(readStoredPaintTheme());
+    const sync = () => {
+      setPref(readStoredPaintTheme());
+      setDetectedKey(lastDetectedPaintKey);
+    };
     window.addEventListener(CHANGE_EVENT, sync);
     window.addEventListener('storage', sync);
     return () => {
@@ -192,7 +214,7 @@ export function useVehiclePaintTheme(vehicleColor?: string | null) {
   }, []);
 
   const setPaintKey = React.useCallback((key: R2PaintKey | null) => {
-    const next = { ...readStoredPaintTheme(), overrideKey: key };
+    const next = { ...readStoredPaintTheme(), matchPaint: true, overrideKey: key };
     setPref(next);
     writeStoredPaintTheme(next);
   }, []);

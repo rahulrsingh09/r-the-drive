@@ -64,6 +64,8 @@ interface ReplayMapApi {
   setPaintProperty(layer: string, name: string, value: unknown): void;
   setTerrain?: (terrain: { source: string; exaggeration?: number } | null) => void;
   easeTo?: (options: { pitch?: number; bearing?: number; duration?: number }) => void;
+  dragRotate?: { enable(): void; disable(): void };
+  scrollZoom?: { enable(): void; disable(): void };
   resize(): void;
   remove(): void;
   touchZoomRotate?: { disableRotation(): void };
@@ -153,13 +155,16 @@ export function RouteReplayMap({
   const applyTerrain = React.useCallback((enabled: boolean) => {
     const map = mapRef.current;
     if (!map || !loadedRef.current) return;
-    if (enabled && !redacted && terrainUrl) {
-      if (!map.getSource('mt-dem')) {
-        const demUrl = terrainUrl.startsWith('http') ? terrainUrl : `${BASEMAP_PROXY_PLACEHOLDER_ORIGIN}${terrainUrl}`;
-        map.addSource('mt-dem', { type: 'raster-dem', url: demUrl, tileSize: 256 });
+    if (enabled && !redacted) {
+      if (terrainUrl) {
+        if (!map.getSource('mt-dem')) {
+          const demUrl = terrainUrl.startsWith('http') ? terrainUrl : `${BASEMAP_PROXY_PLACEHOLDER_ORIGIN}${terrainUrl}`;
+          map.addSource('mt-dem', { type: 'raster-dem', url: demUrl, tileSize: 256 });
+        }
+        map.setTerrain?.({ source: 'mt-dem', exaggeration: 1.6 });
       }
-      map.setTerrain?.({ source: 'mt-dem', exaggeration: 1.5 });
-      map.easeTo?.({ pitch: 58, bearing: -14, duration: 520 });
+      map.dragRotate?.enable();
+      map.easeTo?.({ pitch: 60, bearing: -22, duration: 520 });
     } else {
       map.setTerrain?.(null);
       map.easeTo?.({ pitch: 0, bearing: 0, duration: 420 });
@@ -229,25 +234,30 @@ export function RouteReplayMap({
           : Promise.resolve(neutralStyle(background));
         const [maplibregl, style] = await Promise.all([mapLoader(), stylePromise]);
         if (cancelled || !containerRef.current) return;
-        const isDesktop = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-          ? window.matchMedia('(min-width: 960px)').matches
-          : false;
-        const directScroll = enableScrollZoom ?? isDesktop;
+        const directScroll = enableScrollZoom ?? true;
+        const start3D = Boolean(terrain3DRef.current && !redacted);
         const map = new maplibregl.Map({
           container: containerRef.current,
           style: style as never,
           bounds: bounds(route),
-          fitBoundsOptions: { padding: redacted ? 64 : 44, maxZoom: redacted ? 11 : 14 },
+          fitBoundsOptions: {
+            padding: redacted ? 64 : { top: 64, right: 44, bottom: 96, left: 44 },
+            maxZoom: redacted ? 11 : 14.5,
+          },
           attributionControl: false,
           cooperativeGestures: !directScroll,
-          dragRotate: Boolean(terrain3D && !redacted),
-          pitchWithRotate: Boolean(terrain3D && !redacted),
-          touchPitch: false,
-          maxPitch: 70,
+          scrollZoom: directScroll,
+          dragRotate: !redacted,
+          pitchWithRotate: !redacted,
+          touchPitch: !redacted,
+          pitch: start3D ? 60 : 0,
+          bearing: start3D ? -22 : 0,
+          maxPitch: 75,
           maxZoom: redacted ? 12 : 18,
           transformRequest: (url: string) => basemapRequest(url, tokenRef.current),
         }) as unknown as ReplayMapApi;
         mapRef.current = map;
+        if (directScroll) map.scrollZoom?.enable();
         map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'top-right');
         map.touchZoomRotate?.disableRotation();
         const markerElement = document.createElement('div');
@@ -301,7 +311,7 @@ export function RouteReplayMap({
           });
           loadedRef.current = true;
           applyProgress();
-          if (terrain3DRef.current && !redacted && terrainUrl) {
+          if (terrain3DRef.current && !redacted) {
             applyTerrain(true);
           }
         });
@@ -331,7 +341,7 @@ export function RouteReplayMap({
       data-route-replay-map
       role="region"
       aria-label={label}
-      style={{ position: 'relative', overflow: 'hidden', height }}
+      style={{ position: 'relative', overflow: 'hidden', ...(height && height !== 'auto' ? { height } : {}) }}
     >
       <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
       {failed || route.length < 2 || fullyHidden ? (
