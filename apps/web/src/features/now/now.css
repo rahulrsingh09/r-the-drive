@@ -74,7 +74,7 @@
 }
 .now-hero-shell { position: relative; min-width: 0; }
 .now-hero-left { position: relative; z-index: 6; min-width: 0; }
-.now-is-r2 .now-top { position: relative; z-index: 8; padding: 14px 0 4px; }
+.now-is-r2 .now-top { position: relative; z-index: 8; padding: calc(14px + env(safe-area-inset-top, 0px)) 0 4px; }
 .now-is-r2 .now-top-text { max-width: calc(100% - 134px); }
 .now-is-r2 .now-sub { max-width: 205px; }
 .now-is-r2 .now-chip {
@@ -89,10 +89,10 @@
 }
 .now-studio {
   position: absolute;
-  top: calc(-1 * env(safe-area-inset-top));
+  top: 0;
   left: calc(-1 * var(--r-gutter, 16px));
   right: calc(-1 * var(--r-gutter, 16px));
-  height: calc(430px + env(safe-area-inset-top));
+  height: calc(430px + env(safe-area-inset-top, 0px));
   margin: 0; padding: 0; border-radius: 0;
   display: flex; align-items: flex-start; justify-content: flex-end;
   overflow: visible; background: transparent; pointer-events: none; z-index: 1;

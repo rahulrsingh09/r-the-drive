@@ -163,7 +163,7 @@ a.r-act-item:hover { background: var(--r-act-s2); }
 .r-act-detail[data-charge-category="office"] { --r-chg-glow: var(--r-act-office); }
 .r-act-detail[data-charge-category="public"] { --r-chg-glow: var(--r-act-public); }
 .r-act-detail[data-charge-category]::before {
-  content: ""; position: absolute; inset: -18px -18px auto -18px; height: 240px; pointer-events: none; z-index: 0;
+  content: ""; position: absolute; inset: calc(-18px - env(safe-area-inset-top, 0px)) -18px auto -18px; height: calc(240px + env(safe-area-inset-top, 0px)); pointer-events: none; z-index: 0;
   background: radial-gradient(120% 220px at 50% 0%, color-mix(in srgb, var(--r-chg-glow) 28%, transparent) 0%, color-mix(in srgb, var(--r-chg-glow) 10%, transparent) 48%, transparent 82%);
 }
 .r-act-detail[data-charge-category] > * { position: relative; z-index: 1; }
@@ -241,7 +241,7 @@ a.r-act-item:hover { background: var(--r-act-s2); }
   width: 100%; margin: 0;
 }
 .r-act-map {
-  width: 100%; height: 620px; border-radius: 0; border: 0; background: var(--r-act-s2);
+  width: 100%; height: calc(620px + env(safe-area-inset-top, 0px)); border-radius: 0; border: 0; background: var(--r-act-s2);
 }
 @media (min-width: 960px) {
   .r-act-map { height: clamp(600px, 74vh, 720px); }
@@ -253,7 +253,7 @@ a.r-act-item:hover { background: var(--r-act-s2); }
   }
 }
 .r-act-map-scrim-top {
-  position: absolute; inset: 0 0 auto 0; height: 145px; pointer-events: none; z-index: 2;
+  position: absolute; inset: 0 0 auto 0; height: calc(145px + env(safe-area-inset-top, 0px)); pointer-events: none; z-index: 2;
   background: linear-gradient(
     to bottom,
     color-mix(in srgb, var(--r-act-bg) 86%, transparent) 0%,
@@ -475,8 +475,8 @@ a.r-act-item:hover { background: var(--r-act-s2); }
   background: transparent;
 }
 .r-act-detail-page[data-detail-kind="trip"] .r-act-dhead-wrap {
-  margin: 0 0 -64px;
-  padding: 6px var(--r-gutter, 16px) 0;
+  margin: 0 0 calc(-64px - env(safe-area-inset-top, 0px));
+  padding: calc(6px + env(safe-area-inset-top, 0px)) var(--r-gutter, 16px) 0;
   pointer-events: none;
 }
 .r-act-detail-page[data-detail-kind="trip"] .r-act-dhead {
