@@ -196,8 +196,9 @@ describe('Trip detail', () => {
     expect(readout.querySelector('[data-readout="distance"]')).not.toHaveTextContent('12.0 mi');
     expect(readout.querySelector('[data-readout="battery"]')).toHaveTextContent('76%');
     expect(document.querySelector('[data-chart-cursor]')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '240×' }));
-    expect(screen.getByRole('button', { name: '240×' })).toHaveAttribute('aria-pressed', 'true');
+    const speedBtn = screen.getByRole('button', { name: 'Replay speed 60×' });
+    fireEvent.click(speedBtn);
+    expect(screen.getByRole('button', { name: 'Replay speed 240×' })).toBeInTheDocument();
     fireEvent.click(play);
     expect(await screen.findByRole('button', { name: 'Pause replay' })).toBeInTheDocument();
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)); });

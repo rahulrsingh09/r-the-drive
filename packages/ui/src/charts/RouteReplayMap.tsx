@@ -49,6 +49,8 @@ export interface RouteReplayMapProps {
   redacted?: boolean;
   /** True when route trimming left no segments outside Home/Work buffer zones. */
   fullyHidden?: boolean;
+  /** Optional top-down vehicle image URL used as the live map pointer instead of a dot. */
+  markerImageUrl?: string | undefined;
   mapLoader?: typeof loadMapLibre;
   styleLoader?: typeof loadLibertyStyle;
 }
@@ -84,6 +86,26 @@ function cssColor(name: string, fallback: string) {
 
 function lineFeature(coordinates: RouteCoordinate[]) {
   return { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } };
+}
+
+/** Compass bearing in degrees (0 = North, clockwise) along the route at a fractional vertex index. */
+function routeBearingAt(route: RouteCoordinate[], fraction: number): number {
+  const last = route.length - 1;
+  if (last < 1) return 0;
+  let index = Math.max(0, Math.min(last - 1, Math.floor(fraction)));
+  let next = index + 1;
+  while (index > 0 && route[index]![0] === route[next]![0] && route[index]![1] === route[next]![1]) {
+    index -= 1;
+    next = index + 1;
+  }
+  const [lng1, lat1] = route[index]!;
+  const [lng2, lat2] = route[next]!;
+  const phi1 = (lat1 * Math.PI) / 180;
+  const phi2 = (lat2 * Math.PI) / 180;
+  const dLambda = ((lng2 - lng1) * Math.PI) / 180;
+  const y = Math.sin(dLambda) * Math.cos(phi2);
+  const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
 /** Point at a fractional vertex index along the route. */
@@ -124,12 +146,13 @@ function routeGeoJson(route: RouteCoordinate[], segments?: RouteReplaySegment[])
 
 export function RouteReplayMap({
   route, routeSegments, progress = null, mode = 'dark', mapStyleKey = 'streets', terrain3D = false, enableScrollZoom, basemapConfig, accessToken = null, height = 320, className, label = 'Trip route map',
-  redacted = false, fullyHidden = false,
+  redacted = false, fullyHidden = false, markerImageUrl,
   mapLoader = loadMapLibre, styleLoader = loadLibertyStyle,
 }: RouteReplayMapProps) {
   const containerRef = React.useRef<HTMLDivElement>(null);
   const mapRef = React.useRef<ReplayMapApi | null>(null);
   const markerRef = React.useRef<MarkerApi | null>(null);
+  const markerImgRef = React.useRef<HTMLImageElement | null>(null);
   const loadedRef = React.useRef(false);
   const shownRef = React.useRef(false);
   const progressRef = React.useRef(progress);
@@ -182,20 +205,26 @@ export function RouteReplayMap({
     const value = progressRef.current;
     const last = route.length - 1;
     const playing = value != null && value > 0 && value < last;
+    const showCarPointer = Boolean(markerImageUrl && !redacted && value != null);
     if (map.getLayer('replay-route-line')) map.setPaintProperty('replay-route-line', 'line-opacity', playing ? 0.35 : 1);
-    const head = playing ? routePointAt(route, value) : route[0]!;
+    const pointerFraction = value != null ? value : last;
+    const head = (playing || showCarPointer) ? routePointAt(route, pointerFraction) : route[0]!;
     const done = playing ? [...route.slice(0, Math.floor(value) + 1), head] : [route[0]!, route[0]!];
     map.getSource('replay-done')?.setData(lineFeature(done));
     const marker = markerRef.current;
     if (!marker) return;
-    if (playing) {
+    if (playing || showCarPointer) {
       marker.setLngLat(head);
+      if (markerImgRef.current) {
+        const heading = routeBearingAt(route, pointerFraction);
+        markerImgRef.current.style.transform = `rotate(${Math.round(heading)}deg)`;
+      }
       if (!shownRef.current) { marker.addTo(map); shownRef.current = true; }
     } else if (shownRef.current) {
       marker.remove();
       shownRef.current = false;
     }
-  }, [route]);
+  }, [markerImageUrl, redacted, route]);
 
   React.useEffect(() => {
     progressRef.current = progress;
@@ -249,10 +278,10 @@ export function RouteReplayMap({
           bounds: bounds(route),
           fitBoundsOptions: {
             padding: redacted ? 64 : {
-              top: 72,
-              right: 48,
-              bottom: (containerRef.current?.clientWidth ?? 1000) < 600 ? 330 : 295,
-              left: 48,
+              top: 68,
+              right: 44,
+              bottom: (containerRef.current?.clientWidth ?? 1000) < 600 ? 165 : 190,
+              left: 44,
             },
             maxZoom: redacted ? 11 : 14.5,
           },
@@ -273,8 +302,20 @@ export function RouteReplayMap({
         if (directScroll && !useCooperative) map.scrollZoom?.enable();
         map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'top-right');
         const markerElement = document.createElement('div');
-        markerElement.className = 'rm-replay-marker';
         markerElement.setAttribute('aria-hidden', 'true');
+        if (markerImageUrl && !redacted) {
+          markerElement.className = 'rm-replay-car-marker';
+          const img = document.createElement('img');
+          img.src = markerImageUrl;
+          img.alt = '';
+          img.draggable = false;
+          img.className = 'rm-replay-car-img';
+          markerElement.appendChild(img);
+          markerImgRef.current = img;
+        } else {
+          markerElement.className = 'rm-replay-marker';
+          markerImgRef.current = null;
+        }
         markerRef.current = new maplibregl.Marker({ element: markerElement }).setLngLat(route[0]!) as unknown as MarkerApi;
         map.on('error', (event) => {
           const details = event as { error?: unknown } | undefined;
@@ -340,6 +381,7 @@ export function RouteReplayMap({
       shownRef.current = false;
       markerRef.current?.remove();
       markerRef.current = null;
+      markerImgRef.current = null;
       try { mapRef.current?.remove(); } catch { /* The map may already be gone. */ }
       mapRef.current = null;
     };
