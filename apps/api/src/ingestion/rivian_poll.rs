@@ -555,6 +555,18 @@ pub async fn fetch_vehicle_enrichment_for_vehicle(
         .map(|_| ())
 }
 
+pub async fn fetch_ota_details_for_vehicle(
+    vehicle_id: Uuid,
+    pool: &PgPool,
+    client: &reqwest::Client,
+    age_key: &str,
+) -> Result<()> {
+    VehicleRead::OtaDetails
+        .acquire(vehicle_id, pool, client, age_key)
+        .await
+        .map(|_| ())
+}
+
 pub async fn fetch_wallboxes_for_vehicle(
     user_id: Uuid,
     vehicle_id: Uuid,
@@ -2353,6 +2365,7 @@ use crate::ingestion::{
 #[derive(Clone, Copy)]
 enum VehicleRead {
     Enrichment,
+    OtaDetails,
     Wallboxes(Uuid),
     History,
     LiveHistory(Option<Uuid>),
@@ -2369,6 +2382,7 @@ impl VehicleRead {
     ) -> Result<usize> {
         let operation = match self {
             Self::Enrichment => "fetch_vehicle_enrichment",
+            Self::OtaDetails => "fetch_ota_details",
             Self::Wallboxes(_) => "fetch_wallboxes",
             Self::History => "fetch_charge_history",
             Self::LiveHistory(_) => "fetch_live_session_history",
@@ -2388,6 +2402,11 @@ impl VehicleRead {
                     match self {
                         Self::Enrichment => {
                             fetch_vehicle_enrichment(provider_id, vehicle_id, pool, client, tokens)
+                                .await
+                                .map(|()| 0)
+                        }
+                        Self::OtaDetails => {
+                            fetch_ota_details(provider_id, vehicle_id, pool, client, tokens)
                                 .await
                                 .map(|()| 0)
                         }

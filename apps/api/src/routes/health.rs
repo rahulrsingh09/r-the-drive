@@ -156,6 +156,7 @@ struct HealthVehicle {
     trim: Option<String>,
     vin: Option<String>,
     ota_release_notes_url: Option<String>,
+    supported_features: Option<serde_json::Value>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -330,7 +331,7 @@ async fn fetch_extended_telemetry(
 async fn fetch_vehicle(pool: &sqlx::PgPool, vid: Uuid) -> Result<HealthVehicle, AppError> {
     let row = sqlx::query_as::<_, HealthVehicle>(
         r#"SELECT name, model, trim, vin
-                  , ota_release_notes_url
+                  , ota_release_notes_url, supported_features
            FROM panda.vehicles
            WHERE id = $1"#,
     )
