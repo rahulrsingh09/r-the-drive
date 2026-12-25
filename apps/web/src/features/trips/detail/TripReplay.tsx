@@ -8,7 +8,7 @@ import { n0, n1 } from '../activity/activityModel';
 import { readingAt, REPLAY_SPEEDS, type ReplayModel } from '../activity/replayModel';
 import { redactRoute, togglePrivacyMode, usePrivacyMode } from '../../privacy/privacyMode';
 import { useReplayState, type ReplayStore } from './replayStore';
-import { Segmented } from '../activity/Segmented';
+import r2OverheadUrl from '../../r-experience/assets/r2-overhead.webp';
 
 export interface TripReplayProps {
   model: ReplayModel;
@@ -63,6 +63,7 @@ export function TripReplay({
           accessToken={accessToken}
           redacted={effectiveRedacted}
           fullyHidden={redactedResult.fullyHidden}
+          markerImageUrl={effectiveRedacted ? undefined : r2OverheadUrl}
           height="auto"
           className="r-act-map"
           label="Trip route map with replay"
@@ -145,6 +146,19 @@ export function TripReplay({
         >
           {state.playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
         </button>
+        <button
+          type="button"
+          className="r-act-rp-speed-btn num"
+          aria-label={`Replay speed ${state.speed}×`}
+          title="Tap to cycle replay speed (30×, 60×, 240×)"
+          onClick={() => {
+            const idx = REPLAY_SPEEDS.indexOf(state.speed);
+            store.setSpeed(REPLAY_SPEEDS[(idx + 1) % REPLAY_SPEEDS.length]!);
+          }}
+          data-replay-speed
+        >
+          {state.speed}×
+        </button>
         <input
           type="range"
           min={0}
@@ -155,14 +169,6 @@ export function TripReplay({
           onChange={(event) => { store.stop(); store.seek((Number(event.target.value) / 1000) * total); }}
           disabled={total <= 0}
           data-replay-scrubber
-        />
-        <Segmented
-          small
-          className="r-act-rp-speed"
-          label="Replay speed"
-          value={String(state.speed)}
-          options={REPLAY_SPEEDS.map((speed) => ({ value: String(speed), label: `${speed}×` }))}
-          onChange={(value) => store.setSpeed(Number(value) as typeof REPLAY_SPEEDS[number])}
         />
       </div>
       <dl className={`r-act-rp-read${reading.powerKw != null ? ' r-act-rp-read-5' : ''}`} data-replay-readout>
