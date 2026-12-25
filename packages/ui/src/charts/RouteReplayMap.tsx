@@ -241,7 +241,12 @@ export function RouteReplayMap({
           style: style as never,
           bounds: bounds(route),
           fitBoundsOptions: {
-            padding: redacted ? 64 : { top: 76, right: 56, bottom: 164, left: 56 },
+            padding: redacted ? 64 : {
+              top: 72,
+              right: 48,
+              bottom: (containerRef.current?.clientWidth ?? 1000) < 600 ? 330 : 295,
+              left: 48,
+            },
             maxZoom: redacted ? 11 : 14.5,
           },
           attributionControl: false,
