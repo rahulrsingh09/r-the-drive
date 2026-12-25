@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { RouteReplayMap, routePointAt } from '../../../../packages/ui/src/charts/RouteReplayMap';
+import { carMarkerSizePx, RouteReplayMap, routePointAt } from '../../../../packages/ui/src/charts/RouteReplayMap';
 import type { BasemapConfig } from '../../../../packages/ui/src/charts/TripMapChart';
 
 function fakeMapLibre() {
@@ -61,5 +61,14 @@ describe('RouteReplayMap', () => {
     const [lng, lat] = routePointAt(route, 0.5);
     expect(lng).toBe(-122.2);
     expect(lat).toBeCloseTo(47.605);
+  });
+
+  it('scales the car marker dynamically by zoom and surface width', () => {
+    const mobileFar = carMarkerSizePx(10, 393);
+    const mobileClose = carMarkerSizePx(17, 393);
+    const desktopClose = carMarkerSizePx(17, 1100);
+    expect(mobileClose.width).toBeGreaterThan(mobileFar.width);
+    expect(desktopClose.width).toBeGreaterThan(mobileClose.width);
+    expect(mobileClose.height).toBe(mobileClose.width * 2);
   });
 });

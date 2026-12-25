@@ -69,6 +69,7 @@ interface ReplayMapApi {
   getSource(id: string): { setData(data: unknown): void } | undefined;
   getLayer(id: string): unknown;
   setPaintProperty(layer: string, name: string, value: unknown): void;
+  getZoom?: () => number;
   setTerrain?: (terrain: { source: string; exaggeration?: number } | null) => void;
   easeTo?: (options: { pitch?: number; bearing?: number; duration?: number }) => void;
   dragRotate?: { enable(): void; disable(): void };
@@ -121,6 +122,16 @@ function routeBearingAt(route: RouteCoordinate[], fraction: number): number {
   const y = Math.sin(dLambda) * Math.cos(phi2);
   const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+/** Dynamic car marker size (px) scaled smoothly by map zoom and container surface width. */
+export function carMarkerSizePx(zoom: number, surfaceWidth: number): { width: number; height: number } {
+  const z = Math.max(9, Math.min(18, Number.isFinite(zoom) ? zoom : 13));
+  const t = (z - 9) / 9;
+  const surfaceT = Math.max(0, Math.min(1, ((Number.isFinite(surfaceWidth) ? surfaceWidth : 400) - 360) / 740));
+  const surfaceFactor = 0.85 + surfaceT * 0.33;
+  const width = Math.round((10 + 20 * Math.pow(t, 1.35)) * surfaceFactor);
+  return { width, height: width * 2 };
 }
 
 /** Point at a fractional vertex index along the route. */
@@ -341,6 +352,16 @@ export function RouteReplayMap({
             ? { element: markerElement, anchor: 'center', rotationAlignment: 'map', pitchAlignment: 'map' }
             : { element: markerElement },
         ).setLngLat(route[0]!) as unknown as MarkerApi;
+        const updateCarMarkerSize = () => {
+          if (!useCarMarker) return;
+          const zoom = typeof map.getZoom === 'function' ? map.getZoom() : 13;
+          const surfaceWidth = containerRef.current?.clientWidth ?? 400;
+          const { width, height } = carMarkerSizePx(zoom, surfaceWidth);
+          markerElement.style.width = `${width}px`;
+          markerElement.style.height = `${height}px`;
+        };
+        updateCarMarkerSize();
+        map.on('zoom', updateCarMarkerSize);
         map.on('error', (event) => {
           const details = event as { error?: unknown } | undefined;
           reportClientError(details?.error ?? event, { event: 'maplibre.error', area: 'map', operation: 'route-replay-resource', severity: 'error' });
@@ -387,6 +408,7 @@ export function RouteReplayMap({
             },
           });
           loadedRef.current = true;
+          updateCarMarkerSize();
           applyProgress();
           if (terrain3DRef.current && !redacted) {
             applyTerrain(true);
@@ -396,7 +418,15 @@ export function RouteReplayMap({
         fail(error, 'route-replay-initialize');
       }
     })();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => mapRef.current?.resize());
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      mapRef.current?.resize();
+      if (markerImgRef.current?.parentElement && mapRef.current) {
+        const zoom = typeof mapRef.current.getZoom === 'function' ? mapRef.current.getZoom() : 13;
+        const { width, height } = carMarkerSizePx(zoom, element.clientWidth || 400);
+        markerImgRef.current.parentElement.style.width = `${width}px`;
+        markerImgRef.current.parentElement.style.height = `${height}px`;
+      }
+    });
     observer?.observe(element);
     return () => {
       cancelled = true;
