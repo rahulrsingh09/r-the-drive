@@ -197,8 +197,19 @@ export function ActivityPage({ vehicleId, selection, search, canManage }: {
     );
   }
 
+  const top = (
+    <header className="r-act-top">
+      <div>
+        <h1>Activity</h1>
+        <p className="r-act-sub">Trips, charges and parked time</p>
+      </div>
+      <RPageActions />
+    </header>
+  );
   const list = (
     <ActivityList
+      header={top}
+      banner={<RMissedDriveBanner vehicleId={vehicleId} />}
       data={activity.data}
       items={items}
       options={options}
@@ -212,21 +223,10 @@ export function ActivityPage({ vehicleId, selection, search, canManage }: {
       onSelect={() => { listMemory.windowTop = window.scrollY; }}
     />
   );
-  const top = (
-    <header className="r-act-top">
-      <div>
-        <h1>Activity</h1>
-        <p className="r-act-sub">Trips, charges and parked time</p>
-      </div>
-      <RPageActions />
-    </header>
-  );
 
   return (
     <div className="r-act r-act-single" data-activity-list-page>
       <PhoneScrollMemory memoryKey={memoryKey} />
-      {top}
-      <RMissedDriveBanner vehicleId={vehicleId} />
       {list}
     </div>
   );
@@ -252,7 +252,8 @@ function PhoneScrollMemory({ memoryKey }: { memoryKey: string }) {
   return null;
 }
 
-function ActivityList({ data, items, options, search, selected, query, onQueryChange, loading, error, onRetry, onSelect }: {
+function ActivityList({ header, banner, data, items, options, search, selected, query, onQueryChange, loading, error, onRetry, onSelect }: {
+  header?: React.ReactNode; banner?: React.ReactNode;
   data: ActivityData; items: ActivityItem[]; options: FeedOptions; search: ActivitySearch; selected: ActivitySelection;
   query: string; onQueryChange: (value: string) => void;
   loading: boolean; error: boolean; onRetry: () => void; onSelect: () => void;
@@ -290,26 +291,30 @@ function ActivityList({ data, items, options, search, selected, query, onQueryCh
 
   return (
     <>
-      <div className="r-act-filters" role="group" aria-label="Filter activity">
-        <Segmented
-          label="Show"
-          value={options.place ? null : options.filter}
-          options={[{ value: 'all', label: 'All' }, { value: 'trips', label: 'Trips' }, { value: 'charges', label: 'Charges' }]}
-          onChange={(value) => setFilter(value)}
-        />
-        <span className="r-act-period">
-          <span className="r-act-period-label" aria-hidden="true">
-            {options.period === '7' ? '7 days' : options.period === '30' ? '30 days' : 'All time'}
+      <div className="r-act-sticky-head">
+        {header}
+        <div className="r-act-filters" role="group" aria-label="Filter activity">
+          <Segmented
+            label="Show"
+            value={options.place ? null : options.filter}
+            options={[{ value: 'all', label: 'All' }, { value: 'trips', label: 'Trips' }, { value: 'charges', label: 'Charges' }]}
+            onChange={(value) => setFilter(value)}
+          />
+          <span className="r-act-period">
+            <span className="r-act-period-label" aria-hidden="true">
+              {options.period === '7' ? '7 days' : options.period === '30' ? '30 days' : 'All time'}
+            </span>
+            <ChevronDown aria-hidden="true" />
+            <select aria-label="Period" value={options.period} onChange={(event) => setPeriod(event.target.value)} data-activity-period>
+              <option value="7">7 days</option>
+              <option value="30">30 days</option>
+              <option value="all">All time</option>
+            </select>
           </span>
-          <ChevronDown aria-hidden="true" />
-          <select aria-label="Period" value={options.period} onChange={(event) => setPeriod(event.target.value)} data-activity-period>
-            <option value="7">7 days</option>
-            <option value="30">30 days</option>
-            <option value="all">All time</option>
-          </select>
-        </span>
-        <ActivitySearchBar query={query} onChange={onQueryChange} />
+          <ActivitySearchBar query={query} onChange={onQueryChange} />
+        </div>
       </div>
+      {banner}
       {options.place ? (
         <div className="r-act-pillrow">
           <button type="button" className="r-act-fchip" aria-label="Show all activity" onClick={() => navigate({ to: '/trips', search: withFilter(search, 'all') })}>

@@ -1,8 +1,16 @@
 /* R Car tab (v5 trial: viewCar, statusRow; .spec .topdown .closures .hlist .hrow .swline). Tokens only. */
-.r-car-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding-top: 18px; }
+.r-car-heading {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+  margin: 0 calc(var(--r-gutter, 16px) * -1);
+  padding: calc(14px + env(safe-area-inset-top, 0px)) var(--r-gutter, 16px) 12px;
+  background: color-mix(in srgb, var(--rm-bg-page) 80%, transparent);
+  backdrop-filter: blur(22px) saturate(1.45); -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  border-bottom: 1px solid color-mix(in srgb, var(--rm-border-default) 75%, transparent);
+}
 .r-car-heading-text { min-width: 0; }
-.r-car-heading p { margin-top: 6px; }
-@media (min-width: 960px) { .r-car-heading { padding-top: 28px; } }
+.r-car-heading p { margin-top: 4px; }
+@media (min-width: 960px) { .r-car-heading { padding-top: 22px; padding-bottom: 14px; } }
 .r-car { display: grid; gap: 16px; min-width: 0; }
 .r-car-grid { display: grid; gap: 4px; min-width: 0; }
 .r-car-column { display: grid; gap: 4px; align-content: start; min-width: 0; }
