@@ -69,25 +69,27 @@ export function TripReplay({
         />
         <div className="r-act-map-scrim-top" aria-hidden="true" />
         <div className="r-act-map-scrim-bot" aria-hidden="true" />
-        {isMapTiler ? (
+        {isMapTiler || !effectiveRedacted ? (
           <div className="r-act-map-controls">
-            <div className="r-map-style-seg" role="group" aria-label="Map style">
-              {([
-                ['streets', 'Streets'],
-                ['minimal', 'Minimal'],
-                ['outdoor', 'Outdoor'],
-                ['satellite', 'Satellite'],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={mapStyleKey === key}
-                  onClick={() => setMapStyleKey(key)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            {isMapTiler ? (
+              <div className="r-map-style-seg" role="group" aria-label="Map style">
+                {([
+                  ['streets', 'Streets'],
+                  ['minimal', 'Minimal'],
+                  ['outdoor', 'Outdoor'],
+                  ['satellite', 'Satellite'],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={mapStyleKey === key}
+                    onClick={() => setMapStyleKey(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : <span />}
             {!effectiveRedacted ? (
               <div className="r-map-view-seg" role="group" aria-label="Map camera view">
                 <button

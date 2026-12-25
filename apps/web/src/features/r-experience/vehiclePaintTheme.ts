@@ -183,28 +183,10 @@ export function applyPaintCssVars(paintKey: R2PaintKey, matchPaint: boolean, isD
   root.style.setProperty('--r-paint-swatch', activePaint.swatch);
   root.style.setProperty('--r-car-filter', activePaint.carFilter);
 
-  // Sync Safari browser top bar tint when not in iOS Home Screen standalone mode.
-  // In standalone mode, keeping <meta name="theme-color"> absent lets
-  // apple-mobile-web-app-status-bar-style="black-translucent" render the live
-  // radial gradient + R2 car seamlessly behind the iOS clock & battery.
-  const isStandalone = typeof window !== 'undefined' && (
-    (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches)
-    || Boolean((window.navigator as { standalone?: boolean }).standalone)
-  );
-  const existingMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"][data-r-paint-bar]');
-  if (isStandalone) {
-    existingMeta?.remove();
-  } else {
-    const barColor = isDark ? glowPaint.safariBarDark : glowPaint.safariBarLight;
-    const meta = existingMeta ?? (() => {
-      const el = document.createElement('meta');
-      el.name = 'theme-color';
-      el.dataset.rPaintBar = 'true';
-      document.head.appendChild(el);
-      return el;
-    })();
-    meta.content = barColor;
-  }
+  // Keep <meta name="theme-color"> absent so iOS Safari never overrides
+  // apple-mobile-web-app-status-bar-style="black-translucent" when saving to
+  // Home Screen or running in standalone PWA mode.
+  document.querySelectorAll('meta[name="theme-color"]').forEach((el) => el.remove());
 }
 
 export function useVehiclePaintTheme(vehicleColor?: string | null) {
