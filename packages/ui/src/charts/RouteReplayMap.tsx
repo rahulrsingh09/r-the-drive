@@ -141,6 +141,7 @@ export function RouteReplayMap({
   tokenRef.current = accessToken;
   terrain3DRef.current = terrain3D;
   const [failed, setFailed] = React.useState(false);
+  const [showAttribution, setShowAttribution] = React.useState(false);
   const routeKey = route.length > 1 ? `${route.length}:${route[0]!.join(',')}:${route.at(-1)!.join(',')}` : '';
   const resolvedStyle = resolveMapStyleDescriptor(basemapConfig, mapStyleKey, mode);
   const styleUrl = resolvedStyle?.url ?? null;
@@ -397,22 +398,49 @@ export function RouteReplayMap({
           </span>
         </div>
       ) : null}
-      {styleUrl ? <p
-        data-map-attribution
-        style={{
-          position: 'absolute', zIndex: 3, left: 14, bottom: 10, margin: 0, fontSize: 10, lineHeight: 1.4, padding: '2px 8px', borderRadius: 6,
-          color: 'var(--rm-text-secondary)', background: 'color-mix(in srgb, var(--rm-bg-surface) 80%, transparent)',
-        }}
-      >
-        {attributionLinks.map((item, index) => (
-          <React.Fragment key={item.url ?? item.label}>
-            {index ? ' · ' : null}
-            {item.url
-              ? <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>{item.label}</a>
-              : <span>{item.label}</span>}
-          </React.Fragment>
-        ))}
-      </p> : null}
+      {styleUrl ? (
+        <div
+          data-map-attribution
+          style={{
+            position: 'absolute', zIndex: 3, left: 14, bottom: 10, display: 'inline-flex', alignItems: 'center', gap: 6,
+            maxWidth: 'calc(100% - 175px)',
+          }}
+        >
+          <button
+            type="button"
+            aria-label={showAttribution ? 'Hide map attribution' : 'Show map attribution'}
+            aria-expanded={showAttribution}
+            onClick={() => setShowAttribution((v) => !v)}
+            style={{
+              width: 22, height: 22, borderRadius: 11, border: '1px solid var(--rm-border-default)',
+              background: 'color-mix(in srgb, var(--rm-bg-surface) 76%, transparent)',
+              color: 'var(--rm-text-secondary)', fontSize: 11, fontWeight: 700, lineHeight: 1,
+              display: 'grid', placeItems: 'center', cursor: 'pointer', flex: 'none', padding: 0,
+              opacity: 0.72,
+            }}
+          >
+            i
+          </button>
+          {showAttribution ? (
+            <p
+              style={{
+                margin: 0, fontSize: 10, lineHeight: 1.35, padding: '3px 8px', borderRadius: 8,
+                color: 'var(--rm-text-secondary)', background: 'color-mix(in srgb, var(--rm-bg-surface) 90%, transparent)',
+                border: '1px solid var(--rm-border-default)', backdropFilter: 'blur(12px)',
+              }}
+            >
+              {attributionLinks.map((item, index) => (
+                <React.Fragment key={item.url ?? item.label}>
+                  {index ? ' · ' : null}
+                  {item.url
+                    ? <a href={item.url} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit', textDecoration: 'none' }}>{item.label}</a>
+                    : <span>{item.label}</span>}
+                </React.Fragment>
+              ))}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
