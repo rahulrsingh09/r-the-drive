@@ -241,62 +241,62 @@ a.r-act-item:hover { background: var(--r-act-s2); }
   width: 100%; margin: 0;
 }
 .r-act-map {
-  width: 100%; height: 460px; border-radius: 0; border: 0; background: var(--r-act-s2);
+  width: 100%; height: 620px; border-radius: 0; border: 0; background: var(--r-act-s2);
 }
 @media (min-width: 960px) {
-  .r-act-map { height: clamp(500px, 60vh, 620px); }
+  .r-act-map { height: clamp(600px, 74vh, 720px); }
   .r-act-map-hero::after {
     content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
     background:
-      linear-gradient(to right, color-mix(in srgb, var(--r-act-bg) 78%, transparent) 0%, color-mix(in srgb, var(--r-act-bg) 28%, transparent) 6%, transparent 15%),
-      linear-gradient(to left, color-mix(in srgb, var(--r-act-bg) 68%, transparent) 0%, color-mix(in srgb, var(--r-act-bg) 22%, transparent) 5%, transparent 13%);
+      linear-gradient(to right, color-mix(in srgb, var(--r-act-bg) 82%, transparent) 0%, color-mix(in srgb, var(--r-act-bg) 30%, transparent) 7%, transparent 16%),
+      linear-gradient(to left, color-mix(in srgb, var(--r-act-bg) 72%, transparent) 0%, color-mix(in srgb, var(--r-act-bg) 24%, transparent) 6%, transparent 14%);
   }
 }
 .r-act-map-scrim-top {
-  position: absolute; inset: 0 0 auto 0; height: 150px; pointer-events: none; z-index: 2;
+  position: absolute; inset: 0 0 auto 0; height: 145px; pointer-events: none; z-index: 2;
   background: linear-gradient(
     to bottom,
     color-mix(in srgb, var(--r-act-bg) 86%, transparent) 0%,
-    color-mix(in srgb, var(--r-act-bg) 48%, transparent) 44%,
-    color-mix(in srgb, var(--r-act-bg) 16%, transparent) 74%,
+    color-mix(in srgb, var(--r-act-bg) 46%, transparent) 44%,
+    color-mix(in srgb, var(--r-act-bg) 14%, transparent) 75%,
     transparent 100%
   );
 }
 .r-act-map-scrim-bot {
-  position: absolute; inset: auto 0 0 0; height: 64%; pointer-events: none; z-index: 2;
+  position: absolute; inset: auto 0 0 0; height: 70%; pointer-events: none; z-index: 2;
   background: linear-gradient(
     to top,
     var(--r-act-bg) 0%,
-    var(--r-act-bg) 16%,
-    color-mix(in srgb, var(--r-act-bg) 93%, transparent) 32%,
-    color-mix(in srgb, var(--r-act-bg) 72%, transparent) 52%,
-    color-mix(in srgb, var(--r-act-bg) 38%, transparent) 74%,
-    color-mix(in srgb, var(--r-act-bg) 12%, transparent) 90%,
+    color-mix(in srgb, var(--r-act-bg) 96%, transparent) 12%,
+    color-mix(in srgb, var(--r-act-bg) 84%, transparent) 26%,
+    color-mix(in srgb, var(--r-act-bg) 62%, transparent) 44%,
+    color-mix(in srgb, var(--r-act-bg) 34%, transparent) 64%,
+    color-mix(in srgb, var(--r-act-bg) 12%, transparent) 84%,
     transparent 100%
   );
 }
 .r-act-map-controls {
-  position: absolute; left: 0; right: 0; bottom: 60px; z-index: 4;
+  position: absolute; left: 0; right: 0; bottom: 262px; z-index: 4;
   max-width: 1080px; margin: 0 auto; padding: 0 var(--r-gutter, 16px);
   display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none;
 }
 .r-act-map [data-map-power-legend],
 .r-act-map [data-map-attribution] {
-  bottom: 28px !important;
+  bottom: 228px !important;
   z-index: 4 !important;
 }
 @media (min-width: 960px) {
-  .r-act-map-controls { bottom: 82px; }
+  .r-act-map-controls { bottom: 242px; }
   .r-act-map [data-map-power-legend],
-  .r-act-map [data-map-attribution] { bottom: 48px !important; }
+  .r-act-map [data-map-attribution] { bottom: 208px !important; }
 }
 .r-act-map-controls > * { pointer-events: auto; }
 .r-act-rp-after {
-  position: relative; z-index: 5;
-  max-width: 1080px; margin: -24px auto 0; padding: 0 var(--r-gutter, 16px);
+  position: relative; z-index: 6;
+  max-width: 1080px; margin: -215px auto 0; padding: 0 var(--r-gutter, 16px);
 }
 @media (min-width: 960px) {
-  .r-act-rp-after { margin-top: -42px; }
+  .r-act-rp-after { margin-top: -195px; }
 }
 .r-act-dcontent {
   position: relative; z-index: 5;
@@ -377,9 +377,10 @@ a.r-act-item:hover { background: var(--r-act-s2); }
 .r-act-rp-bar {
   display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center; margin-top: 10px;
   padding: 10px 12px; border-radius: 18px;
-  background: color-mix(in srgb, var(--r-act-s1) 66%, transparent);
-  backdrop-filter: blur(18px) saturate(1.25); -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  border: 1px solid var(--r-act-line);
+  background: color-mix(in srgb, var(--r-act-s1) 52%, transparent);
+  backdrop-filter: blur(22px) saturate(1.45); -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  border: 1px solid color-mix(in srgb, var(--r-act-line2) 72%, transparent);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.24);
 }
 .r-act-rp-play { width: 40px; height: 40px; border-radius: 20px; border: 0; background: var(--r-act-accent); color: var(--r-act-accent-ink); display: grid; place-items: center; cursor: pointer; }
 .r-act-rp-play svg { width: 18px; height: 18px; fill: currentColor; }
