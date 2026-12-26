@@ -32,6 +32,8 @@ Panda is designed to stay private. Its standard Compose origin publishes port 80
 
 After verification, continue to [Using Panda](../using-panda.md) for dashboards and external services or [Operations](../operations.md) for deployment, security, updates, and recovery.
 
+To run without your own server, see the [cloud free tier guide](./cloud-free-tier.md).
+
 ## When something fails
 
 - A container will not become healthy: start with [Verify the installation](./verify-installation.md) and the [Operations](../operations.md) troubleshooting path.

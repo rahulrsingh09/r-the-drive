@@ -2,7 +2,7 @@ name: Docs
 
 on:
   push:
-    branches: [main]
+    branches: [mainline]
     paths:
       - 'docs/**'
       - 'apps/docs/**'
@@ -19,6 +19,7 @@ on:
       - 'scripts/check-docs.mjs'
       - 'compose/**'
       - '.github/workflows/publish-docs.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -34,7 +35,7 @@ env:
 
 jobs:
   build:
-    if: vars.PANDA_ENABLE_RELEASE_AUTOMATION == 'true'
+    if: github.repository == 'rahulrsingh09/r-the-drive' && github.ref == 'refs/heads/mainline'
     name: Build
     runs-on: ubuntu-latest
     steps:
@@ -60,7 +61,7 @@ jobs:
           path: apps/docs/build
 
   deploy:
-    if: vars.PANDA_ENABLE_RELEASE_AUTOMATION == 'true'
+    if: github.repository == 'rahulrsingh09/r-the-drive' && github.ref == 'refs/heads/mainline'
     name: Deploy
     needs: build
     runs-on: ubuntu-latest

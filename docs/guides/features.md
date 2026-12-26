@@ -1,23 +1,86 @@
 ---
-title: Features
-description: Review the dashboards, vehicles, telemetry, and workflows Panda currently supports.
+title: Tour of the app
+description: See every page of R:The Drive, with screenshots, and what each one answers.
 slug: /overview/features/
+sidebar_label: Tour of the app
 ---
 
-# Features
+# Tour of the app
 
-Panda is a private dashboard for the Rivian data you already have access to. It focuses on making that data useful on your own hardware.
+R:The Drive turns the data Rivian already has about your car into four simple pages: **Now**, **Activity**, **Insights** and **Car**. Each page opens with the answer, and the detail is one tap away. The screenshots use made-up sample data.
 
-- **Overview:** current battery, range, lock state, tire pressure, cabin and vehicle information, plus configurable charts.
-- **Battery and health:** battery history, state of charge, charging limits, and available health signals.
-- **Charging:** charging sessions and energy history.
-- **Trips and efficiency:** trip history, route context where available, mileage, efficiency trends, signed net power (direct when available or averaged from SoC updates), and route-aware estimated exterior temperature with explicit provenance.
-- **External connections:** installation-wide remote, self-hosted, or disabled policies for weather, geocoding, basemaps, and other optional providers.
-- **Dashboards:** explore the built-in views and existing saved layouts. Choose favorite charts while the dashboard layout stays fixed.
-- **Accounts:** the first account owns the instance; owners can create activation links for other people they choose to invite. Each invitation can allow password sign-in, SSO, or both, according to the site's available methods. During invitation, an owner can assign any number of vehicles, including none; the invited account receives viewer access for every selected vehicle after activation.
-- **Demo vehicles:** administrators can create an R1T, R1S, or R2 with a realistic rolling 14-day history, including sparse telemetry, trips and maps, stored weather, charging sessions and a DC curve, software and battery history, health signals, and phantom-drain periods. No Rivian credentials or optional provider calls are required. Existing R2S demo records are renamed to R2 in place during migration, preserving their history and memberships.
+## Now
 
-The exact information Rivian exposes can change, and a sleeping vehicle may not update immediately. Panda presents what it receives rather than inventing missing values.
+Your car right now: battery and charge limit, estimated range, doors, tires and cabin, with one sentence that says whether anything needs you. Below that are your latest drive and charge, this week, and the last 30 days. The page changes while you drive or charge.
+
+| Phone | Desktop |
+| --- | --- |
+| ![The Now page on a phone](../assets/screens/now-mobile-light.webp) | ![The Now page on a desktop](../assets/screens/now-desktop-light.webp) |
+
+## Activity
+
+One line per day. Open a day to see its drives, charges and long parked periods. You can tag a charge as Home, Office or Other, and enter what it cost or mark it free, without changing earlier charges.
+
+| Phone | Desktop |
+| --- | --- |
+| ![The Activity page on a phone](../assets/screens/activity-mobile-light.webp) | ![The Activity page on a desktop](../assets/screens/activity-desktop-light.webp) |
+
+Open a drive for its route, replay, battery use and efficiency:
+
+| Phone | Desktop |
+| --- | --- |
+| ![A single trip on a phone](../assets/screens/trip-mobile-light.webp) | ![A single trip on a desktop](../assets/screens/trip-desktop-light.webp) |
+
+## Insights
+
+One card per question, each with its number and a small graph. Tap a card for the detail.
+
+| Phone | Desktop |
+| --- | --- |
+| ![The Insights page on a phone](../assets/screens/insights-mobile-light.webp) | ![The Insights page on a desktop](../assets/screens/insights-desktop-light.webp) |
+
+- **Cost:** Total charging spend, cents per mile, Home/Office/Other energy split, weekly cost bars, per-place summaries, and gas-car savings calculator.
+- **Charging:** Total kWh, AC vs. DC session breakdown, pack-equivalent cycles, charging calendar, and session time windows.
+- **Battery:** Usable capacity health tracking over time.
+- **Parked:** Battery lost while parked over 30 days: how much, what it cost, which days, and why, from Rivian's own energy report. Anything Rivian does not name shows as not explained.
+- **Efficiency:** Distance-weighted `Wh/mi` or `mi/kWh` trends across speed and outside-temperature bands (excluding sub-3-mile coarse trips).
+- **Lifetime:** Odometer coverage vs. recorded trip miles and monthly mileage/energy ledger.
+
+What driving costs:
+
+| Phone | Desktop |
+| --- | --- |
+| ![The cost page on a phone](../assets/screens/cost-mobile-light.webp) | ![The cost page on a desktop](../assets/screens/cost-desktop-light.webp) |
+
+What you lose while parked, and why:
+
+| Phone | Desktop |
+| --- | --- |
+| ![The parked battery loss page on a phone](../assets/screens/parked-mobile-light.webp) | ![The parked battery loss page on a desktop](../assets/screens/parked-desktop-light.webp) |
+
+## Car
+
+One verdict for the whole car, then each tire's pressure, doors and windows, software and connection. Further down are the 12V battery, temperature warnings, and past software versions.
+
+| Phone | Desktop |
+| --- | --- |
+| ![The Car page on a phone](../assets/screens/car-mobile-light.webp) | ![The Car page on a desktop](../assets/screens/car-desktop-light.webp) |
+
+## Settings
+
+Sign in to Rivian and recover missed charges, set your Home and Office electricity rates, choose units and light or dark mode, manage backups, and invite other people as owner, manager or viewer.
+
+## Connections
+
+Rivian access is read-only: the app cannot lock, climate-control or otherwise command the car. Weather, maps, backups and Claude are optional and off until you set them up. See [API and connections](../connections.md).
+
+## Accounts and sharing
+
+The first account owns the instance. Owners can create activation links for other people. Each invitation can allow password sign-in, SSO, or both, according to the site's available methods. During invitation, an owner can assign any number of vehicles, including none; the invited account receives viewer access for every selected vehicle after activation.
+
+## Honest telemetry
+
+The app shows the readings Rivian makes available. Sleeping vehicles and unavailable signals leave gaps, and missing readings are never presented as measured values.
 
 ## Exploring demo vehicles
 

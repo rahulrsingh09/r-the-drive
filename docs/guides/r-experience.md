@@ -1,30 +1,20 @@
 ---
-title: Using R:The Drive
-description: Navigate the R interface, inspect trips and find settings.
+title: Finding your way around
+description: Move between pages, open the menu and change light or dark mode.
 ---
 
-# Using R:The Drive
+# Finding your way around
 
-R is the interface for R:The Drive. Navigation appears at the top on desktop and
-bottom on mobile. The header sun/moon control changes light/dark mode. There is
-no separate Appearance page or interface selector.
+The four pages, **Now**, **Activity**, **Insights** and **Car**, sit along the
+bottom on a phone and down the left side on a desktop. For what each page shows,
+see the [tour of the app](./features.md).
 
-The overview combines the selected vehicle's latest readings with mileage,
-trips and charging for the selected period. Energy, Cabin and Tires change the
-readings above the car. Supported artwork can be dragged to rotate, turned to
-the front, reset or replayed. Arrow keys, Home and End provide keyboard control;
-reduced-motion preferences are respected.
+The **…** button at the top right of a page switches between light and dark mode
+and opens **Settings**. On a desktop, Settings is also at the bottom left.
 
-Open a trip and tap or drag on the main map to select a recorded point. Use
-**Pan map** to move the map, then **Inspect route** to resume selection. Arrow
-keys step through recorded points. Charts and route selection share the time.
+Open a trip from Activity to see its route. Switch the map between **3D** and
+**Top**, and press play to replay the drive. A neutral map background means no
+map provider is set up; see [external connections](./external-connections.md#basemaps).
 
-**Explore** opens Vehicle health, Battery, the dashboard library and all settings.
-**Open full dashboard** on the overview opens the saved dashboard. Layouts are
-fixed in the interface; existing saved widget positions and settings are retained.
-
-Settings form a searchable directory. Existing vehicle, chart, dashboard,
-charging, place, API and operational settings remain available according to
-account permissions. **Units & time** contains unit, timezone and available
-map-style controls. API keys, backups and authentication retain their existing
-confirmation and permission flows.
+In Settings, tap a row to open it. Which rows you see depends on your account's
+permissions.

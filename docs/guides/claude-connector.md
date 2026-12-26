@@ -12,8 +12,8 @@ software updates, mileage, recent charging sessions and recent trips. It is
 read-only. Claude can't unlock, start, move or change anything on the car or
 in the app.
 
-It assumes you already run R:The Drive in the cloud as in **Option 3** of the
-[README](../../README.md#option-3--cloud-free-tier-blueprint-northflank--cloudflare):
+It assumes you already run R:The Drive in the cloud as in the
+[cloud free tier guide](./cloud-free-tier.md):
 the app on Northflank with `PANDA_REQUIRE_GATEWAY=true`, behind Cloudflare
 Access. Everything here stays on the free tiers.
 

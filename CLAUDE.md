@@ -142,12 +142,12 @@ packages/
 - New or changed shared UI/app surfaces must be mobile-friendly by default and checked at small-screen breakpoints in the same change.
 - If routes, env vars, auth flows, or operational behavior change, update the relevant canonical docs in the same change.
 - If a change touches shared seams, ingestion, routing, or other significant runtime behavior, run `pnpm build` before handing it off.
-- User-facing installation and operation documentation belongs in `docs/guides/`; the complete `docs/` tree is published directly through Docusaurus after relevant changes reach `main`.
+- User-facing installation and operation documentation belongs in `docs/guides/`; the complete `docs/` tree is published directly through Docusaurus after relevant changes reach `mainline`.
 
 ## References
 
 - Primary agent guide: [`AGENTS.md`](./AGENTS.md)
-- Documentation hub: [docs/index.md](./docs/index.md) (hosting is not configured)
+- Documentation hub: [docs/index.md](./docs/index.md) (published at https://rahulrsingh09.github.io/r-the-drive/)
 - Docs hub: [`docs/index.md`](./docs/index.md)
 - Visual system: [`docs/branding.md`](./docs/branding.md)
 - Architecture: [`docs/architecture/overview.md`](./docs/architecture/overview.md)

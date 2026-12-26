@@ -1,15 +1,16 @@
 import type {Config} from '@docusaurus/types';
 import type {Options as ClassicPresetOptions, ThemeConfig} from '@docusaurus/preset-classic';
 import {remarkRepositoryLinks, rewriteRepositoryLink} from './lib/repository-links.mjs';
+import {agentMarkdown} from './lib/agent-markdown.mjs';
 import {remarkComposeInclude} from './lib/remark-compose-include.mjs';
 
 const config: Config = {
   title: 'R:The Drive',
   tagline: "Your Rivian's data companion.",
   favicon: 'favicon.svg',
-  url: 'https://docs.r-the-drive.invalid',
-  baseUrl: '/',
-  organizationName: 'your-org',
+  url: 'https://rahulrsingh09.github.io',
+  baseUrl: '/r-the-drive/',
+  organizationName: 'rahulrsingh09',
   projectName: 'r-the-drive',
   trailingSlash: true,
   onBrokenLinks: 'throw',
@@ -26,7 +27,7 @@ const config: Config = {
     defaultLocale: 'en',
     locales: ['en'],
   },
-  staticDirectories: ['static', '../../docs/assets/readme', '../../apps/web/public'],
+  staticDirectories: ['static', '../../docs/assets/readme', '../../docs/assets/screens', '../../apps/web/public'],
   presets: [
     [
       'classic',
@@ -39,7 +40,7 @@ const config: Config = {
           sidebarCollapsed: false,
           remarkPlugins: [remarkRepositoryLinks, remarkComposeInclude],
           editUrl: ({docPath}) =>
-            `https://github.com/your-org/r-the-drive/edit/mainline/docs/${docPath}`,
+            `https://github.com/rahulrsingh09/r-the-drive/edit/mainline/docs/${docPath}`,
         },
         blog: false,
         theme: {
@@ -54,6 +55,7 @@ const config: Config = {
     ],
   ],
   plugins: [
+    agentMarkdown,
     [
       '@cmfcmf/docusaurus-search-local',
       {
@@ -68,7 +70,7 @@ const config: Config = {
     ],
   ],
   themeConfig: {
-    image: 'overview-desktop-dark.png',
+    image: 'now-desktop-dark.webp',
     metadata: [
       {
         name: 'description',
@@ -103,6 +105,12 @@ const config: Config = {
         },
         {
           type: 'docSidebar',
+          sidebarId: 'connectionsSidebar',
+          label: 'API & Connections',
+          position: 'left',
+        },
+        {
+          type: 'docSidebar',
           sidebarId: 'operationsSidebar',
           label: 'Operations',
           position: 'left',
@@ -120,7 +128,7 @@ const config: Config = {
           position: 'left',
         },
         {
-          href: 'https://github.com/your-org/r-the-drive',
+          href: 'https://github.com/rahulrsingh09/r-the-drive',
           label: 'GitHub',
           position: 'right',
         },
@@ -140,7 +148,8 @@ const config: Config = {
         {
           title: 'Use and Operate',
           items: [
-            {label: 'Using R:The Drive', to: '/docs/using-panda/'},
+            {label: 'Tour of the app', to: '/docs/overview/features/'},
+            {label: 'API and connections', to: '/docs/connections/'},
             {label: 'Deployment and updates', to: '/docs/operations/deployment-and-updates/'},
             {label: 'Backup and restore', to: '/docs/operations/backup-and-restore/'},
           ],
@@ -156,7 +165,8 @@ const config: Config = {
         {
           title: 'Project',
           items: [
-            {label: 'GitHub', href: 'https://github.com/your-org/r-the-drive'},
+            {label: 'GitHub', href: 'https://github.com/rahulrsingh09/r-the-drive'},
+            {label: 'Markdown for AI agents', href: 'https://rahulrsingh09.github.io/r-the-drive/llms.txt'},
             {label: 'Privacy', to: '/docs/privacy/'},
             {label: 'Security', to: '/docs/security/'},
           ],

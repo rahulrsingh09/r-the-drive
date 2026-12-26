@@ -369,3 +369,40 @@ code {
     width: 100%;
   }
 }
+
+.rm-markdown-link {
+  margin-top: 1rem;
+  font-size: 0.875rem;
+}
+
+/* Screenshot pairs: keep the phone shot narrow beside the desktop one. */
+.theme-doc-markdown td img {
+  display: block;
+  border-radius: 0.75rem;
+}
+
+.theme-doc-markdown td img[src*='-mobile-'] {
+  width: 12rem;
+  max-width: none;
+}
+
+/* On a phone, stack each screenshot pair instead of squeezing the desktop shot. */
+@media screen and (max-width: 996px) {
+  .theme-doc-markdown table:has(td img) thead {
+    display: none;
+  }
+
+  .theme-doc-markdown table:has(td img) :is(tbody, tr, td) {
+    display: block;
+    border: 0;
+    background: none;
+  }
+
+  .theme-doc-markdown td img[src*='-mobile-'] {
+    margin: 0 auto;
+  }
+}
+
+[data-theme='dark'] .button--secondary {
+  color: var(--rm-text-primary);
+}

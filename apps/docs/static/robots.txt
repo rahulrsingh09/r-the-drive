@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://docs.panda.invalid/sitemap.xml
+Sitemap: https://rahulrsingh09.github.io/r-the-drive/sitemap.xml

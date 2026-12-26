@@ -5,6 +5,8 @@ on:
     branches: [mainline]
     paths-ignore:
       - 'docs/**'
+      - 'apps/docs/**'
+      - '.github/workflows/publish-docs.yml'
       - '*.md'
       - '.devcontainer/**'
       - 'scripts/dev.mjs'

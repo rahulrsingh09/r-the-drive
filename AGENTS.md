@@ -33,7 +33,7 @@ Use these entrypoints in this order:
 In `your-org/r-the-drive`, `mainline` is the default branch. Branch from it and
 return reviewed changes to it. This repository starts with a fresh snapshot
 and has no upstream mirror branch. See `BOOTSTRAP.md` for its initial state.
-Deployment, publishing and upstream automation are unconfigured and gated.
+Image publishing and upstream automation are unconfigured and gated; documentation publishes to GitHub Pages.
 Never connect this renamed schema to a database from another installation.
 
 ### Shared seams first
@@ -69,7 +69,7 @@ Never connect this renamed schema to a database from another installation.
 
 ## Documentation System
 
-Repo docs are canonical and available through [docs/index.md](./docs/index.md). Docusaurus builds directly from `docs/`; hosting and automatic publication are not configured.
+Repo docs are canonical and available through [docs/index.md](./docs/index.md). Docusaurus builds directly from `docs/` and publishes to https://rahulrsingh09.github.io/r-the-drive/. The build also writes a Markdown copy of every page and an `llms.txt` index.
 
 ### Doc ownership
 
@@ -101,7 +101,7 @@ Update docs in the same change when you modify:
 
 ### Acceptable scope by document
 
-- `README.md`: overview, quick start, links out
+- `README.md`: one screenshot, the shortest quick start, links to the documentation site
 - `AGENTS.md`: agent operating model and repo workflow
 - `CLAUDE.md`: companion execution guide, commands, conventions
 - `docs/branding.md`: canonical visual language and UI rules
@@ -136,7 +136,7 @@ If implementation must land before final docs:
 
 - Author all documentation in `docs/`; keep user installation and operation pages in `docs/guides/`.
 - Run `pnpm docs:check` and `pnpm docs:build` before merging documentation-site changes.
-- The publishing workflow is retained as an opt-in template. It is disabled for this bootstrap.
+- `.github/workflows/publish-docs.yml` publishes to GitHub Pages when documentation changes reach `mainline`. It does not deploy the app.
 - Do not maintain a separate hosted or generated documentation copy.
 
 ## Useful Commands

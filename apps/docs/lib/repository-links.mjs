@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repoRoot = path.resolve(siteDir, '../..');
 const docsRoot = path.join(repoRoot, 'docs');
-const githubRoot = 'https://github.com/your-org/r-the-drive';
+const githubRoot = 'https://github.com/rahulrsingh09/r-the-drive';
 
 function resolveReference(sourceFilePath, url) {
   const candidates = [siteDir, repoRoot].map((directory) => path.resolve(directory, sourceFilePath));

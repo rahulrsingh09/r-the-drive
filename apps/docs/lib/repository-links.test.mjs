@@ -6,14 +6,14 @@ import {remarkRepositoryLinks, rewriteRepositoryLink} from './repository-links.m
 test('rewrites an existing repository file outside docs', () => {
   assert.equal(
     rewriteRepositoryLink({sourceFilePath: '../../docs/contributing.md', url: '../AGENTS.md#testing-expectations'}),
-    'https://github.com/your-org/r-the-drive/blob/mainline/AGENTS.md#testing-expectations',
+    'https://github.com/rahulrsingh09/r-the-drive/blob/mainline/AGENTS.md#testing-expectations',
   );
 });
 
 test('rewrites an existing repository directory outside docs', () => {
   assert.equal(
     rewriteRepositoryLink({sourceFilePath: '../../docs/guides/getting-started.md', url: '../../compose/'}),
-    'https://github.com/your-org/r-the-drive/tree/mainline/compose',
+    'https://github.com/rahulrsingh09/r-the-drive/tree/mainline/compose',
   );
 });
 
@@ -35,7 +35,7 @@ test('leaves links within docs for Docusaurus to resolve', () => {
 test('remark adapter rewrites repository links before route resolution', () => {
   const tree = {type: 'root', children: [{type: 'link', url: '../../compose/', children: []}]};
   remarkRepositoryLinks()(tree, {path: fileURLToPath(new URL('../../../docs/guides/getting-started.md', import.meta.url))});
-  assert.equal(tree.children[0].url, 'https://github.com/your-org/r-the-drive/tree/mainline/compose');
+  assert.equal(tree.children[0].url, 'https://github.com/rahulrsingh09/r-the-drive/tree/mainline/compose');
 });
 
 test('throws for missing repository targets', () => {

@@ -13,6 +13,8 @@ Reference pages answer exact questions without requiring a reader to follow an i
 
 ## Available references
 
+For the API in plain steps, start with [API and connections](./connections.md).
+
 | Reference | Use it when |
 |---|---|
 | [Environment variables](./environment-variables.md) | Looking up every production, Compose, development, or frontend setting and its default |

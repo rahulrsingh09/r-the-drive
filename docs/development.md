@@ -78,6 +78,19 @@ On Windows it limits that build to four concurrent Cargo jobs to keep the host
 responsive. Set `DEV_CARGO_BUILD_JOBS` to a positive integer when a different
 limit is appropriate for the machine.
 
+## Try it in GitHub Codespaces
+
+1. Open a fresh Codespace at [codespaces.new/rahulrsingh09/r-the-drive](https://codespaces.new/rahulrsingh09/r-the-drive?quickstart=1) (runs inside **your** GitHub account's monthly free quota with a blank, private TimescaleDB instance).
+2. Wait for [`.devcontainer/devcontainer.json`](../.devcontainer/devcontainer.json) to finish installing Docker-in-Docker, Rust, Node `24`, `pnpm`, OpenSSL build headers, and workspace dependencies, then start the stack in the Codespace terminal:
+
+```bash
+pnpm dev:stack
+```
+
+3. On first boot, Cargo compiles `panda-api` and `panda-restore-agent` (~4–7 minutes; cached on subsequent restarts). [`scripts/dev.mjs`](../scripts/dev.mjs) and [`apps/web/vite.config.ts`](../apps/web/vite.config.ts) automatically allow your forwarded `*.app.github.dev` HTTPS origin and open port `5173` privately in your browser.
+
+> **Important:** Codespaces hibernate after inactivity, which pauses background vehicle telemetry collection. Use Codespaces for evaluation or code contributions — use a [self-hosted](./guides/getting-started.md) or [cloud](./guides/cloud-free-tier.md) installation for 24/7 vehicle logging, and delete finished test Codespaces at [github.com/codespaces](https://github.com/codespaces) so disk storage drops back to `0 GB`.
+
 ## Architecture
 
 - [Backend data flow](./architecture/backend-data-flow.md) follows Rivian connectivity, ingestion, storage, and API delivery.

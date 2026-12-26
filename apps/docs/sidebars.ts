@@ -34,7 +34,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Host-specific installation',
       collapsed: false,
-      items: ['guides/synology'],
+      items: ['guides/cloud-free-tier', 'guides/synology'],
     },
     {
       type: 'category',
@@ -52,11 +52,20 @@ const sidebars: SidebarsConfig = {
       collapsed: false,
       items: ['guides/dashboard-customization', 'guides/chart-customization', 'guides/themes'],
     },
+  ],
+  connectionsSidebar: [
+    'connections',
     {
       type: 'category',
-      label: 'Integrations',
+      label: 'API and assistants',
       collapsed: false,
-      items: ['guides/external-connections', 'guides/extended-vehicle-telemetry', 'guides/claude-connector'],
+      items: ['api-access', 'guides/claude-connector'],
+    },
+    {
+      type: 'category',
+      label: 'Outside services',
+      collapsed: false,
+      items: ['guides/external-connections', 'guides/extended-vehicle-telemetry'],
     },
   ],
   operationsSidebar: [
@@ -204,12 +213,6 @@ const sidebars: SidebarsConfig = {
       label: 'Configuration',
       collapsed: false,
       items: ['environment-variables'],
-    },
-    {
-      type: 'category',
-      label: 'API and integrations',
-      collapsed: false,
-      items: ['api-access'],
     },
     {
       type: 'category',

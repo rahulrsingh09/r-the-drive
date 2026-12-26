@@ -33,7 +33,7 @@ The requested strict checks, administrator enforcement, and force-push/deletion 
 
 Keep Actions disabled until the account's free allocation or spending limit is confirmed. Configure repository identities, run `fork-ci.yml` and `security.yml`, and apply the protection policy when supported. Do not treat checked-in workflow files as evidence of a successful hosted run.
 
-Release, publishing and upstream automation additionally require the `PANDA_ENABLE_RELEASE_AUTOMATION` repository variable. Their templates require new deployment identities and protected environments. The `.invalid` domains are deliberate placeholders, including the backup receiver. Native deployment adapters still require private-repository metadata authentication and admission-policy changes before activation.
+Documentation publishes to GitHub Pages from `mainline`. Release, image publishing and upstream automation additionally require the `PANDA_ENABLE_RELEASE_AUTOMATION` repository variable. Their templates require new deployment identities and protected environments. The `.invalid` domains are deliberate placeholders, including the backup receiver. Native deployment adapters still require private-repository metadata authentication and admission-policy changes before activation.
 
 Run `pnpm bootstrap:check`, `pnpm verify`, `pnpm build`, the backend security integration suites and the browser suite before enabling deployment.
 

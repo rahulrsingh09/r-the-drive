@@ -20,7 +20,7 @@ const artifacts = [
     filename: 'search-index-default.json',
     inspect(contents) {
       const {documents} = JSON.parse(contents);
-      return documents?.some(({sectionRoute}) => sectionRoute === '/')
+      return documents?.some(({sectionRoute}) => sectionRoute === '/r-the-drive/')
         ? null
         : 'Production search index does not include the branded homepage';
     },

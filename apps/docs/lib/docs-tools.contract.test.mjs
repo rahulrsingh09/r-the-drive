@@ -18,7 +18,7 @@ test('link admission preserves nonrepository references and suffix bytes', () =>
   }
   assert.equal(
     rewriteRepositoryLink({sourceFilePath, url: '../%52EADME.md?view=a%20b#part%201'}),
-    'https://github.com/your-org/r-the-drive/blob/mainline/README.md?view=a%20b#part%201',
+    'https://github.com/rahulrsingh09/r-the-drive/blob/mainline/README.md?view=a%20b#part%201',
   );
   assert.throws(
     () => rewriteRepositoryLink({sourceFilePath, url: '../%XY'}),
@@ -30,7 +30,7 @@ test('link source resolution supports site-relative and repository-relative inpu
   for (const source of ['../../docs/index.md', 'docs/index.md', sourceFilePath]) {
     assert.equal(
       rewriteRepositoryLink({sourceFilePath: source, url: '../compose/'}),
-      'https://github.com/your-org/r-the-drive/tree/mainline/compose',
+      'https://github.com/rahulrsingh09/r-the-drive/tree/mainline/compose',
     );
     assert.equal(rewriteRepositoryLink({sourceFilePath: source, url: './privacy.md'}), './privacy.md');
   }
@@ -43,7 +43,7 @@ test('link traversal visits nested links in order and preserves unrelated nodes'
   const last = {type: 'link', url: '../LICENSE', children: []};
   const tree = {type: 'root', children: [{type: 'paragraph', children: [first, ignored, broken, last]}]};
   assert.throws(() => remarkRepositoryLinks()(tree, {path: sourceFilePath}), /Broken documentation link/);
-  assert.equal(first.url, 'https://github.com/your-org/r-the-drive/blob/mainline/README.md');
+  assert.equal(first.url, 'https://github.com/rahulrsingh09/r-the-drive/blob/mainline/README.md');
   assert.equal(first.title, 'kept');
   assert.equal(ignored.url, '../missing-image.png');
   assert.equal(last.url, '../LICENSE');
@@ -123,7 +123,7 @@ test('production search verifier accepts valid output and rejects incomplete art
       assert.notEqual(result.status, 0);
       assert.match(result.stderr, /Missing production search index: build\/search-index-default.json/);
     });
-    writeFileSync(pages, '{"documents":[{"sectionRoute":"/"}]}');
+    writeFileSync(pages, '{"documents":[{"sectionRoute":"/r-the-drive/"}]}');
     for (const missing of terms) {
       await t.test(`missing ${missing} is rejected`, () => {
         writeFileSync(docs, JSON.stringify(terms.filter((term) => term !== missing)));
@@ -136,7 +136,7 @@ test('production search verifier accepts valid output and rejects incomplete art
       writeFileSync(docs, JSON.stringify(terms).toUpperCase());
       writeFileSync(pages, '{"documents":[{"sectionRoute":"/other"}]}');
       assert.match(run().stderr, /does not include the branded homepage/);
-      writeFileSync(pages, '{"documents":[{"sectionRoute":"/"}]}');
+      writeFileSync(pages, '{"documents":[{"sectionRoute":"/r-the-drive/"}]}');
       const result = run();
       assert.equal(result.status, 0, result.stderr);
       assert.equal(result.stdout, 'Production search indexes contain the homepage and required documentation terms.\n');

@@ -110,8 +110,8 @@ export function documentationFailures(root) {
   missing(requiredGuides, guides, (file) => `missing required guide: docs/guides/${file}`);
   // Published names are the literal filenames; the filesystem enforces uniqueness.
   const publishing = [
-    "url: 'https://docs.r-the-drive.invalid'",
-    "baseUrl: '/'",
+    "url: 'https://rahulrsingh09.github.io'",
+    "baseUrl: '/r-the-drive/'",
     "path: '../../docs'",
     "routeBasePath: 'docs'",
     "onBrokenLinks: 'throw'",
@@ -132,6 +132,7 @@ export function documentationFailures(root) {
     'overviewSidebar',
     'gettingStartedSidebar',
     'usingPandaSidebar',
+    'connectionsSidebar',
     'operationsSidebar',
     'developmentSidebar',
     'referenceSidebar',

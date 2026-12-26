@@ -9,7 +9,7 @@
   "frontend.yml": "a0436b356610d1e7d3d93c58c557dd64aea43c43f8a948b7954c4ae99388f2ce",
   "prepare-release.yml": "e5a72756567de22272e249e0d8b27f21a8303f584558a88115508aab4a0db3bb",
   "publish-candidate-image.yml": "db9da264e1313239eabec3c432c94b8d4cbd96104d1c33a279b8a8eed63ac1e2",
-  "publish-docs.yml": "576cdb2301e90e738c1c48cb194d6668353b67710b0dfa46c65363491723dae4",
+  "publish-docs.yml": "884f9460422859a7638131c9aeac4d8fa8bd6a2c3ef44ac2ca19ac62fe6343ee",
   "publish-prerelease-images.yml": "5732a757db0941740cf5e06e730812eaa47f7b27dcbdf90023cc893cd271c7f6",
   "publish-release-images.yml": "bfe80db43694e766352f2ff1d3e4b19e1eafaf195c41897e693f983efc1cb3ed",
   "quality.yml": "07dd70d882d9bcdb18d786b5f4fe415b414bc900a11959dc6b989b79f2d75efc",

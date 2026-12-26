@@ -109,7 +109,7 @@ was not exercised; this Docker image ID is not a published registry digest.
 The source Dockerfile build was exercised separately when building the image.
 
 The setup entrypoint remains [scripts/deploy.py](./scripts/deploy.py).
-It installs Docker Compose on the chosen host. The [README](./README.md#where-it-deploys)
+It installs Docker Compose on the chosen host. The [installation guide](./docs/guides/getting-started.md)
 explains defaults, reasons and the four setup steps. Cloud provisioning, DNS,
 TLS and the authenticated gateway are supplied by the person operating it.
 Tests used a disposable loopback HTTPS gateway and synthetic data only.
@@ -262,7 +262,7 @@ published registry manifest digest.
 The deployment helper remains [scripts/deploy.py](./scripts/deploy.py). It
 installs with local Docker Compose on the host where it runs; it does not
 provision Northflank, a cloud server, DNS, TLS or an access gateway. The
-[README](./README.md#deploy-in-four-steps) records the four installation steps,
+[installation guide](./docs/guides/getting-started.md) records the four installation steps,
 defaults and reasons. Use new storage and credentials for a fresh installation.
 
 This is local release-readiness evidence, not a production deployment, a live

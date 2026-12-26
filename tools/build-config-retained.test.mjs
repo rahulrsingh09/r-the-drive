@@ -75,10 +75,10 @@ test('docs edit URL adapter preserves doc path text and site safety policies', a
   const config = await load('apps/docs/docusaurus.config.ts');
   const docs = config.presets[0][1].docs;
   for (const docPath of ['index.md', 'guides/secure-deployment.md', 'folder/with space.md']) {
-    assert.equal(docs.editUrl({docPath}), `https://github.com/your-org/r-the-drive/edit/mainline/docs/${docPath}`);
+    assert.equal(docs.editUrl({docPath}), `https://github.com/rahulrsingh09/r-the-drive/edit/mainline/docs/${docPath}`);
   }
   for (const key of ['onBrokenLinks', 'onBrokenAnchors', 'onDuplicateRoutes']) assert.equal(config[key], 'throw');
-  assert.equal(config.baseUrl, '/');
+  assert.equal(config.baseUrl, '/r-the-drive/');
   assert.equal(config.trailingSlash, true);
   assert.equal(config.markdown.hooks.onBrokenMarkdownImages, 'throw');
 });

@@ -17,7 +17,7 @@ export default function NotFoundContent(): ReactElement {
           <Link className="button button--secondary" to="/">Welcome</Link>
           <Link className="button button--primary" to="/docs/getting-started/">Getting Started</Link>
           <Link className="button button--secondary" to="/docs/development/">Development</Link>
-          <Link className="button button--secondary" href="https://github.com/your-org/r-the-drive">GitHub</Link>
+          <Link className="button button--secondary" href="https://github.com/rahulrsingh09/r-the-drive">GitHub</Link>
         </div>
       </div>
     </main>

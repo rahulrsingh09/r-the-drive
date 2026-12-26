@@ -16,13 +16,6 @@ for (const mode of ['dark', 'light'] as const) {
         await expect(page.locator('h1').first()).toBeVisible();
         if (route === '/') await expect(page.getByRole('heading', { name: 'Demo R2' })).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-        if (process.env.PANDA_REFRESH_PREVIEWS === '1') {
-          const size = width === 393 ? 'mobile' : 'desktop';
-          await page.screenshot({
-            path: fileURLToPath(new URL(`../../../../docs/assets/readme/${name}-${size}-${mode}.png`, import.meta.url)),
-            fullPage: false,
-          });
-        }
       }
       expect(fixture.writes).toEqual([]);
       expect(fixture.unsupportedRequests).toEqual([]);

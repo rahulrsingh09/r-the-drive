@@ -9,7 +9,7 @@ pagination_next: guides/features
 
 # R:The Drive documentation
 
-R:The Drive's repository documentation is the source of truth for the application, its operation, and its implementation. Build the documentation locally from `docs/` with `pnpm docs:build`.
+R:The Drive's repository documentation is the source of truth for the application, its operation, and its implementation. It is published at [rahulrsingh09.github.io/r-the-drive](https://rahulrsingh09.github.io/r-the-drive/), with a Markdown index for AI agents at [`llms.txt`](https://rahulrsingh09.github.io/r-the-drive/llms.txt).
 
 ## Choose your path
 
@@ -17,7 +17,8 @@ R:The Drive's repository documentation is the source of truth for the applicatio
 |---|---|
 | Understand the project, privacy model, security posture, or roadmap | **Overview** — continue through this section |
 | Prepare, install, connect, and verify a new installation | [Getting Started](./guides/README.md) |
-| Customize dashboards or control optional external services | [Using R:The Drive](./using-panda.md) |
+| Use the API, connect Claude, or control outside services | [API and connections](./connections.md) |
+| Learn the app and customize it | [Using R:The Drive](./using-panda.md) |
 | Update, secure, back up, recover, or troubleshoot an installation | [Operations](./operations.md) |
 | Understand architecture or contribute code and documentation | [Development](./development.md) |
 | Look up APIs, metrics, or dashboard data contracts | [Reference](./reference.md) |
@@ -26,7 +27,7 @@ R:The Drive's repository documentation is the source of truth for the applicatio
 
 | Need | Start here |
 |---|---|
-| See what R:The Drive currently supports | [Features](./guides/features.md) |
+| See every page with screenshots | [Tour of the app](./guides/features.md) |
 | Understand privacy and external requests | [Privacy](./privacy.md) |
 | Review deployment security | [Security](./security.md) |
 | Customize an installed dashboard | [Using R:The Drive](./using-panda.md) |
