@@ -78,7 +78,7 @@ import { rSignInRules, rSignInState } from '../../features/settings/RSignInCard'
 import { rParseRate, rPlaceRate, rRatePlaces, rRateUpdateBody } from '../../features/settings/RRatesCard';
 import { rBackupSummary } from '../../features/settings/RBackupsCard';
 import { rBackfillLine, rRivianCardState } from '../../features/settings/RRivianCard';
-import { rActiveApiKeys, rApiKeyLine } from '../../features/settings/RApiAccessCard';
+import { rActiveApiKeys, rApiKeyLine, rCopyText } from '../../features/settings/RApiAccessCard';
 
 const place = (overrides: Partial<Place>): Place => ({
   id: 'p-home', name: 'Home', latitude: 47.6, longitude: -122.3, radius_m: 120, is_home: true, is_work: false,
@@ -373,6 +373,32 @@ describe('API access card', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'Done' }));
     expect(within(card).queryByRole('textbox', { name: 'New read key' })).not.toBeInTheDocument();
     expect(card.textContent).not.toContain('panda_synthetic_secret_value_123456');
+  });
+
+  it('shows Copy key with the new key and copies it', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    mocks.api.createApiKey.mockResolvedValue({ key: 'panda_synthetic_secret_value_123456', record: apiKey() });
+    renderSettings('api');
+    const card = screen.getByRole('region', { name: 'API access' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Create read key' }));
+    fireEvent.click(await within(card).findByRole('button', { name: 'Copy key' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('panda_synthetic_secret_value_123456'));
+    expect(await within(card).findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+  });
+
+  it('falls back to selecting and execCommand when the clipboard API is missing or refused', async () => {
+    const field = document.createElement('input');
+    field.value = 'panda_synthetic';
+    document.body.append(field);
+    const execCommand = vi.fn().mockReturnValue(true);
+    const doc = { execCommand } as unknown as Document;
+    expect(await rCopyText('panda_synthetic', field, {} as Navigator, doc)).toBe(true);
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    const refused = { clipboard: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } } as unknown as Navigator;
+    expect(await rCopyText('panda_synthetic', field, refused, doc)).toBe(true);
+    expect(await rCopyText('panda_synthetic', null, {} as Navigator, doc)).toBe(false);
+    field.remove();
   });
 
   it('asks before revoking a key', async () => {
