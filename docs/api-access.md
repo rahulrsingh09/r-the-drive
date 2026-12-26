@@ -13,7 +13,7 @@ store it in the integration's secret store rather than in a dashboard or source
 file.
 
 New keys expire after 90 days by default. Creation accepts `expires_in_days`
-from 1 through 365. Rotating a supported read key creates a new 90-day key and
+from 1 through 365, and keys made in **Settings > API access** use 365 days. Rotating a supported read key creates a new 90-day key and
 shortens the old key to a 24-hour overlap; replace the secret in the consuming
 integration before that overlap ends. Creation and rotation return the new
 secret once only.
@@ -295,7 +295,7 @@ Store `PANDA_API_KEY` (a read key from **Settings > API Access**) and
 `GATEWAY_TOKEN` (the same value as the origin's `PANDA_GATEWAY_TOKEN`) only as
 Worker secrets, for example with `wrangler secret put`. Never commit them. The
 Worker sends them only to `UPSTREAM_ORIGIN`, never returns or logs them, and
-replies `503` until both are set. Rotate the read key before its 90-day expiry.
+replies `503` until both are set. Replace the read key before it expires (one year for keys made in Settings).
 
 ## Prometheus is separate
 

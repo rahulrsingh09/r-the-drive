@@ -1483,6 +1483,8 @@ export interface ApiKeyRecord {
 export interface CreateApiKeyBody {
   vehicle_id: string;
   name: string;
+  /** 1 to 365. The API uses 90 when this is left out. */
+  expires_in_days?: number;
 }
 
 export interface CreateApiKeyResult {

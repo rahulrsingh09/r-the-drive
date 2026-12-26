@@ -366,7 +366,7 @@ describe('API access card', () => {
     renderSettings('api');
     const card = screen.getByRole('region', { name: 'API access' });
     fireEvent.click(within(card).getByRole('button', { name: 'Create read key' }));
-    await waitFor(() => expect(mocks.api.createApiKey).toHaveBeenCalledWith({ vehicle_id: 'v1', name: 'Claude' }));
+    await waitFor(() => expect(mocks.api.createApiKey).toHaveBeenCalledWith({ vehicle_id: 'v1', name: 'Claude', expires_in_days: 365 }));
     const field = await within(card).findByRole('textbox', { name: 'New read key' });
     expect(field).toHaveValue('panda_synthetic_secret_value_123456');
     expect(within(card).getByText(/won.t be shown again/)).toBeInTheDocument();
