@@ -342,3 +342,40 @@ test('a wrong gateway token and a refused read key get different messages', asyn
     assert.ok(!text.includes(env.GATEWAY_TOKEN));
   }
 });
+
+test('old battery or range readings from a sleeping car are not reported as a problem', async () => {
+  const counter = { status: 0 };
+  const parked = { auth_state: 'authorized', worker_health: 'connected', renewal_state: 'healthy', is_online: true,
+    telemetry_stale: true, telemetry_stale_reason: 'battery_stale', last_event_at: '2026-12-26T21:50:00Z' };
+  const { worker } = harness(connectionRoute(parked, counter));
+  const auth = await token();
+  const status = JSON.parse((await (await rpc(worker, { jsonrpc: '2.0', id: 50, method: 'tools/call', params: { name: 'get_connection_status' } }, auth)).json()).result.content[0].text);
+  assert.equal(status.state, 'ok');
+  assert.equal(status.car_data_fresh, true);
+  assert.equal(status.car_asleep, true);
+  assert.equal(status.stale_reason, 'battery_stale');
+  const other = await (await rpc(worker, { jsonrpc: '2.0', id: 51, method: 'tools/call', params: { name: 'get_software_update' } }, auth)).json();
+  assert.equal(other.result.content.length, 1);
+});
+
+test('a silent Rivian connection is still reported as data not updating', async () => {
+  const counter = { status: 0 };
+  const silent = { auth_state: 'authorized', worker_health: 'stale', renewal_state: 'healthy', is_online: false,
+    telemetry_stale: true, telemetry_stale_reason: 'ws_silent', worker_health_msg: 'free text that must not leak' };
+  const { worker } = harness(connectionRoute(silent, counter));
+  const text = (await (await rpc(worker, { jsonrpc: '2.0', id: 52, method: 'tools/call', params: { name: 'get_connection_status' } }, await token())).json()).result.content[0].text;
+  const status = JSON.parse(text);
+  assert.equal(status.state, 'car_data_not_updating');
+  assert.equal(status.car_data_fresh, false);
+  assert.equal(status.stale_reason, 'ws_silent');
+  assert.ok(!text.includes('free text'));
+});
+
+test('an unknown stale reason is dropped rather than passed through', async () => {
+  const counter = { status: 0 };
+  const odd = { auth_state: 'authorized', worker_health: 'connected', telemetry_stale: true, telemetry_stale_reason: 'near 123 Synthetic St' };
+  const { worker } = harness(connectionRoute(odd, counter));
+  const text = (await (await rpc(worker, { jsonrpc: '2.0', id: 53, method: 'tools/call', params: { name: 'get_connection_status' } }, await token())).json()).result.content[0].text;
+  assert.equal(JSON.parse(text).stale_reason, null);
+  assert.ok(!text.includes('Synthetic'));
+});
