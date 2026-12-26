@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AuthenticationSettings, Place } from '@panda/types';
+import type { ApiKeyRecord, AuthenticationSettings, Place } from '@panda/types';
 
 const mocks = vi.hoisted(() => ({
   role: 'super_user' as 'user' | 'super_user',
@@ -23,6 +23,9 @@ const mocks = vi.hoisted(() => ({
     getBackupOverview: vi.fn(),
     getExternalConnections: vi.fn(),
     updateExternalConnection: vi.fn(),
+    listApiKeys: vi.fn(),
+    createApiKey: vi.fn(),
+    revokeApiKey: vi.fn(),
   },
   logout: vi.fn(),
   navigate: vi.fn(),
@@ -75,6 +78,7 @@ import { rSignInRules, rSignInState } from '../../features/settings/RSignInCard'
 import { rParseRate, rPlaceRate, rRatePlaces, rRateUpdateBody } from '../../features/settings/RRatesCard';
 import { rBackupSummary } from '../../features/settings/RBackupsCard';
 import { rBackfillLine, rRivianCardState } from '../../features/settings/RRivianCard';
+import { rActiveApiKeys, rApiKeyLine } from '../../features/settings/RApiAccessCard';
 
 const place = (overrides: Partial<Place>): Place => ({
   id: 'p-home', name: 'Home', latitude: 47.6, longitude: -122.3, radius_m: 120, is_home: true, is_work: false,
@@ -124,6 +128,7 @@ beforeEach(() => {
       { id: 'nominatim', name: 'Place & address lookup', purpose: 'Street names for trips and charges.', enabled: false, mode: 'disabled', last_error: null },
     ],
   });
+  mocks.api.listApiKeys.mockResolvedValue([]);
   mocks.api.updateExternalConnection.mockResolvedValue({
     can_manage: true,
     connections: [
@@ -137,11 +142,11 @@ describe('Settings page', () => {
   it('shows the R cards including Maps & connected services, with the page title', async () => {
     renderSettings();
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
-    for (const name of ['Appearance', 'Account', 'Sign-in methods', 'Rivian account', 'Maps & connected services', 'Charging rates']) {
+    for (const name of ['Appearance', 'Account', 'Sign-in methods', 'Rivian account', 'Maps & connected services', 'Charging rates', 'API access']) {
       expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
     }
     expect(screen.getByRole('region', { name: 'Backups' })).toBeInTheDocument();
-    for (const removed of [/units/i, /api access/i, /dashboards/i, /external/i, /places/i, /jobs/i, /raw telemetry/i]) {
+    for (const removed of [/units/i, /dashboards/i, /external/i, /places/i, /jobs/i, /raw telemetry/i]) {
       expect(screen.queryByRole('heading', { name: removed })).not.toBeInTheDocument();
     }
     const mapSwitch = await screen.findByRole('switch', { name: 'Map basemap' });
@@ -310,6 +315,7 @@ describe('Settings rules', () => {
     expect(rSettingsSection('vehicles')).toBe('rivian');
     expect(rSettingsSection('places')).toBe('rates');
     expect(rSettingsSection('backup')).toBe('backups');
+    expect(rSettingsSection('api')).toBe('api');
     expect(rSettingsSection('units')).toBeUndefined();
   });
   it('reads, parses and writes rates', () => {
@@ -333,5 +339,50 @@ describe('Settings rules', () => {
     expect(rRivianCardState({ kind: 'offline', since: null }, false)).toBe('connected');
     expect(rRivianCardState({ kind: 'rivian', since: null, reason: 'feed' }, false)).toBe('feed');
     expect(rRivianCardState({ kind: 'rivian', since: null, reason: 'credentials' }, false)).toBe('reconnect');
+  });
+});
+
+const apiKey = (overrides: Partial<ApiKeyRecord> = {}): ApiKeyRecord => ({
+  id: 'k1', vehicle_id: 'v1', name: 'Claude', access_level: 'read', access_level_state: 'supported',
+  created_at: '2026-12-26T10:00:00Z', last_used_at: null, expires_at: '2099-03-26T10:00:00Z', revoked_at: null, ...overrides,
+});
+
+describe('API access card', () => {
+  it('lists only active read keys for the selected vehicle', () => {
+    const now = Date.parse('2026-12-26T12:00:00Z');
+    const keys = [
+      apiKey(),
+      apiKey({ id: 'revoked', revoked_at: '2026-12-26T11:00:00Z' }),
+      apiKey({ id: 'expired', expires_at: '2026-12-01T00:00:00Z' }),
+      apiKey({ id: 'other-car', vehicle_id: 'v2' }),
+      apiKey({ id: 'legacy', access_level: 'admin' }),
+    ];
+    expect(rActiveApiKeys(keys, 'v1', now).map(key => key.id)).toEqual(['k1']);
+    expect(rApiKeyLine(apiKey(), now)).toMatch(/^Created .* · not used yet · expires /);
+  });
+
+  it('creates a read key for the selected vehicle and shows it once until Done', async () => {
+    mocks.api.createApiKey.mockResolvedValue({ key: 'panda_synthetic_secret_value_123456', record: apiKey() });
+    renderSettings('api');
+    const card = screen.getByRole('region', { name: 'API access' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Create read key' }));
+    await waitFor(() => expect(mocks.api.createApiKey).toHaveBeenCalledWith({ vehicle_id: 'v1', name: 'Claude' }));
+    const field = await within(card).findByRole('textbox', { name: 'New read key' });
+    expect(field).toHaveValue('panda_synthetic_secret_value_123456');
+    expect(within(card).getByText(/won.t be shown again/)).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole('button', { name: 'Done' }));
+    expect(within(card).queryByRole('textbox', { name: 'New read key' })).not.toBeInTheDocument();
+    expect(card.textContent).not.toContain('panda_synthetic_secret_value_123456');
+  });
+
+  it('asks before revoking a key', async () => {
+    mocks.api.listApiKeys.mockResolvedValue([apiKey()]);
+    mocks.api.revokeApiKey.mockResolvedValue(undefined);
+    renderSettings('api');
+    const card = screen.getByRole('region', { name: 'API access' });
+    fireEvent.click(await within(card).findByRole('button', { name: 'Revoke' }));
+    expect(mocks.api.revokeApiKey).not.toHaveBeenCalled();
+    fireEvent.click(within(card).getByRole('button', { name: 'Revoke Claude' }));
+    await waitFor(() => expect(mocks.api.revokeApiKey).toHaveBeenCalledWith('k1'));
   });
 });

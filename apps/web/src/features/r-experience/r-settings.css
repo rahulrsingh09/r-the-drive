@@ -14,6 +14,9 @@
 .r-tablelink-next { margin-left: 16px; }
 .r-select-all { user-select: all; overflow-wrap: anywhere; }
 .r-backups-manage { margin-top: 12px; }
+.r-api-keys { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.r-api-keys li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.r-api-keys .r-trow-sub { flex: 1 1 100%; }
 .r-trow > div:first-child { min-width: 0; }
 .r-trow-theme { padding: 12px 0; gap: 10px; }
 .r-seg-inline {

@@ -8,7 +8,7 @@ export const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
   validateSearch: z.object({
-    // Old section names (units, places, api, ...) still parse; they open the card that replaced them, or the top.
+    // Old section names (units, places, ...) still parse; they open the card that replaced them, or the top.
     section: z.string().optional().catch(undefined),
     oidc: z.enum(['linked']).optional().catch(undefined),
     password: z.enum(['set']).optional().catch(undefined),

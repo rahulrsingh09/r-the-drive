@@ -9,10 +9,11 @@ import { RRivianCard } from './RRivianCard';
 import { RExternalCard } from './RExternalCard';
 import { RRatesCard } from './RRatesCard';
 import { RBackupsCard } from './RBackupsCard';
+import { RApiAccessCard } from './RApiAccessCard';
 import '../r-experience/r-settings.css';
 
 /** Settings sections: a short list, and each row opens its card. Old `?section=` values open the section that replaced them. */
-export const R_SETTINGS_SECTIONS = ['appearance', 'account', 'sign-in', 'rivian', 'maps', 'rates', 'backups'] as const;
+export const R_SETTINGS_SECTIONS = ['appearance', 'account', 'sign-in', 'rivian', 'maps', 'rates', 'api', 'backups'] as const;
 export type RSettingsSection = typeof R_SETTINGS_SECTIONS[number];
 
 const SECTIONS: Array<{ key: RSettingsSection; title: string; sub: string; card: React.ComponentType }> = [
@@ -22,6 +23,7 @@ const SECTIONS: Array<{ key: RSettingsSection; title: string; sub: string; card:
   { key: 'account', title: 'Account', sub: 'Password and sign out', card: RAccountCard },
   { key: 'sign-in', title: 'Sign-in methods', sub: 'Password or single sign-on', card: RSignInCard },
   { key: 'maps', title: 'Maps & connected services', sub: 'Map background and address lookup', card: RExternalCard },
+  { key: 'api', title: 'API access', sub: 'Read-only keys for integrations', card: RApiAccessCard },
   { key: 'backups', title: 'Backups', sub: 'Copies of your data', card: RBackupsCard },
 ];
 
