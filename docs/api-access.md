@@ -207,6 +207,71 @@ Invoke-RestMethod -Method Post -Headers $headers -ContentType 'application/json'
   -Body $body -Uri "$baseUrl/v1/metrics/batch"
 ```
 
+## Read-only MCP server for Claude and other assistants
+
+`apps/private-gateway/src/mcp-worker.mjs` is a separate Cloudflare Worker that
+exposes a small, read-only [Model Context Protocol](https://modelcontextprotocol.io)
+endpoint at `/mcp` for one vehicle. It is built with the gateway package
+(`pnpm --filter @panda/private-gateway build` emits `dist/mcp-worker.mjs`) and
+configured from `apps/private-gateway/wrangler.mcp.example.json`. Copy it to
+`wrangler.mcp.json`, which is git-ignored, before filling in real values.
+
+Its tools each map to one `GET` on the integration read surface above: vehicle
+status, live charging session, charging schedule, departure schedules, health,
+software update details, mileage, recent charging sessions and recent trips.
+It has no commands or writes.
+
+### What leaves the Worker
+
+The integration API returns more than an assistant needs, including live GPS
+position, trip coordinates and addresses, saved place names, charger
+locations, the VIN and vehicle name, and lock, closure and alarm state. The
+Worker never passes upstream responses through. It rebuilds every reply from
+an explicit per-tool field allowlist (`TOOLS[...].fields`), and nested
+schedule settings are also scrubbed of any location, name, identifier, lock or
+closure key. So no location, address, place name, VIN, vehicle name, record
+ID, tag, or lock, closure or alarm state is ever returned. Charging sessions
+come back without location or a home flag, and trips without start or end
+points. `test/mcp-worker.test.mjs` fails if any of those fields or values
+appear in any tool's reply.
+
+### Staying inside the free tiers
+
+- **Sign-in before the Worker runs:** protect the Worker itself with Cloudflare
+  Access (a self-hosted application whose destination is the Worker), with an
+  email allowlist and **Managed OAuth** turned on. Access checks every request
+  before the Worker runs, so unauthenticated traffic never counts as a Worker
+  request. The Worker also re-verifies the RS256 Access assertion, the
+  application audience and `ALLOWED_EMAILS`.
+- **workers.dev address:** turn it off if the account has a zone, and serve the
+  Worker from an Access-protected route or Custom Domain. An account without a
+  zone has no other address, so keep `workers_dev` on there; Access on the
+  Worker covers it. `preview_urls` is off either way.
+- **Usage caps:** each isolate refuses more than `CALLS_PER_MINUTE` (10) tool
+  calls a minute and `CALLS_PER_DAY` (300) a UTC day, before any upstream call.
+  A refused call returns a "usage limit" tool error.
+- **Bounded work per call:** at most two upstream `GET`s per tool call (the
+  vehicle ID is cached for an hour), replies capped at 256 KB upstream and 120
+  list items, and windows capped at 90 days and 25 items. This keeps each
+  request far below the Free plan's 50 subrequests and 10 ms CPU.
+- **No paid features:** the Worker uses no KV, Durable Objects, D1, R2, Queues,
+  Workflows, AI, cron triggers or service bindings, and logs are off. A test
+  checks the example config for these.
+- **Northflank:** the Worker only sends read requests to the existing app. It
+  never calls the Northflank API, changes the plan, adds resources or scales
+  the service.
+- **Backstop:** on the Workers Free plan, Cloudflare stops serving Workers with
+  error 1027 above 100,000 requests a day and doesn't bill. That quota is shared
+  with the private gateway Worker, which is why the caps above sit far below it.
+
+### Secrets
+
+Store `PANDA_API_KEY` (a read key from **Settings > API Access**) and
+`GATEWAY_TOKEN` (the same value as the origin's `PANDA_GATEWAY_TOKEN`) only as
+Worker secrets, for example with `wrangler secret put`. Never commit them. The
+Worker sends them only to `UPSTREAM_ORIGIN`, never returns or logs them, and
+replies `503` until both are set. Rotate the read key before its 90-day expiry.
+
 ## Prometheus is separate
 
 The REST integration API is for structured and historical vehicle data. A

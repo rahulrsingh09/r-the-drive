@@ -17,6 +17,7 @@ review of authentication, persistence or restore changes.
 | `apps/api/src/private_deployment/history_backup.rs`            | Encrypt and mirror scheduled recovery packages to bounded Cloudflare storage            | After local backup cataloging, before retention cleanup                          |
 | `apps/api/src/db/private_catalog.rs`                           | Preserve the deployed migration ledger while admitting upstream SQL                     | Shared `db::migrations::MIGRATOR` for startup, tests, backup and restore         |
 | `apps/private-gateway`                                         | Access verification and bounded free map proxy                                          | Cloudflare Worker in front of the origin                                         |
+| `apps/private-gateway/src/mcp-worker.mjs` | Read-only MCP tools for one vehicle, field-allowlisted and usage-capped | Separate Cloudflare Worker behind its own Access application |
 | `compose/nginx/security-headers.conf` and origin-gate renderer | Browser policy and mandatory gateway secret                                             | Shared nginx includes and server gate                                            |
 
 These are compiled boundaries, not dynamically loaded plugins. A configuration

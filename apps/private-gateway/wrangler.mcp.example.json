@@ -1,0 +1,16 @@
+{
+  "name": "r2-mcp",
+  "main": "dist/mcp-worker.mjs",
+  "compatibility_date": "2026-10-06",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "vars": {
+    "UPSTREAM_ORIGIN": "https://YOUR-PRIVATE-ORIGIN.code.run",
+    "ACCESS_ISSUER": "https://YOUR-TEAM.cloudflareaccess.com",
+    "ACCESS_AUDIENCE": "YOUR_MCP_ACCESS_APPLICATION_AUDIENCE",
+    "ALLOWED_EMAILS": "you@example.com"
+  }
+}
