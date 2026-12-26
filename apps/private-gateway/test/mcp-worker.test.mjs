@@ -171,16 +171,52 @@ function leakyRoute(url) {
   return Response.json(url.pathname.endsWith('/departure-schedules') || url.pathname === '/v1/battery/mileage' ? [body, body] : body);
 }
 
-test('no location, address, place, VIN, name or lock state leaves the Worker for any tool', async () => {
+// Location fields the owner chose to share, and the only tool allowed to return each group.
+const LOCATION_BY_TOOL = {
+  get_vehicle_status: ['latitude', 'longitude', 'location_ts'],
+  get_recent_charging_sessions: ['location_name', 'location_lat', 'location_lng', 'is_home'],
+  get_recent_trips: ['start_place', 'end_place', 'start_address', 'end_address', 'start_lat', 'start_lng', 'end_lat', 'end_lng'],
+};
+const SHARED_LOCATION = new Set(Object.values(LOCATION_BY_TOOL).flat());
+const NEVER_STRINGS = ['Palo Alto', '7FCTGAAL0NN000001', 'My R2', 'Commute', 'chg-1', 'frunk', 'rs-1', '99999999-2222'];
+
+test('VIN, name, lock state, speed, heading and IDs never leave the Worker; location only where shared', async () => {
   const auth = await token();
   for (const name of Object.keys(TOOLS)) {
     const { worker } = harness(leakyRoute);
     const body = await (await rpc(worker, { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name } }, auth)).json();
     assert.equal(body.result.isError, false, name);
     const text = body.result.content.map(c => c.text).join('\n');
-    for (const key of Object.keys(SENSITIVE)) assert.ok(!text.includes(`"${key}"`), `${name} leaked ${key}`);
-    for (const value of SENSITIVE_STRINGS) assert.ok(!text.includes(value), `${name} leaked ${value}`);
+    const allowed = new Set(LOCATION_BY_TOOL[name] ?? []);
+    for (const key of Object.keys(SENSITIVE)) {
+      if (allowed.has(key)) continue;
+      assert.ok(!text.includes(`"${key}"`), `${name} leaked ${key}`);
+    }
+    for (const value of NEVER_STRINGS) assert.ok(!text.includes(value), `${name} leaked ${value}`);
+    if (allowed.size === 0) {
+      for (const value of SENSITIVE_STRINGS) assert.ok(!text.includes(value), `${name} leaked ${value}`);
+    }
   }
+});
+
+test('shared location comes through for the car, trips and charging sessions', async () => {
+  const auth = await token();
+  const { worker } = harness(leakyRoute);
+  const call = async (name) => JSON.parse((await (await rpc(worker, { jsonrpc: '2.0', id: 15, method: 'tools/call', params: { name } }, auth)).json()).result.content[0].text);
+  const status = await call('get_vehicle_status');
+  assert.equal(status.latitude, 37.7749);
+  assert.equal(status.longitude, -122.4194);
+  assert.equal(status.heading_deg, undefined);
+  assert.equal(status.speed_mph, undefined);
+  const trip = (await call('get_recent_trips')).items[0];
+  assert.equal(trip.start_place, 'Home');
+  assert.equal(trip.end_address, '2 Market St');
+  assert.equal(trip.end_lat, 37.8);
+  const session = (await call('get_recent_charging_sessions')).items[0];
+  assert.equal(session.location_name, 'Home');
+  assert.equal(session.is_home, true);
+  assert.equal(session.source_location_lat, undefined);
+  assert.ok(SHARED_LOCATION.has('location_lat'));
 });
 
 test('allowlisted fields still come through', async () => {

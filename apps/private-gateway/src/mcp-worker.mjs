@@ -7,8 +7,10 @@
 //   origin gateway token (GATEWAY_TOKEN). Both are Worker secrets set by the owner; neither is ever
 //   logged, echoed in a response or forwarded anywhere but the configured upstream origin.
 // - Only GET requests to a fixed allowlist of vehicle read paths are possible, and every reply is
-//   rebuilt from an explicit per-tool field allowlist. No location, address, place name, VIN,
-//   vehicle name, lock, closure or alarm state ever leaves the Worker. There are no commands.
+//   rebuilt from an explicit per-tool field allowlist. The owner chose to include location: the
+//   car's current position, trip start and end places, and charging locations. The VIN, vehicle
+//   name, lock, closure and alarm state, speed, heading and record IDs never leave the Worker.
+//   There are no commands.
 // - Usage guards keep it far below the Workers Free plan (100,000 requests/day, 10 ms CPU,
 //   50 subrequests): Access rejects unauthenticated traffic before the Worker runs, each isolate
 //   refuses more than CALLS_PER_MINUTE tool calls a minute and CALLS_PER_DAY a UTC day, and every
@@ -117,14 +119,15 @@ export const TOOLS = {
     summarize: rivianConnection,
   },
   get_vehicle_status: {
-    description: 'Current state of the car: battery level, estimated range, charge limit, odometer, charging and plug state, tire pressures and warning states. Each reading has a _ts time; the odometer only changes after a drive. tire_pressure_status "invalid_sensor" means Rivian marks the tire readings as not valid, so treat the psi values as unverified.',
+    description: 'Current state of the car: battery level, estimated range, charge limit, odometer, charging and plug state, tire pressures, warning states and where the car is (latitude, longitude, location_ts). Each reading has a _ts time; the odometer only changes after a drive. tire_pressure_status "invalid_sensor" means Rivian marks the tire readings as not valid, so treat the psi values as unverified.',
     inputSchema: NONE, path: v => `/v1/vehicles/${v}/status`,
     fields: ['is_online', 'last_updated', 'battery_level', 'battery_level_ts', 'range_miles', 'range_miles_ts',
       'battery_capacity_kwh', 'battery_limit', 'power_state', 'charger_state', 'charger_status',
       'time_to_end_of_charge_min', 'charge_port_open', 'charger_derate_active', 'odometer_miles',
       'odometer_miles_ts', 'outside_temp_c', ...TIRES, 'tire_pressure_status', 'twelve_volt_health',
       'hv_thermal_event', 'ota_current_version', 'ota_available_version', 'ota_status',
-      'software_update_status', 'wiper_fluid_low', 'brake_fluid_low', 'service_mode', 'telemetry_stale'],
+      'software_update_status', 'wiper_fluid_low', 'brake_fluid_low', 'service_mode', 'telemetry_stale',
+      'latitude', 'longitude', 'location_ts'],
   },
   get_live_charging_session: {
     description: 'The charging session in progress, if any: power, rate, energy added, time remaining and price.',
@@ -171,20 +174,22 @@ export const TOOLS = {
     fields: { list: ['ts', 'odometer_mi', 'usable_kwh', 'range_mi', 'projected_max_range_mi', 'degradation_pct'] },
   },
   get_recent_charging_sessions: {
-    description: 'Recent charging sessions: when, energy added, start and end charge, charger type, network and cost (no locations).',
+    description: 'Recent charging sessions: when and where (location name, coordinates, whether at home), energy added, start and end charge, charger type, network and cost.',
     inputSchema: { type: 'object', properties: { days: DAYS, limit: LIMIT }, additionalProperties: false },
     path: (v, a) => `/v1/charging?${range(v, a, true)}`,
     fields: { page: ['started_at', 'ended_at', 'session_day_local', 'charger_type', 'kwh_added', 'soc_start',
       'soc_end', 'max_charge_rate_kw', 'duration_minutes', 'cost_usd', 'currency_code', 'is_free_session',
-      'is_rivian_network', 'is_public', 'network_vendor', 'range_added_km'] },
+      'is_rivian_network', 'is_public', 'network_vendor', 'range_added_km',
+      'location_name', 'location_lat', 'location_lng', 'is_home'] },
   },
   get_recent_trips: {
-    description: 'Recent drives: when, distance, duration, energy efficiency and charge used (no places or routes).',
+    description: 'Recent drives: when, where from and to (place, address and coordinates), distance, duration, energy efficiency and charge used. Routes are not included.',
     inputSchema: { type: 'object', properties: { days: DAYS, limit: LIMIT }, additionalProperties: false },
     path: (v, a) => `/v1/trips?${range(v, a, true)}`,
     fields: { page: ['started_at', 'ended_at', 'duration_seconds', 'distance_miles', 'efficiency_wh_per_mile',
       'soc_start', 'soc_end', 'start_odometer_mi', 'end_odometer_mi', 'elevation_gain_m', 'elevation_loss_m',
-      'drive_mode', 'outside_temp_c'] },
+      'drive_mode', 'outside_temp_c', 'start_place', 'end_place', 'start_address', 'end_address',
+      'start_lat', 'start_lng', 'end_lat', 'end_lng'] },
   },
 };
 

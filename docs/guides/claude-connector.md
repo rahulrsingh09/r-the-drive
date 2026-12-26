@@ -34,8 +34,9 @@ Claude ──OAuth──> Cloudflare Access (your email only)
 
 - **Cloudflare Access** signs you in once and lets only your email through.
 - **The MCP Worker** checks that sign-in again, calls R:The Drive with a
-  read-only key, and passes back only allowlisted fields. No location,
-  address, place name, VIN, vehicle name, or lock, closure or alarm state ever
+  read-only key, and passes back only allowlisted fields. That includes the
+  car's position and trip and charging places. No VIN, vehicle name, speed,
+  heading, route, or lock, closure or alarm state ever
   leaves it.
 
 ## What you need
@@ -58,7 +59,7 @@ Claude ──OAuth──> Cloudflare Access (your email only)
    browser blocks copying, tap the key to select all of it and copy it yourself.
    Keep it on your clipboard for step 4 only.
 
-Keys are read-only, work for one vehicle, and expire after 90 days. The same
+Keys are read-only, work for one vehicle, and expire after one year. The same
 card lists your active keys, when each was last used and when it expires.
 **Revoke** stops a key at once.
 
@@ -141,9 +142,10 @@ visible makes it easy to check.
 
 - **Claude's sign-in** lasts as long as the grant session duration (one year
   above), then Claude asks you to sign in again.
-- **The read key** lasts 90 days. Before it ends, make a new key in
+- **The read key** lasts one year. Before it ends, make a new key in
   **Settings, API access**, update `PANDA_API_KEY`, and revoke the old key.
-  A key made [through the API](../api-access.md) can last up to 365 days.
+  Doing it on the same day you renew Claude's sign-in keeps it to one yearly
+  chore. Keys made before this change keep their 90-day expiry.
 - **The Rivian sign-in** inside R:The Drive needs renewing from time to time.
   `get_connection_status` shows the renewal date. When it needs attention,
   every tool's reply also carries a `rivian_connection` notice. Fix it in

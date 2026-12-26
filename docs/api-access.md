@@ -13,7 +13,7 @@ store it in the integration's secret store rather than in a dashboard or source
 file.
 
 New keys expire after 90 days by default. Creation accepts `expires_in_days`
-from 1 through 365. Rotating a supported read key creates a new 90-day key and
+from 1 through 365, and keys made in **Settings > API access** use 365 days. Rotating a supported read key creates a new 90-day key and
 shortens the old key to a 24-hour overlap; replace the secret in the consuming
 integration before that overlap ends. Creation and rotation return the new
 secret once only.
@@ -251,11 +251,13 @@ locations, the VIN and vehicle name, and lock, closure and alarm state. The
 Worker never passes upstream responses through. It rebuilds every reply from
 an explicit per-tool field allowlist (`TOOLS[...].fields`), and nested
 schedule settings are also scrubbed of any location, name, identifier, lock or
-closure key. So no location, address, place name, VIN, vehicle name, record
-ID, tag, or lock, closure or alarm state is ever returned. Charging sessions
-come back without location or a home flag, and trips without start or end
-points. `test/mcp-worker.test.mjs` fails if any of those fields or values
-appear in any tool's reply.
+closure key. Because only the owner can sign in, location is included where
+it answers a question: the car's current `latitude`, `longitude` and
+`location_ts` in vehicle status, trip start and end places, addresses and
+coordinates, and charging session location name, coordinates and home flag.
+No VIN, vehicle name, record ID, tag, speed, heading, altitude, route, or
+lock, closure or alarm state is ever returned. `test/mcp-worker.test.mjs`
+fails if any of those appear, or if location shows up in any other tool.
 
 ### Staying inside the free tiers
 
@@ -293,7 +295,7 @@ Store `PANDA_API_KEY` (a read key from **Settings > API Access**) and
 `GATEWAY_TOKEN` (the same value as the origin's `PANDA_GATEWAY_TOKEN`) only as
 Worker secrets, for example with `wrangler secret put`. Never commit them. The
 Worker sends them only to `UPSTREAM_ORIGIN`, never returns or logs them, and
-replies `503` until both are set. Rotate the read key before its 90-day expiry.
+replies `503` until both are set. Replace the read key before it expires (one year for keys made in Settings).
 
 ## Prometheus is separate
 

@@ -12,6 +12,9 @@ export function rActiveApiKeys(keys: ApiKeyRecord[] | undefined, vehicleId: stri
     && key.access_level === 'read');
 }
 
+/** Keys made here last a year, the longest the API allows, so integrations rarely need a new one. */
+export const R_API_KEY_DAYS = 365;
+
 /** One line under a key: when it was made, last used and when it expires. */
 export function rApiKeyLine(key: ApiKeyRecord, now = Date.now()): string {
   const parts = [`Created ${rWhen(key.created_at, now) ?? 'recently'}`];
@@ -55,7 +58,7 @@ export function RApiAccessCard() {
   const keyField = React.useRef<HTMLInputElement>(null);
 
   const create = useMutation({
-    mutationFn: (keyName: string) => api.createApiKey({ vehicle_id: vehicleId as string, name: keyName }),
+    mutationFn: (keyName: string) => api.createApiKey({ vehicle_id: vehicleId as string, name: keyName, expires_in_days: R_API_KEY_DAYS }),
     onSuccess: (result) => {
       setSecret({ key: result.key, name: result.record.name });
       setCopied(false);
@@ -93,7 +96,7 @@ export function RApiAccessCard() {
   return (
     <section id="api" className="r-card r-pad r-rise" style={{ '--i': 5 } as React.CSSProperties} aria-labelledby="settings-api-title">
       <div className="r-ctitle"><h2 id="settings-api-title">API access</h2><span className="r-muted">read-only keys</span></div>
-      <p className="r-note">A key lets an integration read this car&apos;s data. It can&apos;t change anything or send commands. Keys expire after 90 days.</p>
+      <p className="r-note">A key lets an integration read this car&apos;s data. It can&apos;t change anything or send commands. Keys expire after one year.</p>
 
       {secret ? (
         <div className="r-setform" role="group" aria-label="New key">
