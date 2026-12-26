@@ -4,13 +4,18 @@
   display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
   margin: 0 calc(var(--r-gutter, 16px) * -1);
   padding: calc(14px + env(safe-area-inset-top, 0px)) var(--r-gutter, 16px) 12px;
-  background: color-mix(in srgb, var(--rm-bg-page) 80%, transparent);
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  transition: background .18s ease, border-color .18s ease;
+}
+.r-app[data-scrolled="true"] .r-car-heading {
+  background: color-mix(in srgb, var(--rm-bg-page) 78%, transparent);
   backdrop-filter: blur(22px) saturate(1.45); -webkit-backdrop-filter: blur(22px) saturate(1.45);
-  border-bottom: 1px solid color-mix(in srgb, var(--rm-border-default) 75%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--rm-border-default) 70%, transparent);
 }
 .r-car-heading-text { min-width: 0; }
 .r-car-heading p { margin-top: 4px; }
-@media (min-width: 960px) { .r-car-heading { padding-top: 22px; padding-bottom: 14px; } }
+@media (min-width: 960px) { .r-car-heading { padding-top: 22px; padding-bottom: 14px; border-radius: 0 0 18px 18px; } }
 .r-car { display: grid; gap: 16px; min-width: 0; }
 .r-car-grid { display: grid; gap: 4px; min-width: 0; }
 .r-car-column { display: grid; gap: 4px; align-content: start; min-width: 0; }
