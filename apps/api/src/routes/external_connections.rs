@@ -1032,8 +1032,17 @@ async fn proxy_maptiler_resource(
     }
     match fetch_maptiler(&state, &resource, &api_key).await {
         Ok(reply) => {
-            reply.store(&state, &cache_key).await;
-            connections::record_success(&state.pool, connections::BASEMAP).await;
+            let store_state = state.clone();
+            let store_key = cache_key.clone();
+            let store_reply = CachedBasemap {
+                bytes: reply.bytes.clone(),
+                content_type: reply.content_type.clone(),
+                max_age: reply.max_age,
+            };
+            tokio::spawn(async move {
+                store_reply.store(&store_state, &store_key).await;
+                connections::record_success(&store_state.pool, connections::BASEMAP).await;
+            });
             reply.respond()
         }
         Err(failure) => {
@@ -1042,7 +1051,11 @@ async fn proxy_maptiler_resource(
                 Some(code) => format!("MapTiler HTTP {code}"),
                 None => format!("MapTiler {class}"),
             };
-            connections::record_failure(&state.pool, connections::BASEMAP, &summary).await;
+            let fail_pool = state.pool.clone();
+            let fail_summary = summary.clone();
+            tokio::spawn(async move {
+                connections::record_failure(&fail_pool, connections::BASEMAP, &fail_summary).await;
+            });
             tracing::warn!(
                 event = "maptiler.proxy_failed",
                 provider = "maptiler",
@@ -1914,7 +1927,10 @@ async fn fetch_maptiler(
         )
     })?;
     endpoint.query_pairs_mut().append_pair("key", api_key);
-    connections::record_attempt(&state.pool, connections::BASEMAP).await;
+    let attempt_pool = state.pool.clone();
+    tokio::spawn(async move {
+        connections::record_attempt(&attempt_pool, connections::BASEMAP).await;
+    });
     let client = outbound_client_for_url(&endpoint, &[])
         .await
         .map_err(|error| OpenMapFailure::Stage("client_setup", error))?;

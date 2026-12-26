@@ -104,7 +104,7 @@ async function mapDescription(response, path) {
   return Response.json(replacement, { headers });
 }
 
-function privateResponse(response, target, config) {
+function privateResponse(response, target, config, cacheableBasemap = false) {
   const headers = new Headers(response.headers);
   const location = headers.get('Location');
   if (location) {
@@ -114,7 +114,7 @@ function privateResponse(response, target, config) {
     for (const component of ['pathname', 'search', 'hash']) rewritten[component] = destination[component];
     headers.set('Location', rewritten.href);
   }
-  headers.set('Cache-Control', 'private, no-store');
+  headers.set('Cache-Control', cacheableBasemap ? 'private, max-age=86400, immutable' : 'private, no-store');
   headers.set('CDN-Cache-Control', 'no-store');
   headers.delete('X-Panda-Edge');
   return new Response(response.body, { headers, status: response.status, statusText: response.statusText });
@@ -147,7 +147,9 @@ export function createGateway({ upstreamFetch = fetch, mapFetch = fetch, keySetF
       try { response = await mapDescription(response, incoming.pathname); }
       catch { return denied(502, 'Map configuration unavailable.'); }
     }
-    try { return privateResponse(response, forwarded.url, config); }
+    const cacheableBasemap = request.method === 'GET' && response.status === 200
+      && /^\/v1\/external\/basemap\/(?:maptiler|openfreemap|raster)\//.test(incoming.pathname);
+    try { return privateResponse(response, forwarded.url, config, cacheableBasemap); }
     catch { return denied(502, 'Unexpected dashboard redirect.'); }
   }
   return { fetch: fetchRequest };

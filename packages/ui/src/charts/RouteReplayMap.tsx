@@ -326,6 +326,8 @@ export function RouteReplayMap({
           bearing: start3D ? -22 : 0,
           maxPitch: 75,
           maxZoom: redacted ? 12 : 18,
+          fadeDuration: 120,
+          maxTileCacheSize: 250,
           transformRequest: (url: string) => basemapRequest(url, tokenRef.current),
         }) as unknown as ReplayMapApi;
         mapRef.current = map;
