@@ -1,7 +1,7 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from '@tanstack/react-router';
-import { ChevronRight, Maximize2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Maximize2, X } from 'lucide-react';
 
 /* ------------------------------------------------------------------ tooltip */
 
@@ -158,7 +158,29 @@ function ChartSheet({ title, render, table, onClose }: { title: string; render: 
 
 /* ------------------------------------------------------------------ cards, legend, table */
 
-export function Card({ title, sub, wide, index = 0, link, children, label }: {
+/** A row that opens its content in place. The content loads only when it is open. `bare` content brings its own card. */
+export function Fold({ title, sub, children, bare, open: controlled, onOpenChange }: {
+  title: string;
+  sub?: string | undefined;
+  children: React.ReactNode;
+  bare?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [own, setOwn] = React.useState(false);
+  const open = controlled ?? own;
+  const toggle = () => { setOwn(!open); onOpenChange?.(!open); };
+  return (
+    <section className={`ri-fold${open ? ' ri-fold-open ri-wide' : ''}`} aria-label={title}>
+      <h3><button type="button" aria-expanded={open} onClick={toggle}>
+        <span>{title}{sub && <small className="ri-muted">{sub}</small>}</span><ChevronDown aria-hidden="true" />
+      </button></h3>
+      {open && (bare ? children : <div className="ri-card ri-pad">{children}</div>)}
+    </section>
+  );
+}
+
+export function Card({ title, sub, wide, index = 0, link, children, label, fold }: {
   title: string;
   sub?: string;
   wide?: boolean;
@@ -166,12 +188,16 @@ export function Card({ title, sub, wide, index = 0, link, children, label }: {
   link?: { to: string; label: string; search?: Record<string, string> | undefined };
   children: React.ReactNode;
   label?: string;
+  /** Shows the card as a closed row under "Look closer". */
+  fold?: boolean;
 }) {
+  const more = link && <MoreLink to={link.to} search={link.search}>{link.label}</MoreLink>;
+  if (fold) return <Fold title={title} sub={sub}>{children}{more}</Fold>;
   return (
     <section className={`ri-card ri-pad ri-rise${wide ? ' ri-wide' : ''}`} style={{ '--i': index } as React.CSSProperties} aria-label={label ?? title}>
       <div className="ri-ctitle"><h2>{title}</h2><span className="ri-muted">{sub}</span></div>
       {children}
-      {link && <MoreLink to={link.to} search={link.search}>{link.label}</MoreLink>}
+      {more}
     </section>
   );
 }
@@ -620,5 +646,39 @@ export function RangeBars({ width: w, big, label, bars, count, limit, startLabel
           height={Math.max(3, Y(bar.lo) - Y(bar.hi))} rx={bw / 2} fill={bar.color} data-tip={bar.tip} />
       ))}
     </svg>
+  );
+}
+
+/* ------------------------------------------------------------------ small charts of the overview cards */
+
+/** Bars without axes. The card says the numbers in words, so the drawing is decorative. */
+export function MiniBars({ bars }: { bars: ReadonlyArray<{ v: number; color: string }> }) {
+  const top = Math.max(...bars.map(b => b.v), 0.0001);
+  return (
+    <span className="ri-mini ri-mini-bars" aria-hidden="true">
+      {bars.map((b, i) => <i key={i} style={{ height: `${b.v > 0 ? Math.max(5, b.v / top * 100) : 2}%`, background: b.v > 0 ? b.color : 'var(--ri-line2)' }} />)}
+    </span>
+  );
+}
+
+/** One line without axes, scaled to its own lowest and highest value. */
+export function MiniLine({ values, color }: { values: readonly number[]; color: string }) {
+  if (values.length < 2) return null;
+  const lo = Math.min(...values); const hi = Math.max(...values); const span = hi - lo || 1;
+  const points = values.map((v, i) => `${(i / (values.length - 1) * 100).toFixed(2)},${(hi === lo ? 20 : 36 - (v - lo) / span * 32).toFixed(2)}`);
+  return (
+    <svg className="ri-mini" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+      <path d={`M${points.join('L')}L100,40L0,40Z`} fill={color} fillOpacity=".14" />
+      <path d={`M${points.join('L')}`} fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+/** A row under "Look closer" that opens another Insights page. */
+export function LookRow({ tab, title, sub }: { tab: string; title: string; sub?: string }) {
+  return (
+    <Link to="/insights/$tab" params={{ tab }} className="ri-lookrow">
+      <span>{title}{sub && <small className="ri-muted">{sub}</small>}</span><ChevronRight aria-hidden="true" />
+    </Link>
   );
 }

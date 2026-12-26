@@ -1,74 +1,9 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import type { TireHistoryResponse, TireTrend, VehicleHealth, VehicleStatus } from '@panda/types';
+import type { TireHistoryResponse, TireTrend } from '@panda/types';
 import { formatNumber, getUnitPreferences } from '@panda/ui/lib/utils';
-import { closures, vehicleHealthRows, type TireReading } from '../health/carModel';
-import { vehicleLockReading } from './vehicleLockReading';
-
-export interface HealthBannerState {
-  ok: boolean;
-  text: string;
-}
-
-const TIRE_LABEL: Record<TireReading['position'], string> = {
-  fl: 'Front left tire',
-  fr: 'Front right tire',
-  rl: 'Rear left tire',
-  rr: 'Rear right tire',
-};
-
-export function healthSummaryBanner(
-  status: VehicleStatus | null | undefined,
-  health: VehicleHealth | null | undefined,
-  tires: readonly TireReading[],
-  tireHistory: TireHistoryResponse | null | undefined,
-  feedIssueTitle?: string | null,
-): HealthBannerState {
-  if (feedIssueTitle) return { ok: false, text: feedIssueTitle };
-
-  const leaking = (['fl', 'fr', 'rl', 'rr'] as const).find((pos) => tireHistory?.summary[pos]?.slow_leak);
-  if (leaking) {
-    const delta = tireHistory?.summary[leaking]?.delta_psi;
-    const deltaText = delta != null ? ` ${delta.toFixed(1)} psi over ${tireHistory?.days ?? 14}d` : '';
-    return { ok: false, text: `${TIRE_LABEL[leaking]}${deltaText} · Check pressure` };
-  }
-
-  const uniformColdDrop = tireHistory?.summary?.uniform_cold_drop ?? false;
-  const lowTire = tires.find((tire) => tire.tone === 'warning' || tire.tone === 'danger');
-  if (lowTire) {
-    if (uniformColdDrop) {
-      return { ok: false, text: 'Cold weather drop · All 4 tires down — top up air' };
-    }
-    return {
-      ok: false,
-      text: `${lowTire.label} tire low${lowTire.psi != null ? ` (${lowTire.psi.toFixed(1)} psi)` : ''}`,
-    };
-  }
-
-  const closureWarn = closures(status, health, vehicleLockReading(status)).find((item) => item.state === 'warn');
-  if (closureWarn) {
-    return { ok: false, text: `${closureWarn.label} ${closureWarn.value.toLowerCase()}` };
-  }
-
-  const healthWarn = vehicleHealthRows(status, health, [...tires]).find(
-    (row) => row.state === 'warn' && row.key !== 'derate' && row.key !== 'service-mode' && row.key !== 'software',
-  );
-  if (healthWarn) {
-    return { ok: false, text: `${healthWarn.label}: ${healthWarn.value}` };
-  }
-
-  if (uniformColdDrop) {
-    const deltas = (['fl', 'fr', 'rl', 'rr'] as const)
-      .map((pos) => tireHistory?.summary[pos]?.delta_psi)
-      .filter((d): d is number => d != null && Number.isFinite(d));
-    const avg = deltas.length ? deltas.reduce((acc, v) => acc + v, 0) / deltas.length : null;
-    const dropLabel = avg != null ? ` (${avg.toFixed(1)} psi)` : '';
-    return { ok: true, text: `All systems healthy · Cold weather tire drop${dropLabel}` };
-  }
-
-  return { ok: true, text: 'All systems healthy' };
-}
+import type { TireReading } from '../health/carModel';
 
 function formatPressure(psi: number, kpa: boolean) {
   return kpa ? `${formatNumber(psi * 6.894757293168361, 0)} kPa` : `${formatNumber(psi, 1)} psi`;

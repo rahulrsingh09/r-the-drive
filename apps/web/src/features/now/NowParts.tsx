@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from '@tanstack/react-router';
-import { CircleDot, RefreshCw, Thermometer, Zap } from 'lucide-react';
+import { Check, CircleDot, RefreshCw, Thermometer, TriangleAlert, Zap } from 'lucide-react';
 import type { ChargeSession, Place, TrackPoint, Trip, VehicleStatus } from '@panda/types';
 import { formatAppDate, formatAppTime } from '@panda/ui/lib/dateTime';
 import { useEfficiencyUnit } from '../r-experience/efficiencyUnit';
@@ -15,6 +15,7 @@ import {
   chargeCategory, chargeTitle, costText, durationText, isShortTrip, lockWord, n0, n1, n2, routePoints, shortDay,
   tireRange, tireText, tripTitle, usd, type ChargeCategory, type MonthSummary, type WeekSummary,
 } from './nowModel';
+import type { CarVerdict } from '../health/carVerdict';
 import { useArrived, useCountUp } from './useNowMotion';
 
 export const CATEGORY_COLOR: Record<ChargeCategory, string> = {
@@ -223,6 +224,17 @@ export function BatteryCard({ battery, limit, rangeMi, animate, studio = false, 
       </div>
     )}
   </section>;
+}
+
+/** The whole car in one sentence. Opens the Car page, which starts with the same words. */
+export function NowVerdict({ verdict }: { verdict: CarVerdict }) {
+  if (verdict.state === 'none') return null;
+  const ok = verdict.state === 'ok';
+  const Icon = ok ? Check : TriangleAlert;
+  return <Link className="now-verdict now-rise" data-state={verdict.state} style={{ '--i': 2 } as React.CSSProperties} to="/vehicle-health">
+    <Icon aria-hidden="true" />
+    <span><strong>{ok ? 'All good.' : `${verdict.title}.`}</strong> {ok ? 'Nothing needs you.' : verdict.detail}</span>
+  </Link>;
 }
 
 /** Doors, tires and cabin. Each opens the Car page. */

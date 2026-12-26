@@ -116,39 +116,54 @@ describe('R vehicle health', () => {
       daily_samples: [{ day: '2026-11-06', samples: 1200 }, { day: '2026-11-07', samples: 90 }, { day: '2026-11-08', samples: 1300 }] }, isError: false };
   });
 
+  const check = (key: string) => document.querySelector<HTMLElement>(`[data-check="${key}"]`)!;
   const row = (label: string) => screen.getByText(label, { selector: '.r-car-hrow span' }).closest('li')!;
 
-  it('shows the car turn, spec grid, tires and closures', () => {
+  it('opens with the verdict, the car, two numbers and four checks', () => {
     render(<RVehicleHealth />);
     expect(screen.getByRole('heading', { level: 1, name: 'Car' })).toBeInTheDocument();
     expect(screen.getByText('R2 Performance · Catalina Cove · 21" Tungsten wheels')).toBeInTheDocument();
     expect(screen.getByRole('slider', { name: /Turn the car/ })).toBeInTheDocument();
     expect(screen.getByText('Odometer').nextSibling).toHaveTextContent('1,611 mi');
-    expect(screen.getByText('Charge limit').nextSibling).toHaveTextContent('70%');
+    const verdict = document.querySelector('.r-car-verdict')!;
+    expect(verdict).toHaveTextContent('All goodEverything the car reports looks fine.');
+    expect(['tires', 'doors', 'software', 'connection'].map(key => check(key).querySelector('summary')?.textContent)).toEqual([
+      'Tires40.6 to 41.0 psi', 'Doors and windowsLocked, nothing open', 'Software2026.36.42, up to date',
+      expect.stringMatching(/^ConnectionLast heard from /),
+    ]);
+    expect([...document.querySelectorAll('.r-fold > details')].filter(item => item.hasAttribute('open'))).toHaveLength(0);
     expect(screen.getByText('Battery health').nextSibling).toHaveTextContent('99.8%');
     const tires = screen.getByRole('region', { name: 'Tires' });
     expect(within(tires).getByRole('button', { name: /Front right tire 41\.0 psi/i })).toBeInTheDocument();
     expect(tires.querySelectorAll('.r-tire-pin[data-tone="success"]')).toHaveLength(4);
-    const closures = screen.getByRole('region', { name: 'Closures' });
-    expect(within(closures).getByText('Doors').parentElement).toHaveTextContent('Locked');
-    expect(within(closures).getByText('Windows').parentElement).toHaveTextContent('Not reported');
+    expect(within(check('doors')).getByText('Doors').closest('li')).toHaveTextContent('Locked');
     expect(screen.queryByText('Possible missed drive')).not.toBeInTheDocument();
   });
 
-  it('lists vehicle health with Not reported for missing fields', () => {
+  it('lists the other readings, and what the car does not report on its own', () => {
     render(<RVehicleHealth />);
-    const list = screen.getByRole('region', { name: 'Vehicle health' });
-    expect(within(list).getAllByRole('listitem').map(item => item.textContent)).toEqual([
+    const items = (key: string) => within(check(key)).getAllByRole('listitem').map(item => item.textContent);
+    expect(items('systems')).toEqual([
+      'Charge limit70%',
       'Battery thermal2 events in 30 daysNo event',
       '12 V batteryGood',
-      'TiresAll OK',
-      'Brake fluidNot reported',
-      'Washer fluidNot reported',
-      'AlarmNot reported',
       'Service modeOff',
       'Charging power limitLast report. It only matters while charging.Reported on',
-      'Software2026.36.42Up to date',
     ]);
+    expect(check('silent').querySelector('strong')).toHaveTextContent('4 things your car isn’t reporting');
+    expect(items('silent')).toEqual(['WindowsNot reported', 'Brake fluidNot reported', 'Washer fluidNot reported', 'AlarmNot reported']);
+  });
+
+  it('names a problem in the verdict instead of saying all good', () => {
+    const before = mocks.status.closure_frunk_closed;
+    mocks.status.closure_frunk_closed = false;
+    try {
+      render(<RVehicleHealth />);
+      expect(document.querySelector('.r-car-verdict')).toHaveTextContent('The frunk is openClose it before you leave the car.');
+      expect(check('doors').querySelector('summary')).toHaveTextContent('Frunk open');
+    } finally {
+      mocks.status.closure_frunk_closed = before;
+    }
   });
 
   it('shows data health from the connection, trips, charge gaps and samples', () => {
@@ -191,7 +206,7 @@ describe('R vehicle health', () => {
 
   it('shows the software history timeline', () => {
     render(<RVehicleHealth />);
-    const history = screen.getByRole('region', { name: 'Software history' });
+    const history = check('software');
     expect(within(history).getByRole('listitem')).toHaveTextContent(/2026\.35Current · Oct 20/);
   });
 
@@ -268,10 +283,10 @@ describe('R vehicle health', () => {
     expect(screen.getByRole('link', { name: /1 possible missed drive/ })).toHaveAttribute('href', '/vehicle-health');
   });
 
-  it('shows the Parallax telemetry section with connected status', () => {
+  it('shows the live stream section with connected status', () => {
     render(<RVehicleHealth />);
-    const parallax = screen.getByRole('region', { name: 'Parallax telemetry' });
-    expect(within(parallax).getByText('Live telemetry diagnostics')).toBeInTheDocument();
+    const parallax = screen.getByRole('region', { name: 'Live stream' });
+    expect(within(parallax).getByText('Stream details')).toBeInTheDocument();
     expect(within(parallax).getAllByText('Connected').length).toBeGreaterThanOrEqual(1);
   });
 });

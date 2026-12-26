@@ -6,6 +6,7 @@ import { formatAppDate, formatAppTime } from '@panda/ui/lib/dateTime';
 import { formatDriveMode } from '@panda/ui/lib/driveMode';
 import { getUnitPreferences } from '@panda/ui/lib/utils';
 import { useEfficiencyUnit } from '../../r-experience/efficiencyUnit';
+import { RFold } from '../../r-experience/RFold';
 import { savedPlaceAt } from '../../../lib/placeNames';
 import { redactTripTitle, usePrivacyMode } from '../../privacy/privacyMode';
 import { duration, n0, n1, shortPlace, SHORT_TRIP_MI, toActivityTrip, tripTitle, type ActivityTrip, type RouteCoordinate } from '../activity/activityModel';
@@ -34,14 +35,11 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, allTrip
   const detail = useTripDetailData(tripId, vehicleId);
   const places = useSavedPlaces();
   const efficiency = useEfficiencyUnit();
-  const globalRedacted = usePrivacyMode();
-  const [localRedacted, setLocalRedacted] = React.useState(false);
+  const redacted = usePrivacyMode();
   const [showCompare, setShowCompare] = React.useState(false);
   React.useEffect(() => {
-    setLocalRedacted(false);
     setShowCompare(false);
   }, [tripId]);
-  const redacted = globalRedacted || localRedacted;
   const detailData = detail.data?.trip?.id === tripId ? detail.data : undefined;
   const trip = React.useMemo(
     () => (detailData ? toActivityTrip(detailData.trip, places.data ?? [], routePreview) : null),
@@ -112,6 +110,11 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, allTrip
     ['Drive mode', mode ? formatDriveMode(mode) : '–'],
   ];
 
+  const detailLine = details.filter(([label, value]) => (label === 'Energy used' || label === 'Average speed') && value !== '–')
+    .map(([label, value]) => `${value} ${label === 'Energy used' ? 'used' : 'average'}`).join(' · ');
+  const odometerLine = odometerDiff == null ? 'No odometer reading'
+    : matches ? 'Matches the trip' : `Differs by ${n1(Math.abs(odometerDiff))} mi`;
+
   return (
     <div className="r-act-detail" data-trip-detail={trip.id}>
       {header}
@@ -123,8 +126,6 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, allTrip
               store={store}
               startedAt={trip.start}
               redacted={redacted}
-              globalRedacted={globalRedacted}
-              onToggleLocalRedact={() => setLocalRedacted((v) => !v)}
             />
           )
           : <div className="r-act-map-hero"><div className="r-act-map r-act-map-empty"><p>No route was recorded for this trip.</p></div></div>}
@@ -180,26 +181,26 @@ export function TripDetailPane({ tripId, vehicleId, routePreview = null, allTrip
             />
           </div>
           <div className="r-act-bento-side">
-            <h2 className="r-act-h2">Odometer check</h2>
-            <section className="r-act-card pad" data-odometer-check>
-              <div className="r-act-odo">
-                <div><p className="r-act-label">Start</p><p className="v num">{trip.odometerStart != null ? n1(trip.odometerStart) : '–'}</p></div>
-                <ChevronRight className="r-act-odo-arrow" aria-label="to" />
-                <div><p className="r-act-label">End</p><p className="v num">{trip.odometerEnd != null ? n1(trip.odometerEnd) : '–'}</p></div>
-                <p className={`r-act-odo-res ${matches ? 'ok' : 'warn'}`} data-odometer-result>
-                  {odometerDiff == null ? 'No odometer reading'
-                    : matches ? <><Check aria-hidden="true" />Matches the trip</>
-                      : <><TriangleAlert aria-hidden="true" />Differs by {n1(Math.abs(odometerDiff))} mi</>}
-                </p>
-              </div>
-              <p className="r-act-note">Odometer miles, start to end of this trip. The trip distance comes from the route.</p>
-            </section>
-
-            <h2 className="r-act-h2">Details</h2>
-            <dl className="r-act-card r-act-kv" data-trip-details>
-              {details.map(([label, value]) => <div key={label}><dt className="r-act-label">{label}</dt><dd className="v num">{value}</dd></div>)}
-            </dl>
-            {approximate.length ? <p className="r-act-note">{approximate.join(' and ')} is the nearest town, not an address.</p> : null}
+            <h2 className="r-act-h2">Look closer</h2>
+            <RFold title="Details" sub={detailLine || undefined}>
+              <dl className="r-act-card r-act-kv" data-trip-details>
+                {details.map(([label, value]) => <div key={label}><dt className="r-act-label">{label}</dt><dd className="v num">{value}</dd></div>)}
+              </dl>
+              {approximate.length ? <p className="r-act-note">{approximate.join(' and ')} is the nearest town, not an address.</p> : null}
+            </RFold>
+            <RFold title="Odometer check" sub={odometerLine}>
+              <section className="r-act-card pad" data-odometer-check>
+                <div className="r-act-odo">
+                  <div><p className="r-act-label">Start</p><p className="v num">{trip.odometerStart != null ? n1(trip.odometerStart) : '–'}</p></div>
+                  <ChevronRight className="r-act-odo-arrow" aria-label="to" />
+                  <div><p className="r-act-label">End</p><p className="v num">{trip.odometerEnd != null ? n1(trip.odometerEnd) : '–'}</p></div>
+                  <p className={`r-act-odo-res ${matches ? 'ok' : 'warn'}`} data-odometer-result>
+                    {odometerDiff == null ? null : matches ? <Check aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}{odometerLine}
+                  </p>
+                </div>
+                <p className="r-act-note">Odometer miles, start to end of this trip. The trip distance comes from the route.</p>
+              </section>
+            </RFold>
           </div>
         </div>
         </div>

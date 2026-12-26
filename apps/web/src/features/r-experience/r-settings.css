@@ -1,6 +1,8 @@
 /* Settings (v5 trial viewSettings). */
-.r-set-grid { display: grid; gap: 12px; margin-top: 8px; padding-bottom: 24px; }
-.r-set-grid > section { min-width: 0; scroll-margin-top: 16px; }
+.r-set-grid { max-width: 720px; margin-top: 8px; padding-bottom: 24px; }
+.r-set-grid .r-fold section { min-width: 0; scroll-margin-top: 80px; }
+/* The row above already names the section. */
+.r-set-grid .r-fold-body .r-ctitle h2 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .r-acct { display: flex; gap: 12px; align-items: center; margin: 4px 0 14px; }
 .r-acct-text { min-width: 0; }
 .r-acct-email { font-size: 13px; color: var(--r-t2); overflow-wrap: anywhere; }
@@ -11,7 +13,6 @@
 .r-trow-top { border-top: 1px solid var(--r-line) !important; }
 .r-tablelink-next { margin-left: 16px; }
 .r-select-all { user-select: all; overflow-wrap: anywhere; }
-.r-set-grid details > summary b { font-weight: 700; }
 .r-backups-manage { margin-top: 12px; }
 .r-trow > div:first-child { min-width: 0; }
 .r-trow-theme { padding: 12px 0; gap: 10px; }

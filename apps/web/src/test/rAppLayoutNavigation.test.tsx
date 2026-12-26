@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RConnectionBanner } from '../features/r-experience/useRConnection';
 
@@ -44,41 +44,51 @@ describe('RAppLayout shell', () => {
     expect(document.title).toBe('Activity · R');
   });
 
-  it('has Settings in the rail and a gear in the page header, and a theme switch', () => {
+  it('has Settings in the rail, and one More menu with places, theme and Settings', () => {
     render(<RAppLayout activeKey="activity"><RPageHeader title="Activity" sub="Trips, charges and parked time" /></RAppLayout>);
-    const settings = screen.getAllByRole('link', { name: 'Settings' });
-    expect(settings.map(link => link.className)).toEqual(['r-tab r-rail-settings', 'r-iconbtn r-gearbtn']);
-    expect(screen.getAllByRole('button', { name: 'Switch to light mode' })).toHaveLength(1);
-    act(() => screen.getByRole('button', { name: 'Switch to light mode' }).click());
+    expect(screen.getAllByRole('link', { name: 'Settings' }).map(link => link.className)).toEqual(['r-tab r-rail-settings']);
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.click(more);
+    const menu = screen.getByRole('menu', { name: 'More' });
+    expect([...menu.children].map(item => item.textContent)).toEqual(['Hide places', 'Light mode', 'Settings']);
+    expect(menu.firstElementChild).toHaveFocus();
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(menu.children[1]).toHaveFocus();
+    fireEvent.click(menu.children[1]!);
     expect(mocks.setMode).toHaveBeenCalledWith('light');
-    expect(screen.getByRole('heading', { level: 1, name: 'Activity' })).toBeInTheDocument();
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(more);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(more).toHaveFocus();
   });
 
-  it('shows the buttons at the top right when a page has no RPageHeader', () => {
+  it('shows the menu at the top right when a page has no RPageHeader', () => {
     render(<RAppLayout activeKey="activity"><h1>Old page</h1></RAppLayout>);
-    expect(screen.getAllByRole('button', { name: 'Switch to light mode' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'More' })).toHaveLength(1);
   });
 
-  it('keeps the buttons in a page title row with RPageActions, also under a banner', () => {
+  it('keeps the menu in a page title row with RPageActions, also under a banner', () => {
     mocks.banner = { kind: 'rivian', since: null, reason: 'credentials' };
     render(<RAppLayout activeKey="insights"><header data-testid="title-row"><h1>Insights</h1><RPageActions /></header></RAppLayout>);
-    const buttons = screen.getAllByRole('button', { name: 'Switch to light mode' });
+    const buttons = screen.getAllByRole('button', { name: 'More' });
     expect(buttons).toHaveLength(1);
-    expect(within(screen.getByTestId('title-row')).getByRole('button', { name: 'Switch to light mode' })).toBe(buttons[0]);
-    expect(within(screen.getByTestId('title-row')).getByRole('link', { name: 'Settings' })).toHaveClass('r-gearbtn');
+    expect(screen.getByTestId('title-row')).toContainElement(buttons[0]!);
   });
 
-  it('shows no gear and theme row on a page that hides it', () => {
+  it('shows no menu row on a page that hides it', () => {
     function DetailPage() { useHidePageActions(); return <h2>Trip · 1 of 2</h2>; }
     render(<RAppLayout activeKey="activity"><DetailPage /></RAppLayout>);
-    expect(screen.queryByRole('button', { name: 'Switch to light mode' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
   });
 
-  it('marks Settings active and hides the gear on the Settings page', () => {
+  it('marks Settings active and leaves it out of the menu on the Settings page', () => {
     mocks.pathname = '/settings';
     render(<RAppLayout activeKey="settings"><RPageHeader title="Settings" /></RAppLayout>);
     expect(screen.getAllByRole('link', { name: 'Settings' })).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.queryByRole('menuitem', { name: 'Settings' })).toBeNull();
     expect(within(screen.getByRole('navigation', { name: 'Primary navigation' })).queryByRole('link', { current: 'page' })).toBeNull();
   });
 

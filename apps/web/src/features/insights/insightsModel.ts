@@ -126,6 +126,8 @@ export function niceTicks(lo: number, hi: number, count = 3): number[] {
 export type Category = 'home' | 'office' | 'other';
 export const CATEGORIES: readonly Category[] = ['home', 'office', 'other'];
 export const CATEGORY_LABEL: Record<Category, string> = { home: 'Home', office: 'Office', other: 'Other' };
+/** Where a charge happened, as the end of a sentence. */
+export const CATEGORY_WHERE: Record<Category, string> = { home: 'at home', office: 'at the office', other: 'away from home and office' };
 export const CATEGORY_COLOR: Record<Category, string> = { home: 'var(--ri-home)', office: 'var(--ri-office)', other: 'var(--ri-other)' };
 
 export function placeCategory(place: Place | null | undefined): Category {
@@ -291,6 +293,12 @@ export function byCategory(charges: readonly ChargeRow[]): PlaceSummary[] {
       unpriced: items.length - priced.length, perKwh: pricedKwh ? sum(priced, c => c.cost) / pricedKwh : null,
     };
   });
+}
+
+/** The place type with the most energy, or null before the first charge. */
+export function topCategory(charges: readonly ChargeRow[]): PlaceSummary | null {
+  const top = byCategory(charges).reduce((a, b) => (b.kwh > a.kwh ? b : a));
+  return top.kwh > 0 ? top : null;
 }
 
 export interface PlaceGroup {
