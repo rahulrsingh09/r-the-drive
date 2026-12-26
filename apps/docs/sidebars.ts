@@ -56,7 +56,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Integrations',
       collapsed: false,
-      items: ['guides/external-connections', 'guides/extended-vehicle-telemetry'],
+      items: ['guides/external-connections', 'guides/extended-vehicle-telemetry', 'guides/claude-connector'],
     },
   ],
   operationsSidebar: [

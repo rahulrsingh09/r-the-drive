@@ -12,13 +12,13 @@
 // - Usage guards keep it far below the Workers Free plan (100,000 requests/day, 10 ms CPU,
 //   50 subrequests): Access rejects unauthenticated traffic before the Worker runs, each isolate
 //   refuses more than CALLS_PER_MINUTE tool calls a minute and CALLS_PER_DAY a UTC day, and every
-//   tool call makes at most two upstream GETs. It uses no KV, Durable Objects, D1, R2, Queues,
+//   tool call makes at most three upstream GETs (vehicle id and connection check are cached). It uses no KV, Durable Objects, D1, R2, Queues,
 //   cron triggers, AI or other bindings that could incur charges.
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { readBoundedBytes, BodyLimitError } from './bounded-body.mjs';
 
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
-const SERVER_INFO = { name: 'r-the-drive-vehicle', version: '0.1.0' };
+const SERVER_INFO = { name: 'r-the-drive-vehicle', version: '0.2.0' };
 const MAX_REQUEST_BYTES = 64 * 1024;
 const MAX_UPSTREAM_BYTES = 256 * 1024;
 export const CALLS_PER_MINUTE = 10;
@@ -86,6 +86,11 @@ const TIRES = ['tire_fl_psi', 'tire_fr_psi', 'tire_rl_psi', 'tire_rr_psi', 'tire
 // from `fields` only. A string array keeps those scalar keys; an object maps a key to a nested spec;
 // `{ list: spec }` keeps at most MAX_LIST_ITEMS entries; `{ page: spec }` reads `data` from a page.
 export const TOOLS = {
+  get_connection_status: {
+    description: 'Whether R the Drive is still signed in to Rivian and receiving fresh data from the car, when the Rivian sign-in is due for renewal, and what to do if it needs attention. Check this first if other tools return stale data.',
+    inputSchema: NONE, path: v => `/v1/vehicles/${v}/status`,
+    summarize: rivianConnection,
+  },
   get_vehicle_status: {
     description: 'Current state of the car: battery level, estimated range, charge limit, odometer, charging and plug state, tire pressures and warning states.',
     inputSchema: NONE, path: v => `/v1/vehicles/${v}/status`,
@@ -157,6 +162,40 @@ export const TOOLS = {
       'drive_mode', 'outside_temp_c'] },
   },
 };
+
+const SIGN_IN_AGAIN = 'Sign in to Rivian again in R the Drive: Settings, Rivian, Reconnect Rivian.';
+const RIVIAN_SIGNED_OUT = new Set(['needs_reauth', 'expired']);
+const UNHEALTHY_FEED = new Set(['error', 'stale', 'degraded']);
+const shortCode = value => (typeof value === 'string' && value.length <= 40 ? value : null);
+
+// Reduces the vehicle status to the Rivian connection state. Only fixed codes and timestamps are
+// kept; free-text messages from the collector are dropped.
+export function rivianConnection(status) {
+  const s = status && typeof status === 'object' ? status : {};
+  const auth = shortCode(s.auth_state);
+  const renewal = shortCode(s.renewal_state);
+  const feed = shortCode(s.worker_health);
+  const signedOut = RIVIAN_SIGNED_OUT.has(auth) || renewal === 'reauth_required';
+  const renewalNear = renewal === 'renewal_due' || renewal === 'renewal_soon';
+  const unhealthy = UNHEALTHY_FEED.has(feed) || s.telemetry_stale === true;
+  const state = signedOut ? 'rivian_sign_in_needed' : renewalNear ? 'rivian_sign_in_renewal_near'
+    : unhealthy ? 'car_data_not_updating' : 'ok';
+  const action = {
+    rivian_sign_in_needed: `R the Drive is signed out of Rivian, so car data is not updating. ${SIGN_IN_AGAIN}`,
+    rivian_sign_in_renewal_near: `The Rivian sign-in should be renewed by ${shortCode(s.expected_renewal_at) ?? 'soon'}. ${SIGN_IN_AGAIN}`,
+    car_data_not_updating: 'R the Drive is signed in to Rivian but is not receiving fresh data. The car may be asleep or out of signal; if it lasts, open Health in R the Drive.',
+    ok: null,
+  }[state];
+  return {
+    state,
+    rivian_signed_in: !signedOut,
+    car_data_fresh: !unhealthy,
+    car_online: s.is_online === true,
+    last_data_at: shortCode(s.last_event_at) ?? shortCode(s.last_updated),
+    rivian_sign_in_renew_by: shortCode(s.expected_renewal_at),
+    action,
+  };
+}
 
 function scalar(value) {
   return value === null || ['string', 'number', 'boolean'].includes(typeof value);
@@ -305,7 +344,26 @@ async function vehicleId(config, env, upstreamFetch) {
   return id;
 }
 
-export function resetVehicleCache() { cachedVehicle = null; }
+let cachedConnection = null;
+
+// Adds a short notice to any tool's reply when the Rivian sign-in needs attention, so stale data
+// is never presented as current. Cached for five minutes to keep upstream calls low.
+async function connectionNotice(id, tool, data, config, env, upstreamFetch) {
+  try {
+    let summary;
+    if (tool === TOOLS.get_vehicle_status && data) {
+      summary = rivianConnection(data);
+    } else if (cachedConnection && cachedConnection.key === env.PANDA_API_KEY && Date.now() - cachedConnection.at < 300_000) {
+      summary = cachedConnection.summary;
+    } else {
+      summary = rivianConnection(await upstreamGet(TOOLS.get_connection_status.path(id), config, env, upstreamFetch));
+    }
+    cachedConnection = { key: env.PANDA_API_KEY, summary, at: Date.now() };
+    return summary.state === 'ok' ? null : { state: summary.state, last_data_at: summary.last_data_at, action: summary.action };
+  } catch { return null; }
+}
+
+export function resetVehicleCache() { cachedVehicle = null; cachedConnection = null; }
 
 async function callTool(params, config, env, upstreamFetch, guard) {
   const tool = Object.hasOwn(TOOLS, params?.name ?? '') ? TOOLS[params.name] : null;
@@ -318,8 +376,16 @@ async function callTool(params, config, env, upstreamFetch, guard) {
   try {
     const id = await vehicleId(config, env, upstreamFetch);
     const data = await upstreamGet(tool.path(id, args), config, env, upstreamFetch);
-    const text = data === null ? JSON.stringify({ available: false }) : JSON.stringify(project(tool.fields, data));
-    return { result: { content: [{ type: 'text', text }], isError: false } };
+    if (tool.summarize) {
+      const summary = tool.summarize(data);
+      cachedConnection = { key: env.PANDA_API_KEY, summary, at: Date.now() };
+      return { result: { content: [{ type: 'text', text: JSON.stringify(summary) }], isError: false } };
+    }
+    const reply = data === null ? JSON.stringify({ available: false }) : JSON.stringify(project(tool.fields, data));
+    const content = [{ type: 'text', text: reply }];
+    const notice = await connectionNotice(id, tool, data, config, env, upstreamFetch);
+    if (notice) content.push({ type: 'text', text: JSON.stringify({ rivian_connection: notice }) });
+    return { result: { content, isError: false } };
   } catch (error) {
     return { result: { content: [{ type: 'text', text: upstreamMessage(error) }], isError: true } };
   }
