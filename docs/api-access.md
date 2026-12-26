@@ -221,6 +221,23 @@ status, live charging session, charging schedule, departure schedules, health,
 software update details, mileage, recent charging sessions and recent trips.
 It has no commands or writes.
 
+`get_connection_status` reports whether the app is still signed in to Rivian,
+whether car data is fresh, when the Rivian sign-in is due for renewal, and
+what to do if it needs attention (Settings, Rivian, Reconnect Rivian). It keeps
+only fixed state codes and timestamps from the vehicle status and drops the
+collector's free-text messages. When the Rivian sign-in needs attention, every
+other tool's reply also carries a short `rivian_connection` notice, so stale
+data is never shown as current. That check is cached for five minutes.
+
+### Staying signed in
+
+Claude's connector signs in through Access Managed OAuth. The access token
+lasts 15 minutes and renews in the background without a prompt, so the 24-hour
+Access browser session doesn't apply. The user signs in again only when the
+grant (`oauth_configuration.grant.session_duration`) ends. Set it to match the
+read key's lifetime, up to 8760h (365 days, the longest a read key lasts), and
+renew both together.
+
 ### What leaves the Worker
 
 The integration API returns more than an assistant needs, including live GPS
@@ -250,8 +267,9 @@ appear in any tool's reply.
 - **Usage caps:** each isolate refuses more than `CALLS_PER_MINUTE` (10) tool
   calls a minute and `CALLS_PER_DAY` (300) a UTC day, before any upstream call.
   A refused call returns a "usage limit" tool error.
-- **Bounded work per call:** at most two upstream `GET`s per tool call (the
-  vehicle ID is cached for an hour), replies capped at 256 KB upstream and 120
+- **Bounded work per call:** at most three upstream `GET`s per tool call (the
+  vehicle ID is cached for an hour and the Rivian connection check for five
+  minutes), replies capped at 256 KB upstream and 120
   list items, and windows capped at 90 days and 25 items. This keeps each
   request far below the Free plan's 50 subrequests and 10 ms CPU.
 - **No paid features:** the Worker uses no KV, Durable Objects, D1, R2, Queues,
