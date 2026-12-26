@@ -117,7 +117,7 @@ export const TOOLS = {
     summarize: rivianConnection,
   },
   get_vehicle_status: {
-    description: 'Current state of the car: battery level, estimated range, charge limit, odometer, charging and plug state, tire pressures and warning states.',
+    description: 'Current state of the car: battery level, estimated range, charge limit, odometer, charging and plug state, tire pressures and warning states. Each reading has a _ts time; the odometer only changes after a drive. tire_pressure_status "invalid_sensor" means Rivian marks the tire readings as not valid, so treat the psi values as unverified.',
     inputSchema: NONE, path: v => `/v1/vehicles/${v}/status`,
     fields: ['is_online', 'last_updated', 'battery_level', 'battery_level_ts', 'range_miles', 'range_miles_ts',
       'battery_capacity_kwh', 'battery_limit', 'power_state', 'charger_state', 'charger_status',
@@ -191,6 +191,10 @@ export const TOOLS = {
 const SIGN_IN_AGAIN = 'Sign in to Rivian again in R the Drive: Settings, Rivian, Reconnect Rivian.';
 const RIVIAN_SIGNED_OUT = new Set(['needs_reauth', 'expired']);
 const UNHEALTHY_FEED = new Set(['error', 'stale', 'degraded']);
+// Reasons the app gives for telemetry_stale. A silent socket or a charge that stopped reporting
+// means data has stopped; old battery or range readings are normal while the car sleeps.
+const STALE_REASONS = new Set(['ws_silent', 'battery_stale', 'range_stale', 'charging_stale']);
+const FEED_STOPPED = new Set(['ws_silent', 'charging_stale']);
 const shortCode = value => (typeof value === 'string' && value.length <= 40 ? value : null);
 
 // Reduces the vehicle status to the Rivian connection state. Only fixed codes and timestamps are
@@ -202,19 +206,23 @@ export function rivianConnection(status) {
   const feed = shortCode(s.worker_health);
   const signedOut = RIVIAN_SIGNED_OUT.has(auth) || renewal === 'reauth_required';
   const renewalNear = renewal === 'renewal_due' || renewal === 'renewal_soon';
-  const unhealthy = UNHEALTHY_FEED.has(feed) || s.telemetry_stale === true;
+  const reason = STALE_REASONS.has(s.telemetry_stale_reason) ? s.telemetry_stale_reason : null;
+  const unhealthy = UNHEALTHY_FEED.has(feed) || (s.telemetry_stale === true && (reason === null || FEED_STOPPED.has(reason)));
+  const asleep = !unhealthy && (reason === 'battery_stale' || reason === 'range_stale');
   const state = signedOut ? 'rivian_sign_in_needed' : renewalNear ? 'rivian_sign_in_renewal_near'
     : unhealthy ? 'car_data_not_updating' : 'ok';
   const action = {
     rivian_sign_in_needed: `R the Drive is signed out of Rivian, so car data is not updating. ${SIGN_IN_AGAIN}`,
     rivian_sign_in_renewal_near: `The Rivian sign-in should be renewed by ${shortCode(s.expected_renewal_at) ?? 'soon'}. ${SIGN_IN_AGAIN}`,
-    car_data_not_updating: 'R the Drive is signed in to Rivian but is not receiving fresh data. The car may be asleep or out of signal; if it lasts, open Health in R the Drive.',
+    car_data_not_updating: 'R the Drive is signed in to Rivian but is not receiving fresh data from the car. It may be out of signal; if it lasts, open Health in R the Drive.',
     ok: null,
   }[state];
   return {
     state,
     rivian_signed_in: !signedOut,
     car_data_fresh: !unhealthy,
+    car_asleep: asleep,
+    stale_reason: reason,
     car_online: s.is_online === true,
     last_data_at: shortCode(s.last_event_at) ?? shortCode(s.last_updated),
     rivian_sign_in_renew_by: shortCode(s.expected_renewal_at),
