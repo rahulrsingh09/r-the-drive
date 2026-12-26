@@ -229,6 +229,11 @@ collector's free-text messages. When the Rivian sign-in needs attention, every
 other tool's reply also carries a short `rivian_connection` notice, so stale
 data is never shown as current. That check is cached for five minutes.
 
+Old battery or range readings from a parked, sleeping car are normal: the tool
+reports `state: ok` with `car_asleep: true`. It reports `car_data_not_updating`
+only when the Rivian feed goes silent or unhealthy, or a charge stops
+reporting.
+
 ### Staying signed in
 
 Claude's connector signs in through Access Managed OAuth. The access token
