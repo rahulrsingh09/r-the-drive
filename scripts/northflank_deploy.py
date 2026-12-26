@@ -251,7 +251,7 @@ def runtime_hashes(runtime):
     return hashes
 
 
-def free_policy(snapshot, allowed_jobs=()):
+def free_policy(snapshot, allowed_jobs=(), repository=REPOSITORY):
     app, redis, db = (snapshot[key] for key in ("app", "redis", "db"))
     services = items(snapshot["services"], "services")
     require(len(services) == 2 and {entry["id"] for entry in services} == {"telemetry-app", "telemetry-redis"}, "service-budget")
@@ -270,7 +270,7 @@ def free_policy(snapshot, allowed_jobs=()):
                 and type(deployment["instances"]) is int and deployment["instances"] == 1
                 and not deployment.get("autoscaling"), "compute-budget")
     require(app["billing"]["buildPlan"] == "nf-compute-400-16" and app["disabledCI"] is True, "build-budget-or-ci-enabled")
-    require(matches(app["vcsData"], {"projectUrl": "https://github.com/" + REPOSITORY,
+    require(matches(app["vcsData"], {"projectUrl": "https://github.com/" + repository,
                                    "projectBranch": BRANCH}), "build-source-drift")
     require(all(snapshot["buildArguments"][key] in ({}, [])
                 for key in ("buildArguments", "buildFiles", "dockerSecretMounts")), "build-secrets-present")
