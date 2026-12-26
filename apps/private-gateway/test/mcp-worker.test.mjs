@@ -177,7 +177,7 @@ test('no location, address, place, VIN, name or lock state leaves the Worker for
     const { worker } = harness(leakyRoute);
     const body = await (await rpc(worker, { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name } }, auth)).json();
     assert.equal(body.result.isError, false, name);
-    const text = body.result.content[0].text;
+    const text = body.result.content.map(c => c.text).join('\n');
     for (const key of Object.keys(SENSITIVE)) assert.ok(!text.includes(`"${key}"`), `${name} leaked ${key}`);
     for (const value of SENSITIVE_STRINGS) assert.ok(!text.includes(value), `${name} leaked ${value}`);
   }
@@ -230,4 +230,61 @@ test('example config enables no paid or stateful features', () => {
   assert.equal(config.preview_urls, false);
   assert.equal(config.observability.enabled, false);
   for (const secret of ['PANDA_API_KEY', 'GATEWAY_TOKEN']) assert.equal(Object.hasOwn(config.vars, secret), false);
+});
+
+function connectionRoute(status, counter) {
+  return url => {
+    if (url.pathname === '/v1/vehicles') return Response.json([{ id: VEHICLE }]);
+    if (url.pathname === `/v1/vehicles/${VEHICLE}/status`) { counter.status += 1; return Response.json(status); }
+    if (url.pathname === `/v1/vehicles/${VEHICLE}/ota-details`) return Response.json({ ota_current_version: '2026.48' });
+    return new Response('missing', { status: 404 });
+  };
+}
+
+const SIGNED_OUT = {
+  auth_state: 'needs_reauth', auth_reason_code: 'token_revoked', worker_health: 'error',
+  worker_health_msg: 'Rivian refused session for owner@example.test at 123 Synthetic St',
+  renewal_state: 'reauth_required', expected_renewal_at: '2027-05-01T00:00:00Z',
+  last_event_at: '2026-12-20T08:00:00Z', is_online: false, telemetry_stale: true, vin: '7PDSGABA0RN000000',
+};
+
+test('connection status says plainly when the Rivian sign-in needs attention', async () => {
+  const counter = { status: 0 };
+  const { worker } = harness(connectionRoute(SIGNED_OUT, counter));
+  const body = await (await rpc(worker, { jsonrpc: '2.0', id: 30, method: 'tools/call', params: { name: 'get_connection_status' } }, await token())).json();
+  assert.equal(body.result.isError, false);
+  const text = body.result.content[0].text;
+  const summary = JSON.parse(text);
+  assert.equal(summary.state, 'rivian_sign_in_needed');
+  assert.equal(summary.rivian_signed_in, false);
+  assert.equal(summary.last_data_at, '2026-12-20T08:00:00Z');
+  assert.match(summary.action, /Reconnect Rivian/);
+  for (const leaked of ['owner@example.test', '123 Synthetic St', '7PDSGABA0RN000000', 'token_revoked']) {
+    assert.ok(!text.includes(leaked), leaked);
+  }
+});
+
+test('other tools carry a sign-in notice and cache the check', async () => {
+  const counter = { status: 0 };
+  const { worker } = harness(connectionRoute(SIGNED_OUT, counter));
+  const auth = await token();
+  for (const id of [31, 32]) {
+    const body = await (await rpc(worker, { jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'get_software_update' } }, auth)).json();
+    assert.deepEqual(JSON.parse(body.result.content[0].text), { ota_current_version: '2026.48' });
+    const notice = JSON.parse(body.result.content[1].text).rivian_connection;
+    assert.equal(notice.state, 'rivian_sign_in_needed');
+    assert.ok(!body.result.content[1].text.includes('owner@example.test'));
+  }
+  assert.equal(counter.status, 1);
+});
+
+test('a healthy connection adds no notice', async () => {
+  const counter = { status: 0 };
+  const healthy = { auth_state: 'authorized', worker_health: 'connected', renewal_state: 'healthy', telemetry_stale: false, is_online: true };
+  const { worker } = harness(connectionRoute(healthy, counter));
+  const body = await (await rpc(worker, { jsonrpc: '2.0', id: 33, method: 'tools/call', params: { name: 'get_software_update' } }, await token())).json();
+  assert.equal(body.result.content.length, 1);
+  const status = JSON.parse((await (await rpc(worker, { jsonrpc: '2.0', id: 34, method: 'tools/call', params: { name: 'get_connection_status' } }, await token())).json()).result.content[0].text);
+  assert.equal(status.state, 'ok');
+  assert.equal(status.action, null);
 });
