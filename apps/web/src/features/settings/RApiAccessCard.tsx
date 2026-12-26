@@ -21,6 +21,24 @@ export function rApiKeyLine(key: ApiKeyRecord, now = Date.now()): string {
 }
 
 /**
+ * Copies text with the async clipboard API, falling back to the selected field and execCommand
+ * where that API is missing or refused. Returns whether the copy is known to have worked.
+ */
+export async function rCopyText(text: string, field: HTMLInputElement | null, nav: Navigator | undefined = typeof navigator === 'undefined' ? undefined : navigator, doc: Document | undefined = typeof document === 'undefined' ? undefined : document): Promise<boolean> {
+  try {
+    if (nav?.clipboard?.writeText) {
+      await nav.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* fall back below */ }
+  if (!field || !doc || typeof doc.execCommand !== 'function') return false;
+  field.focus();
+  field.select();
+  field.setSelectionRange(0, text.length);
+  try { return doc.execCommand('copy'); } catch { return false; }
+}
+
+/**
  * Read-only integration keys for the selected vehicle. A new key's secret is held only in this
  * component's state until Done is pressed; it is never logged, cached or written anywhere else.
  */
@@ -34,6 +52,7 @@ export function RApiAccessCard() {
   const [copied, setCopied] = React.useState(false);
   const [confirming, setConfirming] = React.useState<string | null>(null);
   const [message, setMessage] = React.useState<{ text: string; error: boolean } | null>(null);
+  const keyField = React.useRef<HTMLInputElement>(null);
 
   const create = useMutation({
     mutationFn: (keyName: string) => api.createApiKey({ vehicle_id: vehicleId as string, name: keyName }),
@@ -61,12 +80,13 @@ export function RApiAccessCard() {
 
   async function copy() {
     if (!secret) return;
-    try {
-      await navigator.clipboard.writeText(secret.key);
+    setMessage(null);
+    if (await rCopyText(secret.key, keyField.current)) {
       setCopied(true);
-    } catch {
+    } else {
       setCopied(false);
-      setMessage({ text: 'Copy did not work here. Select the key and copy it.', error: true });
+      keyField.current?.select();
+      setMessage({ text: 'Copy is blocked here. The key is selected: copy it with your keyboard or long-press.', error: true });
     }
   }
 
@@ -79,11 +99,14 @@ export function RApiAccessCard() {
         <div className="r-setform" role="group" aria-label="New key">
           <label>
             <span>Your new key for {secret.name}. Copy it now: it won&apos;t be shown again.</span>
-            <input readOnly value={secret.key} autoComplete="off" spellCheck={false} aria-label="New read key"
-              onFocus={event => event.currentTarget.select()} />
+            <input ref={keyField} readOnly value={secret.key} autoComplete="off" spellCheck={false} aria-label="New read key"
+              className="r-select-all" onFocus={event => event.currentTarget.select()} onClick={event => event.currentTarget.select()} />
           </label>
-          <button type="button" className="r-btn" onClick={() => { void copy(); }}>{copied ? 'Copied' : 'Copy key'}</button>
-          <button type="button" className="r-tablelink" onClick={() => { setSecret(null); setCopied(false); }}>Done</button>
+          <div className="r-api-key-actions">
+            <button type="button" className="r-btn" onClick={() => { void copy(); }}>{copied ? 'Copied' : 'Copy key'}</button>
+            <button type="button" className="r-btn r-btn-ghost" onClick={() => { setSecret(null); setCopied(false); setMessage(null); }}>Done</button>
+          </div>
+          <p className="r-note" role="status" aria-live="polite">{copied ? 'Copied to your clipboard.' : 'Tap the key to select all of it.'}</p>
         </div>
       ) : (
         <form className="r-setform" noValidate onSubmit={(event) => {
