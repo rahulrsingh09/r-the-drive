@@ -31,13 +31,18 @@
 
 .r-act-sticky-head {
   position: sticky; top: 0; z-index: 20;
-  margin: 0 calc(var(--r-gutter, 16px) * -1) 10px;
-  padding: calc(12px + env(safe-area-inset-top, 0px)) var(--r-gutter, 16px) 10px;
-  background: color-mix(in srgb, var(--r-act-bg) 80%, transparent);
-  backdrop-filter: blur(22px) saturate(1.45); -webkit-backdrop-filter: blur(22px) saturate(1.45);
-  border-bottom: 1px solid color-mix(in srgb, var(--r-act-line) 75%, transparent);
+  margin: 0 calc(var(--r-gutter, 16px) * -1) 8px;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) var(--r-gutter, 16px) 10px;
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  transition: background .18s ease, border-color .18s ease;
 }
-@media (min-width: 960px) { .r-act-sticky-head { padding-top: 20px; padding-bottom: 12px; } }
+.r-app[data-scrolled="true"] .r-act-sticky-head {
+  background: color-mix(in srgb, var(--r-act-bg) 78%, transparent);
+  backdrop-filter: blur(22px) saturate(1.45); -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  border-bottom-color: color-mix(in srgb, var(--r-act-line) 70%, transparent);
+}
+@media (min-width: 960px) { .r-act-sticky-head { padding-top: 22px; padding-bottom: 12px; border-radius: 0 0 18px 18px; } }
 .r-act-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 0 0 10px; }
 .r-act-single[data-activity-detail-page] { padding-top: 12px; }
 .r-act-top h1 { margin: 0; font-size: 26px; line-height: 1.15; letter-spacing: -.02em; font-weight: 700; }
@@ -492,9 +497,15 @@ a.r-act-item:hover { background: var(--r-act-s2); }
 .r-act-detail-page[data-detail-kind="road_trip"] .r-act-dhead-wrap {
   margin: 0 calc(var(--r-gutter, 16px) * -1) 8px;
   padding: calc(10px + env(safe-area-inset-top, 0px)) var(--r-gutter, 16px) 10px;
-  background: color-mix(in srgb, var(--r-act-bg) 80%, transparent);
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  transition: background .18s ease, border-color .18s ease;
+}
+.r-app[data-scrolled="true"] .r-act-detail-page[data-detail-kind="charge"] .r-act-dhead-wrap,
+.r-app[data-scrolled="true"] .r-act-detail-page[data-detail-kind="road_trip"] .r-act-dhead-wrap {
+  background: color-mix(in srgb, var(--r-act-bg) 78%, transparent);
   backdrop-filter: blur(22px) saturate(1.45); -webkit-backdrop-filter: blur(22px) saturate(1.45);
-  border-bottom: 1px solid color-mix(in srgb, var(--r-act-line) 75%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--r-act-line) 70%, transparent);
 }
 .r-act-detail-page[data-detail-kind="trip"] .r-act-dhead-wrap {
   margin: 0 0 calc(-64px - env(safe-area-inset-top, 0px));

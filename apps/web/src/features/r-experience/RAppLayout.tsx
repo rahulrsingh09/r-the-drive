@@ -224,6 +224,13 @@ export function RAppLayout({ children, activeKey, footer }: {
   const active = rNavigationTab(pathname);
   const { navRef, ink } = useTabInk(active);
   const [headers, setHeaders] = React.useState(0);
+  const [scrolled, setScrolled] = React.useState(false);
+  React.useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [pathname]);
   const syncing = connection.onlineState === 'connecting' && !connection.banner;
   const slot = React.useMemo(() => ({
     area: active,
@@ -232,7 +239,7 @@ export function RAppLayout({ children, activeKey, footer }: {
   }), [active, syncing]);
   React.useEffect(() => { document.title = `${AREA_TITLES[active]} · R`; }, [active]);
   return (
-    <div className="r-app" data-area={activeKey}>
+    <div className="r-app" data-area={activeKey} data-scrolled={scrolled ? 'true' : undefined}>
       <a className="r-skip-link" href="#r-content">Skip to content</a>
       <div className="r-rail">
         <Link to="/" aria-label="R, Now" className="r-brand"><RMark size={36} /></Link>
