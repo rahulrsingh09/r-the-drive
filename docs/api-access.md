@@ -207,6 +207,33 @@ Invoke-RestMethod -Method Post -Headers $headers -ContentType 'application/json'
   -Body $body -Uri "$baseUrl/v1/metrics/batch"
 ```
 
+## Read-only MCP server for Claude and other assistants
+
+`apps/private-gateway/src/mcp-worker.mjs` is a separate Cloudflare Worker that
+exposes a small, read-only [Model Context Protocol](https://modelcontextprotocol.io)
+endpoint at `/mcp` for one vehicle. It is built with the gateway package
+(`pnpm --filter @panda/private-gateway build` emits `dist/mcp-worker.mjs`) and
+configured from `apps/private-gateway/wrangler.mcp.example.json`.
+
+Its tools each map to one `GET` on the integration read surface above: vehicle
+status, live charging session, charging schedule, departure schedules, health,
+software update details, mileage, recent charging sessions and recent trips.
+It has no commands, writes, locations, raw telemetry or images.
+
+Security model:
+
+- Put the Worker's hostname behind its own Cloudflare Access self-hosted
+  application with an email allowlist, and turn on Access **Managed OAuth** so
+  MCP clients sign in through Access. The Worker re-verifies the RS256 Access
+  assertion, the application audience and `ALLOWED_EMAILS` on every request.
+- Store `PANDA_API_KEY` (a read key from **Settings > API Access**) and
+  `GATEWAY_TOKEN` (the same value as the origin's `PANDA_GATEWAY_TOKEN`) only as
+  Worker secrets, for example with `wrangler secret put`. Never commit them.
+  The Worker sends them only to `UPSTREAM_ORIGIN`, never returns or logs them,
+  and replies `503` until both are set.
+- Keep `observability.enabled` off. Rotate the read key before its 90-day expiry
+  and update the Worker secret.
+
 ## Prometheus is separate
 
 The REST integration API is for structured and historical vehicle data. A
