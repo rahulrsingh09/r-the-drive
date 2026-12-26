@@ -49,18 +49,43 @@ function httpsOrigin(value) {
   return url.origin;
 }
 
+// Thrown when a setting is missing or malformed. It carries only the setting's name, which is safe
+// to show to the signed-in owner; values, lengths and prefixes are never included.
+export class ConfigurationError extends Error {
+  constructor(setting) { super(`${setting} is missing or not in the expected format`); this.setting = setting; }
+}
+
+// Pasted secrets often pick up spaces, line breaks or surrounding quotes. Valid values contain none
+// of these, so they are removed before the format check.
+export function cleanSecret(value) {
+  if (typeof value !== 'string') return '';
+  let text = value.replace(/\s+/g, '');
+  while (text.length >= 2 && /^(["'`]).*\1$/s.test(text)) text = text.slice(1, -1);
+  return text;
+}
+
+function setting(name, check) {
+  try { return check(); } catch { throw new ConfigurationError(name); }
+}
+
 export function configuration(env) {
-  const upstreamOrigin = httpsOrigin(env.UPSTREAM_ORIGIN);
-  const issuer = httpsOrigin(env.ACCESS_ISSUER);
-  if (!new URL(issuer).hostname.endsWith('.cloudflareaccess.com')) throw new Error('Invalid issuer');
-  if (!/^[A-Za-z0-9_-]{16,128}$/.test(env.ACCESS_AUDIENCE ?? '')) throw new Error('Invalid audience');
-  if (!/^[A-Za-z0-9_-]{43,128}$/.test(env.GATEWAY_TOKEN ?? '')) throw new Error('Missing gateway token');
-  if (!/^panda_[A-Za-z0-9_-]{16,256}$/.test(env.PANDA_API_KEY ?? '')) throw new Error('Missing integration key');
+  const upstreamOrigin = setting('UPSTREAM_ORIGIN', () => httpsOrigin(cleanSecret(env.UPSTREAM_ORIGIN)));
+  const issuer = setting('ACCESS_ISSUER', () => {
+    const value = httpsOrigin(cleanSecret(env.ACCESS_ISSUER));
+    if (!new URL(value).hostname.endsWith('.cloudflareaccess.com')) throw new Error('Invalid issuer');
+    return value;
+  });
+  const audience = cleanSecret(env.ACCESS_AUDIENCE);
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(audience)) throw new ConfigurationError('ACCESS_AUDIENCE');
+  const gatewayToken = cleanSecret(env.GATEWAY_TOKEN);
+  if (!/^[A-Za-z0-9_-]{43,128}$/.test(gatewayToken)) throw new ConfigurationError('GATEWAY_TOKEN');
+  const apiKey = cleanSecret(env.PANDA_API_KEY);
+  if (!/^panda_[A-Za-z0-9_-]{16,256}$/.test(apiKey)) throw new ConfigurationError('PANDA_API_KEY');
   const emails = (env.ALLOWED_EMAILS ?? '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
   if (!emails.length || emails.some(e => !/^[^@\s*]+@[^@\s*]+\.[^@\s*]+$/.test(e))) {
-    throw new Error('Explicit email allowlist required');
+    throw new ConfigurationError('ALLOWED_EMAILS');
   }
-  return { upstreamOrigin, issuer, emails };
+  return { upstreamOrigin, issuer, audience, gatewayToken, apiKey, emails };
 }
 
 async function admitted(request, config, env, keySetFor) {
@@ -68,7 +93,7 @@ async function admitted(request, config, env, keySetFor) {
   if (!assertion || assertion.length > 16_384) return false;
   try {
     const { payload } = await jwtVerify(assertion, keySetFor(config.issuer), {
-      issuer: config.issuer, audience: env.ACCESS_AUDIENCE, algorithms: ['RS256'],
+      issuer: config.issuer, audience: config.audience, algorithms: ['RS256'],
       requiredClaims: ['exp', 'iat', 'email'], clockTolerance: 5, maxTokenAge: ACCESS_MAX_AGE_SECONDS,
     });
     return typeof payload.email === 'string' && config.emails.includes(payload.email.toLowerCase());
@@ -287,7 +312,7 @@ function validArguments(tool, args) {
 }
 
 class UpstreamError extends Error {
-  constructor(status) { super(`upstream status ${status}`); this.status = status; }
+  constructor(status, fromApp = false) { super(`upstream status ${status}`); this.status = status; this.fromApp = fromApp; }
 }
 
 async function upstreamGet(path, config, env, upstreamFetch) {
@@ -298,14 +323,17 @@ async function upstreamGet(path, config, env, upstreamFetch) {
     redirect: 'manual',
     headers: {
       Accept: 'application/json',
-      Authorization: `Bearer ${env.PANDA_API_KEY}`,
-      'X-Panda-Edge': env.GATEWAY_TOKEN,
+      Authorization: `Bearer ${config.apiKey}`,
+      'X-Panda-Edge': config.gatewayToken,
     },
   }), { cf: { cacheEverything: false, cacheTtl: 0 } });
   if (response.status === 204) return null;
   if (response.status !== 200) {
+    // The app answers in JSON; the origin gate in front of it refuses a wrong gateway token with a
+    // bare 403 that is not JSON. That tells the two refusals apart.
+    const fromApp = (response.headers.get('Content-Type') ?? '').toLowerCase().includes('application/json');
     try { await response.body?.cancel(); } catch { /* ignore */ }
-    throw new UpstreamError(response.status);
+    throw new UpstreamError(response.status, fromApp);
   }
   const bytes = await readBoundedBytes(response.body, MAX_UPSTREAM_BYTES);
   return JSON.parse(new TextDecoder().decode(bytes ?? new Uint8Array()));
@@ -321,8 +349,11 @@ function vehicleIdFrom(list) {
 function upstreamMessage(error) {
   if (error instanceof BodyLimitError) return 'The vehicle service returned more data than this tool allows.';
   if (error instanceof UpstreamError) {
+    if (error.status === 403 && !error.fromApp) {
+      return 'The R the Drive app refused the Worker\'s gateway token. Set GATEWAY_TOKEN to the same value as PANDA_GATEWAY_TOKEN on the app\'s service.';
+    }
     if (error.status === 401 || error.status === 403) {
-      return 'The vehicle service refused the integration key. It may have expired or been revoked; create a new read key in R the Drive and update the Worker secret.';
+      return 'The vehicle service refused the integration key (PANDA_API_KEY). It may have expired or been revoked; create a new read key in R the Drive, Settings, API access, and update the Worker secret.';
     }
     if (error.status === 404) return 'The vehicle service has no data for this request yet.';
     return 'The vehicle service is unavailable right now.';
@@ -336,11 +367,11 @@ function rpcError(id, code, message) { return { jsonrpc: '2.0', id: id ?? null, 
 let cachedVehicle = null;
 
 async function vehicleId(config, env, upstreamFetch) {
-  if (cachedVehicle && cachedVehicle.key === env.PANDA_API_KEY && Date.now() - cachedVehicle.at < 3_600_000) {
+  if (cachedVehicle && cachedVehicle.key === config.apiKey && Date.now() - cachedVehicle.at < 3_600_000) {
     return cachedVehicle.id;
   }
   const id = vehicleIdFrom(await upstreamGet('/v1/vehicles', config, env, upstreamFetch));
-  cachedVehicle = { key: env.PANDA_API_KEY, id, at: Date.now() };
+  cachedVehicle = { key: config.apiKey, id, at: Date.now() };
   return id;
 }
 
@@ -353,12 +384,12 @@ async function connectionNotice(id, tool, data, config, env, upstreamFetch) {
     let summary;
     if (tool === TOOLS.get_vehicle_status && data) {
       summary = rivianConnection(data);
-    } else if (cachedConnection && cachedConnection.key === env.PANDA_API_KEY && Date.now() - cachedConnection.at < 300_000) {
+    } else if (cachedConnection && cachedConnection.key === config.apiKey && Date.now() - cachedConnection.at < 300_000) {
       summary = cachedConnection.summary;
     } else {
       summary = rivianConnection(await upstreamGet(TOOLS.get_connection_status.path(id), config, env, upstreamFetch));
     }
-    cachedConnection = { key: env.PANDA_API_KEY, summary, at: Date.now() };
+    cachedConnection = { key: config.apiKey, summary, at: Date.now() };
     return summary.state === 'ok' ? null : { state: summary.state, last_data_at: summary.last_data_at, action: summary.action };
   } catch { return null; }
 }
@@ -378,7 +409,7 @@ async function callTool(params, config, env, upstreamFetch, guard) {
     const data = await upstreamGet(tool.path(id, args), config, env, upstreamFetch);
     if (tool.summarize) {
       const summary = tool.summarize(data);
-      cachedConnection = { key: env.PANDA_API_KEY, summary, at: Date.now() };
+      cachedConnection = { key: config.apiKey, summary, at: Date.now() };
       return { result: { content: [{ type: 'text', text: JSON.stringify(summary) }], isError: false } };
     }
     const reply = data === null ? JSON.stringify({ available: false }) : JSON.stringify(project(tool.fields, data));
@@ -439,7 +470,10 @@ function plain(status, text, extra = {}) {
 export function createMcpWorker({ upstreamFetch = fetch, keySetFor = accessKeys, guard = createUsageGuard() } = {}) {
   async function fetchRequest(request, env) {
     let config;
-    try { config = configuration(env); } catch { return plain(503, 'Vehicle MCP is not configured.'); }
+    try { config = configuration(env); } catch (error) {
+      const detail = error instanceof ConfigurationError ? ` ${error.message}.` : '';
+      return plain(503, `Vehicle MCP is not configured.${detail}`);
+    }
     const url = new URL(request.url);
     if (url.pathname !== '/mcp') return plain(404, 'Not found.');
     if (!await admitted(request, config, env, keySetFor)) return plain(403, 'Access denied.');
