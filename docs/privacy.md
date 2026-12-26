@@ -26,11 +26,15 @@ Panda still needs to communicate with services that make its features work:
   with at least five seconds between admitted requests; synthetic weather tests
   use the same budget. Custom URLs, exact-coordinate mode, provider credentials
   and private-network destinations are not supported.
-- **Blocked location/media providers:** Nominatim, API basemaps, Iconify,
-  and new vehicle-artwork downloads remain disabled even if old saved settings
-  enable them. Their custom/self-hosted paths and synthetic provider tests are
-  disabled too. Existing local data and artwork are retained. Browser
-  artwork sources must be local, and Google Fonts is no longer requested.
+- **Street maps:** on by default. Your server fetches map tiles from OpenFreeMap,
+  or from MapTiler when you add a key, and passes them to the browser. The
+  provider receives your server's address and the map areas requested, which can
+  suggest where you drive. It does not receive credentials, trip records or
+  vehicle identifiers. Turn maps off in **Settings > Maps & connected services**.
+- **Vehicle artwork:** your server downloads pictures of your car from Rivian's
+  own hosts and serves its own copy to the browser.
+- **Blocked providers:** Nominatim address lookup and Iconify remain disabled even
+  if old saved settings enable them. Google Fonts is not requested.
 - **Optional gateway maps:** `ENABLE_FREE_MAPS=true` enables fixed OpenFreeMap
   cartography through the Cloudflare gateway. OpenFreeMap receives map areas and
   network metadata, potentially including viewer IP headers added by Cloudflare.
@@ -46,8 +50,8 @@ Panda still needs to communicate with services that make its features work:
 
 **Settings > External Connections** reports the effective provider state.
 Weather can be enabled only within the fixed policy above; saved settings cannot
-enable blocked map, geocoding or media providers. The gateway reports its optional fixed map provider separately
-as enabled and read-only. Without it, maps retain trip geometry on a neutral background; missing
+enable the blocked providers. The gateway reports its optional fixed map provider separately
+as enabled and read-only. With maps off, routes retain trip geometry on a neutral background; missing
 vehicle images use packaged fallbacks. See [external connections](guides/external-connections.md)
 for the disabled custom-provider paths and the requirements for any future opt-in.
 

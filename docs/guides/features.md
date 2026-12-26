@@ -19,7 +19,7 @@ Your car right now: battery and charge limit, estimated range, doors, tires and 
 
 ## Activity
 
-One line per day. Open a day to see its drives, charges and long parked periods. You can tag a charge as Home, Office or Other, and enter what it cost or mark it free, without changing earlier charges.
+One line per day. Open a day to see its drives, charges and long parked periods. You can tag a charge as Home, Office or Other, and enter what it cost or mark it free, without changing earlier charges. Longer journeys are grouped as a road trip. To take a screenshot safely, choose **Hide places** in the **…** menu.
 
 | Phone | Desktop |
 | --- | --- |
@@ -72,7 +72,7 @@ Sign in to Rivian and recover missed charges, set your Home and Office electrici
 
 ## Connections
 
-Rivian access is read-only: the app cannot lock, climate-control or otherwise command the car. Weather, maps, backups and Claude are optional and off until you set them up. See [API and connections](../connections.md).
+Rivian access is read-only: the app cannot lock, climate-control or otherwise command the car. Weather, backups and Claude are off until you set them up, and you can turn street maps off. See [API and connections](../connections.md).
 
 ## Accounts and sharing
 

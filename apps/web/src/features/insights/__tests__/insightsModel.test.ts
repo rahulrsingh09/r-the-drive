@@ -77,9 +77,9 @@ describe('place tags', () => {
 
   it('names a charge with only coordinates by the nearest town, as Activity does', () => {
     const coordinates = [
-      { ...sessions[2]!, id: 'c-ridge', location_name: '45.8178, -122.6827', location_lat: 45.8178, location_lng: -122.6827 },
-      { ...sessions[2]!, id: 'c-kelso', location_name: '46.1433, -122.8986', location_lat: 46.1433, location_lng: -122.8986 },
-      { ...sessions[3]!, id: 'c-mill', location_name: '47.8284, -122.2115', location_lat: 47.8284, location_lng: -122.2115 },
+      { ...sessions[2]!, id: 'c-ridge', location_name: '45.8151, -122.7426', location_lat: 45.8151, location_lng: -122.7426 },
+      { ...sessions[2]!, id: 'c-kelso', location_name: '46.1468, -122.9084', location_lat: 46.1468, location_lng: -122.9084 },
+      { ...sessions[3]!, id: 'c-mill', location_name: '47.8601, -122.2043', location_lat: 47.8601, location_lng: -122.2043 },
     ];
     const named = chargeRows(coordinates, places, TZ);
     expect(named.map(r => r.placeName)).toEqual(['Ridgefield', 'Kelso', 'Mill Creek']);
@@ -108,7 +108,7 @@ describe('trips, battery and lifetime', () => {
   const rows = tripRows(trips, TZ);
 
   it('titles trips with the shared place names', () => {
-    const toRidgefield = { ...trips[2]!, id: 't-ridge', start_lat: 47.6769, start_lng: -122.2060, end_place: null, end_lat: 45.8178, end_lng: -122.6827 };
+    const toRidgefield = { ...trips[2]!, id: 't-ridge', start_lat: 47.6769, start_lng: -122.2060, end_place: null, end_lat: 45.8151, end_lng: -122.7426 };
     expect(tripRows([toRidgefield], TZ, places)[0]!.title).toBe('Home → Ridgefield');
     expect(rows.find(r => r.id === 't3')!.title).toBe('Home → Kelso');
   });

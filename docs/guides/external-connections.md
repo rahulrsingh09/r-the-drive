@@ -7,8 +7,8 @@ slug: /using-panda/external-connections/
 # External connections
 
 Open **Settings > External Connections** to inspect effective provider status.
-R:The Drive keeps optional data sharing off until it is configured explicitly.
-Some provider types are blocked by the runtime policy and cannot be enabled in
+Weather and backups stay off until you configure them. Street maps are on, and
+you can turn them off. Some provider types are blocked by the runtime policy and cannot be enabled in
 Settings, including through previously saved configuration.
 
 | Connection | Fresh-install default | Supported configuration |
@@ -16,8 +16,9 @@ Settings, including through previously saved configuration.
 | Rivian account | No vehicle credentials | Connect your account in Settings > Vehicles for read-only telemetry and charging history. |
 | Open-Meteo weather | Disabled | Opt in to approximate weather through the fixed forecast/archive endpoints. |
 | Nominatim geocoding | Blocked | Retain saved places, coordinates and stored labels; no new provider lookups. |
-| API basemaps and Iconify | Blocked | Use bundled assets and route geometry; these API providers cannot be enabled. |
-| Gateway maps | Disabled | Separately enable the gateway's fixed OpenFreeMap capability. |
+| Street maps | Enabled | OpenFreeMap by default, or MapTiler with your own key. Turn off in Settings > Maps & connected services. |
+| Gateway maps | Disabled | Optional: let the private gateway fetch OpenFreeMap instead of the app. |
+| Iconify | Blocked | Bundled icons are used. |
 | S3-compatible backups | Disabled | Configure a destination and credentials in Settings > Backups. |
 | GitHub release checks | Disabled | Maintainers must configure the repository URLs before enabling browser checks. |
 
@@ -63,8 +64,19 @@ new remote address searches and reverse-geocoding requests are unavailable.
 
 ## Basemaps
 
-The standard API installation shows stored routes on a neutral background.
-Its basemap providers, custom XYZ URLs and enable/test controls are blocked.
+Street maps are on by default. Your server fetches the map and passes it to the
+browser, so the map provider sees your server's address and the map areas
+requested, not your trips, vehicle or account.
+
+In **Settings > Maps & connected services** an administrator can turn maps off
+or choose a provider:
+
+- **OpenFreeMap** needs no key and is used when no key is set.
+- **MapTiler** adds 3D, satellite and other styles. Enter your own key there, or
+  set `MAPTILER_API_KEY` on the server. The key stays on the server. MapTiler has
+  a free plan with limits; check them before you add a key.
+
+With maps off, routes show on a neutral background.
 
 The optional private gateway can enable fixed OpenFreeMap cartography with
 `ENABLE_FREE_MAPS=true`. This is separate gateway configuration, not an API
@@ -87,15 +99,15 @@ purge eligible cache entries. Purging geocoding lookup records retains addresses
 attached to trips, charge sessions or saved places.
 
 API cache counters do not measure gateway map traffic. Inspect gateway usage for
-that separately configured service. API basemap cache limits and expiry still
-apply to retained entries, but do not enable the blocked provider path.
+that separately configured service. Map entries fetched by the app have their own cache limit and expiry.
 
 ## Other connections
 
 - **Iconify:** remote catalog and asset requests are blocked. Bundled icons and
   supported saved selections remain available.
-- **Vehicle artwork:** new remote artwork downloads are blocked. The browser uses
-  local cached artwork or the packaged fallback for the vehicle model.
+- **Vehicle artwork:** the server downloads your car's artwork from Rivian's own
+  hosts and keeps a copy. The browser loads that copy, or the packaged fallback
+  for the vehicle model.
 - **S3-compatible backups:** status appears here; destination, credentials and
   enablement are managed in **Settings > Backups**. Local backups remain separate.
 - **Rivian account:** managed in **Settings > Vehicles**. Application policy rejects
@@ -124,7 +136,7 @@ connecting, reject redirects and count actual response bytes. There is no
 weather or geocoder private-CIDR exception. OIDC and S3 use their separate
 operator-controlled destination policies.
 
-Blocked map, geocoding and media settings have no environment opt-out. Supporting
+Blocked geocoding and media settings have no environment opt-out. Supporting
 new destinations requires a reviewed implementation with request-time address
 validation, redirect denial and bounded responses. Do not disable the guard to
 make an unsupported provider work.

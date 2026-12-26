@@ -9,21 +9,44 @@ pagination_next: api-access
 
 # API and connections
 
-R:The Drive needs one connection, your Rivian account. Everything else is optional.
+R:The Drive needs one connection, your Rivian account. You can turn everything else off.
 
 ## What the app connects to
 
 | Connection | At first | What it is for |
 | --- | --- | --- |
 | [Rivian account](./guides/rivian-account.md) | You sign in | Read-only vehicle readings and charging history |
-| [Claude or another assistant](./guides/claude-connector.md) | Off | Ask questions about your car. Read-only, with no locations, VIN or lock state |
+| [Claude or another assistant (MCP)](./guides/claude-connector.md) | Off | Ask questions about your car. Read-only, with no locations, VIN or lock state |
 | [Your own scripts and tools](./api-access.md) | Off | Read your data over HTTP with a read-only key |
 | [Weather (Open-Meteo)](./guides/external-connections.md#weather-and-outside-temperature) | Off | Outside temperature on trips, from approximate locations |
-| [Street maps (OpenFreeMap)](./guides/external-connections.md#basemaps) | Off | Map background behind your routes, through the private gateway |
+| [Street maps](./guides/external-connections.md#basemaps) | On | Map background behind your routes, fetched by your server. MapTiler if you add a key, otherwise OpenFreeMap |
 | [Backups to S3-compatible storage](./guides/backup-and-restore.md) | Off | Encrypted copies away from your server |
 | [Single sign-on (OIDC)](./guides/oidc-sso.md) | Off | Sign in with your own identity provider |
 
-Address lookup, other map providers and remote artwork are blocked and cannot be turned on. [External connections](./guides/external-connections.md) has the full list, and [Privacy](./privacy.md) covers what each service receives.
+Address lookup is blocked and cannot be turned on. [External connections](./guides/external-connections.md) has the full list, and [Privacy](./privacy.md) covers what each service receives.
+
+## Ask Claude about your car (MCP)
+
+R:The Drive includes a small [Model Context Protocol](https://modelcontextprotocol.io) server. Once it is connected, you can ask Claude things like "Is my car charging?" or "How efficient were my drives this week?".
+
+| Tool | What it answers |
+| --- | --- |
+| `get_connection_status` | Is the app still signed in to Rivian, and is the data fresh? |
+| `get_vehicle_status` | Battery, range, charge limit, odometer, plug state, tire pressures and warnings |
+| `get_live_charging_session` | Power, energy added, time left and price of the charge in progress |
+| `get_charging_schedule` | The scheduled charging window |
+| `get_departure_schedules` | Ready-by times and cabin preconditioning |
+| `get_vehicle_health` | 12V battery, temperature events, tires and software history |
+| `get_software_update` | Installed version and any available update |
+| `get_mileage` | Odometer, range and battery capacity over recent days |
+| `get_recent_charging_sessions` | When, how much, charger type and cost |
+| `get_recent_trips` | When, distance, duration and efficiency |
+
+- **Read-only:** it has no commands. It cannot unlock, start or change anything.
+- **Private:** it never returns locations, addresses, place names, the VIN, the vehicle name, or lock, door or alarm state.
+- **Yours:** it runs as your own Cloudflare Worker, on the free plan, behind a sign-in that allows only your email.
+
+[Connect Claude](./guides/claude-connector.md) has the setup steps. The [Integration API](./api-access.md#read-only-mcp-server-for-claude-and-other-assistants) page has the technical details.
 
 ## Read your data with the API
 

@@ -57,7 +57,7 @@ export function nearestTown(lat: number | null | undefined, lng: number | null |
   return bestKm <= MAX_TOWN_KM ? best : null;
 }
 
-/** True for a "45.8178, -122.6827" label. */
+/** True for a "45.8151, -122.7426" label. */
 export function isCoordinateLabel(name: string | null | undefined) {
   return name != null && COORDINATE_LABEL.test(name.trim());
 }

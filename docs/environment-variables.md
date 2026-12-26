@@ -179,6 +179,7 @@ legacy keys and ciphertext. See the migration runbook before upgrading or restor
 | `RIVIAN_RAW_EVENT_RETENTION_DAYS` | `7` | Raw telemetry retention window in days. |
 | `RIVIAN_PERSIST_RAW_EVENTS` | `true` | Persists raw Rivian events for diagnostics and repair. |
 | `RIVIAN_SUPPRESS_DUPLICATE_TELEMETRY` | `true` | Avoids storing unchanged duplicate telemetry samples. |
+| `MAPTILER_API_KEY` | Unset | Optional server-side key for MapTiler 3D and satellite maps. Without it, maps use OpenFreeMap. Treat it as a secret. |
 | `PARALLAX_ENABLED` | `true` | Runs the integrated in-process extended telemetry acquisition subsystem. Set `false` only for emergency rollback. |
 
 ## API rate limits

@@ -13,10 +13,10 @@ const trip = (over: Partial<Trip>) => ({
 }) as Trip;
 
 describe('nearestTown', () => {
-  it('names the towns of the real drives and charges', () => {
-    expect(nearestTown(45.8178, -122.6827)).toBe('Ridgefield');
-    expect(nearestTown(46.1433, -122.8986)).toBe('Kelso');
-    expect(nearestTown(47.8284, -122.2115)).toBe('Mill Creek');
+  it('names the nearest town', () => {
+    expect(nearestTown(45.8151, -122.7426)).toBe('Ridgefield');
+    expect(nearestTown(46.1468, -122.9084)).toBe('Kelso');
+    expect(nearestTown(47.8601, -122.2043)).toBe('Mill Creek');
     expect(nearestTown(45.5152, -122.6784)).toBe('Portland');
     expect(nearestTown(46.6621, -122.964)).toBe('Chehalis');
     expect(nearestTown(47.6769, -122.2060)).toBe('Kirkland');
@@ -34,7 +34,7 @@ describe('nearestTown', () => {
 describe('chargePlace', () => {
   it('uses the saved place, then the nearest town, then coordinates', () => {
     expect(chargePlace(session({ location_name: '47.6769, -122.2060' }), home)).toEqual({ name: 'Home', approximate: false });
-    expect(chargePlace(session({ location_name: '45.8178, -122.6827', location_lat: 45.8178, location_lng: -122.6827 }), null))
+    expect(chargePlace(session({ location_name: '45.8151, -122.7426', location_lat: 45.8151, location_lng: -122.7426 }), null))
       .toEqual({ name: 'Near Ridgefield', approximate: true });
     expect(chargePlace(session({ location_name: '40.7000, -74.0000', location_lat: 40.7, location_lng: -74 }), null))
       .toEqual({ name: '40.7000, -74.0000', approximate: false });
@@ -42,13 +42,13 @@ describe('chargePlace', () => {
   });
 
   it('keeps a short reported name', () => {
-    expect(chargePlace(session({ location_name: 'Electrify America', location_lat: 45.8178, location_lng: -122.6827 }), null).name).toBe('Electrify America');
+    expect(chargePlace(session({ location_name: 'Electrify America', location_lat: 45.8151, location_lng: -122.7426 }), null).name).toBe('Electrify America');
   });
 });
 
 describe('tripPlace', () => {
   it('names a trip end without a place name by the nearest town', () => {
-    const t = trip({ start_lat: 47.6769, start_lng: -122.2060, start_place: 'Home', end_lat: 45.8178, end_lng: -122.6827 });
+    const t = trip({ start_lat: 47.6769, start_lng: -122.2060, start_place: 'Home', end_lat: 45.8151, end_lng: -122.7426 });
     const from = tripPlace(t, 'start', [home]);
     const to = tripPlace(t, 'end', [home]);
     expect(to).toEqual({ name: 'Near Ridgefield', approximate: true });
@@ -56,7 +56,7 @@ describe('tripPlace', () => {
   });
 
   it('does not use a coordinate label as a place name', () => {
-    expect(tripPlace(trip({ end_place: '46.1433, -122.8986', end_lat: 46.1433, end_lng: -122.8986 }), 'end', []).name).toBe('Near Kelso');
+    expect(tripPlace(trip({ end_place: '46.1468, -122.9084', end_lat: 46.1468, end_lng: -122.9084 }), 'end', []).name).toBe('Near Kelso');
   });
 
   it('drops the "Near" mark for titles', () => {

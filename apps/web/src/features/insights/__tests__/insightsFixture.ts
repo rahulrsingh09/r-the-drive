@@ -20,7 +20,7 @@ export const sessions: ChargeSession[] = [
   charge('c-home-1', { location_name: 'Home', location_lat: 47.67691, location_lng: -122.2060, cost_usd: 3.78, cost_method: 'profile' }),
   charge('c-office-1', { started_at: '2026-10-08T17:00:00Z', ended_at: '2026-10-08T21:00:00Z', location_name: 'Office', location_lat: 47.6101, location_lng: -122.2015, energy_added_kwh: 30, cost_usd: 0, cost_method: 'profile' }),
   charge('c-dc-1', { started_at: '2026-10-14T20:00:00Z', ended_at: '2026-10-14T20:40:00Z', location_name: 'Near Ridgefield', location_lat: 45.81, location_lng: -122.74, charger_type: 'dc', energy_added_kwh: 40, cost_usd: 21.25, cost_method: 'rivian_paid_total', soc_start: 22, soc_end: 70, peak_power_kw: 190 }),
-  charge('c-mill-1', { started_at: '2026-10-15T18:00:00Z', ended_at: '2026-10-15T19:00:00Z', location_name: 'Mill Creek', location_lat: 47.828, location_lng: -122.212, energy_added_kwh: 4 }),
+  charge('c-mill-1', { started_at: '2026-10-15T18:00:00Z', ended_at: '2026-10-15T19:00:00Z', location_name: 'Mill Creek', location_lat: 47.86, location_lng: -122.204, energy_added_kwh: 4 }),
   charge('c-open', { started_at: '2026-10-16T18:00:00Z', ended_at: null, location_name: 'Home', location_lat: 47.67691, location_lng: -122.2060 }),
 ];
 

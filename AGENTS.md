@@ -90,6 +90,22 @@ Repo docs are canonical and available through [docs/index.md](./docs/index.md). 
 - `docs/guides/*`
   Audience: self-hosters and end users. These pages are authored in-repo and published directly through Docusaurus.
 
+### Adding or removing a feature
+
+Every change that adds, removes or visibly changes a feature must update, in the
+same change:
+
+1. The documentation site in `docs/`, including `docs/guides/features.md` for app
+   pages, `docs/connections.md` for the API, MCP tools or an outside service, and
+   the screenshots in `docs/assets/screens/` when a page looks different.
+2. This file, when the change affects how agents work in the repository.
+3. `README.md`, only when its short summary is no longer true.
+
+Before every push, check that the change contains no secrets or personal data.
+This repository is public: use made-up places, coordinates, vehicle and account
+IDs in tests, fixtures, screenshots and documentation. Never paste a captured
+payload from a real vehicle.
+
 ### When docs must be updated
 
 Update docs in the same change when you modify:
