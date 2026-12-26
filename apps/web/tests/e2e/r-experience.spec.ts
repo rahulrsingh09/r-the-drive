@@ -70,7 +70,8 @@ test('vehicle rotation loads once on interaction and works with light mode and r
   await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, { steps: 5 });
   await page.mouse.up();
   await expect(orbit).not.toHaveAttribute('aria-valuenow', '335');
-  await page.getByRole('button', { name: 'Switch to light mode' }).click();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Light mode' }).click();
   await expect(page.locator('html')).toHaveClass(/light/);
   expect(await page.locator('.r-vehicle-stage').evaluate(element => getComputedStyle(element).backgroundColor))
     .toBe(await page.locator('body').evaluate(element => getComputedStyle(element).backgroundColor));

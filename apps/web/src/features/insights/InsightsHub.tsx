@@ -1,13 +1,15 @@
 import React from 'react';
 import { Link } from '@tanstack/react-router';
+import { ChevronLeft } from 'lucide-react';
 import { useCurrentVehicleStatus, useDegradation, useMe, useResolvedVehicleSelection, useSavedPlaces } from '@panda/hooks';
 import { getAppTimezone } from '@panda/ui/lib/dateTime';
 import { NoVehicleState } from '../../components/layout/NoVehicleState';
-import { RAppLayout, RPageActions } from '../r-experience/RAppLayout';
+import { RAppLayout, RPageActions, RScrollArea } from '../r-experience/RAppLayout';
 import { TipLayer } from './chartKit';
-import { useSegInk } from './controls';
 import type { InsightsData } from './InsightsContext';
 import { usableCapacityNow } from '../../lib/batteryHealth';
+import { InsightsOverview } from './InsightsOverview';
+import { INSIGHT_QUESTIONS, type InsightTab } from './insightTabs';
 import { capacityByDay, chargeRows, dayKeyOf, firstDay, monthDay, tripRows } from './insightsModel';
 import { useAllCharges, useAllTrips } from './useInsightsData';
 import { BatteryTab } from './tabs/BatteryTab';
@@ -15,27 +17,8 @@ import { ChargingTab } from './tabs/ChargingTab';
 import { CostTab } from './tabs/CostTab';
 import { EfficiencyTab } from './tabs/EfficiencyTab';
 import { LifetimeTab } from './tabs/LifetimeTab';
+import { ParkedTab } from './tabs/ParkedTab';
 import './insights.css';
-
-export const INSIGHT_TABS = [
-  ['cost', 'Cost'], ['charging', 'Charging'], ['battery', 'Battery'], ['efficiency', 'Efficiency'], ['lifetime', 'Lifetime'],
-] as const;
-export type InsightTab = typeof INSIGHT_TABS[number][0];
-export const isInsightTab = (value: unknown): value is InsightTab => INSIGHT_TABS.some(([key]) => key === value);
-
-function InsightTabs({ tab }: { tab: InsightTab }) {
-  const { ref, inkEl } = useSegInk([tab]);
-  return (
-    <div className="ri-filters">
-      <nav ref={ref} className="ri-seg ri-seg-five" aria-label="Insights sections">
-        {inkEl}
-        {INSIGHT_TABS.map(([key, label]) => (
-          <Link key={key} to="/insights/$tab" params={{ tab: key }} aria-current={key === tab ? 'page' : undefined}>{label}</Link>
-        ))}
-      </nav>
-    </div>
-  );
-}
 
 function Skeleton() {
   return (
@@ -46,7 +29,7 @@ function Skeleton() {
   );
 }
 
-function InsightsBody({ tab, vehicleId, onFirstDay }: { tab: InsightTab; vehicleId: string; onFirstDay: (day: string | null) => void }) {
+function InsightsBody({ tab, vehicleId, onFirstDay }: { tab: InsightTab | null; vehicleId: string; onFirstDay: (day: string | null) => void }) {
   const tripsQuery = useAllTrips(vehicleId);
   const chargesQuery = useAllCharges(vehicleId);
   const placesQuery = useSavedPlaces();
@@ -82,10 +65,12 @@ function InsightsBody({ tab, vehicleId, onFirstDay }: { tab: InsightTab; vehicle
               <p className="ri-muted">Insights fill in after the first drive or charge.</p></div>
           ) : (
             <TipLayer className="ri-ins-grid">
+              {tab === null && <InsightsOverview data={data} capacity={capacity} />}
               {tab === 'cost' && <CostTab data={data} />}
               {tab === 'charging' && <ChargingTab data={data} capacityKwh={usableCapacityNow(capacity)} />}
               {tab === 'battery' && <BatteryTab data={data} capacity={capacity} />}
               {tab === 'efficiency' && <EfficiencyTab data={data} capacityKwh={usableCapacityNow(capacity)} />}
+              {tab === 'parked' && <ParkedTab data={data} capacity={capacity} />}
               {tab === 'lifetime' && <LifetimeTab data={data} />}
             </TipLayer>
           )}
@@ -93,27 +78,28 @@ function InsightsBody({ tab, vehicleId, onFirstDay }: { tab: InsightTab; vehicle
   );
 }
 
-/** Insights: five tabs, Cost · Charging · Battery · Efficiency · Lifetime, over all data since the first day. */
-export function InsightsHub({ tab = 'cost' }: { tab?: InsightTab }) {
+/** Insights: the start page with one card per question, or the page of one question. The header stays, the content scrolls. */
+export function InsightsHub({ tab = null }: { tab?: InsightTab | null }) {
   const { authReady, effectiveVehicleId, vehicleSelectionReady } = useResolvedVehicleSelection();
   const [first, setFirst] = React.useState<string | null>(null);
+  const title = tab ? INSIGHT_QUESTIONS[tab] : 'Insights';
   return (
     <RAppLayout activeKey="insights">
-      <div className="ri">
-        <div className="ri-sticky-head">
-          <div className="ri-top">
-            <div className="ri-top-text">
-              <h1>Insights</h1>
-              <p className="ri-sub">{first ? `Since ${monthDay(first)}, the first day of data` : '\u00a0'}</p>
-            </div>
-            <RPageActions />
+      <div className="ri ri-page" data-insight={tab ?? 'overview'}>
+        <header className="ri-top">
+          {tab && <Link to="/insights" className="ri-back" aria-label="Back to Insights"><ChevronLeft aria-hidden="true" /></Link>}
+          <div className="ri-top-text">
+            <h1>{title}</h1>
+            <p className="ri-sub">{first ? `Since ${monthDay(first)}, the first day of data` : '\u00a0'}</p>
           </div>
-          <InsightTabs tab={tab} />
-        </div>
-        {!authReady || !vehicleSelectionReady ? <p className="ri-muted" role="status" aria-busy="true">Loading your vehicle…</p>
-          : !effectiveVehicleId ? <NoVehicleState />
-            : <InsightsBody key={effectiveVehicleId} tab={tab} vehicleId={effectiveVehicleId} onFirstDay={setFirst} />}
-        <div className="ri-end" />
+          <RPageActions />
+        </header>
+        <RScrollArea label={title}>
+          {!authReady || !vehicleSelectionReady ? <p className="ri-muted" role="status" aria-busy="true">Loading your vehicle…</p>
+            : !effectiveVehicleId ? <NoVehicleState />
+              : <InsightsBody key={effectiveVehicleId} tab={tab} vehicleId={effectiveVehicleId} onFirstDay={setFirst} />}
+          <div className="ri-end" />
+        </RScrollArea>
       </div>
     </RAppLayout>
   );
