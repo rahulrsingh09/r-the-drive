@@ -1,13 +1,9 @@
 import React from 'react';
 import { Link } from '@tanstack/react-router';
-import { Check, Minus, TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import {
-  useChargeGaps,
-  useChargeHistoryBackfillStatus,
   useCurrentVehicleStatus,
   useDegradation,
-  useLifetimeTrips,
-  useRecoverMissedCharges,
   useResolvedVehicleSelection,
   useTireHistory,
   useTripGaps,
@@ -22,26 +18,25 @@ import { dedupeSoftwareHistory } from '../health/VehicleHealthPage';
 import {
   batteryHealthPct,
   closures,
-  missedCharges,
-  sampleBars,
   softwareState,
   tireReadings,
-  tripCoverage,
   vehicleHealthRows,
   type RowState,
   type StatusRow,
   type TireReading,
 } from '../health/carModel';
+import { carVerdict } from '../health/carVerdict';
 import { capacityByDay, coldCapacityNote } from '../../lib/batteryHealth';
 import { vehicleConfiguration } from '../now/nowModel';
 import { NoVehicleState } from '../../components/layout/NoVehicleState';
 import { getFeedHealthIssue } from '../../components/layout/vehicleConnection';
-import { emitToast } from '../../components/feedback/toast';
 import { RAppLayout, RPageActions } from './RAppLayout';
+import { DataHealth } from './RCarDataHealth';
+import { StateIcon, StatusList } from './RCarStatusList';
+import { RFold } from './RFold';
 import { RMissedDrives } from './RMissedDrives';
 import { RParallaxCard } from './RParallaxCard';
-import { healthSummaryBanner, TireHistorySheet } from './RTireHistorySheet';
-import { RSettingsEntry } from './RSettingsNavigation';
+import { TireHistorySheet } from './RTireHistorySheet';
 import { RVehicleTurn } from './RVehicleOrbit';
 import { RVehicleOverhead } from './RVehicleOverhead';
 import { vehicleReading } from './readings';
@@ -81,7 +76,7 @@ export function RVehicleHealth() {
   const ready = authReady && vehicleSelectionReady;
 
   return (
-    <RAppLayout activeKey="car" footer={<RSettingsEntry />}>
+    <RAppLayout activeKey="car">
       <div className="r-page-heading r-car-heading">
         <div className="r-car-heading-text">
           <h1>Car</h1>
@@ -121,14 +116,20 @@ function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHeal
   const quiet = tripGaps.data?.parallax_quiet ?? null;
   const history = dedupeSoftwareHistory(health?.software_history ?? []);
   const feedIssue = getFeedHealthIssue(status ?? health?.runtime ?? null);
-  const banner = healthSummaryBanner(status, health, tires, tireHistory.data, feedIssue?.title);
+  const locked = vehicleLockReading(status);
+  const verdict = carVerdict({ status, health, tires, tireHistory: tireHistory.data, targetPsi, locked, feedIssue });
+  const doors = closures(status, health, locked);
+  const systems = vehicleHealthRows(status, health, tires);
+  const reported = systems.filter(row => row.state !== 'none' && row.key !== 'tires' && row.key !== 'software');
+  const silent = [...doors, ...systems].filter(row => row.state === 'none');
+  const connection = connectionRow(vehicle, status, health);
   const activeTire = selectedTire ? tires.find((item) => item.position === selectedTire) ?? null : null;
 
   return (
     <div className="r-car">
-      <div className="r-car-summary" data-ok={banner.ok || undefined} role="status">
-        <span className="r-car-summary-dot" aria-hidden="true" />
-        <span>{banner.text}</span>
+      <div className="r-car-verdict" data-state={verdict.state} role="status">
+        <StateIcon state={verdict.state} />
+        <div><strong>{verdict.title}</strong><span>{verdict.detail}</span></div>
       </div>
       <RMissedDrives vehicleId={vehicle.id} canRecover={canRecover} />
       {quiet ? (
@@ -141,122 +142,164 @@ function CarContent({ vehicle, health }: { vehicle: Vehicle; health: VehicleHeal
         </p>
       ) : null}
 
-      <dl className="r-car-spec r-car-spec-top">
-        <div><dt>Odometer</dt><dd>{odometer === null ? 'Not reported' : formatMiles(odometer)}</dd></div>
-        <div><dt>Software</dt><dd>{software.current ?? 'Not reported'}</dd></div>
-        <div><dt>Charge limit</dt><dd>{limit === null ? 'Not reported' : formatPercent(limit)}</dd></div>
-        <div>
-          <dt>Battery health</dt>
-          <dd>
-            {batteryHealth === null ? 'Not reported' : formatPercent(batteryHealth, 1)}
-            {coldCap ? (
-              <small className="r-car-spec-sub"> · {formatNumber(coldCap.todayKwh, 1)} kWh cold</small>
-            ) : null}
-          </dd>
-        </div>
-      </dl>
-
       <div className="r-car-grid">
-        <div className="r-car-column">
-          <section className="r-car-section" aria-labelledby="r-car-tires">
-            <h2 id="r-car-tires">Tires</h2>
-            <TiresTopDown
-              vehicle={vehicle}
-              tires={tires}
-              targetPsi={targetPsi}
-              tireHistory={tireHistory.data}
-              onSelectTire={(pos) => setSelectedTire(pos)}
-            />
-          </section>
-          {activeTire ? (
-            <TireHistorySheet
-              tire={activeTire}
-              targetPsi={targetPsi}
-              history={tireHistory.data}
-              onClose={() => setSelectedTire(null)}
-            />
-          ) : null}
-
-          <details className="r-car-turn-disclosure">
-            <summary>360° interactive turn view</summary>
+        <section className="r-car-section" aria-label="Tires">
+          <TiresTopDown
+            vehicle={vehicle}
+            tires={tires}
+            targetPsi={targetPsi}
+            tireHistory={tireHistory.data}
+            onSelectTire={(pos) => setSelectedTire(pos)}
+          />
+          <RFold title="Turn the car around" sub="Drag it to see every side">
             <div className="r-car-turn">
               <RVehicleTurn vehicle={vehicle} label="Turn the car. Drag it, or use the left and right arrow keys." />
             </div>
-          </details>
-
-          <section className="r-car-section" aria-labelledby="r-car-closures">
-            <h2 id="r-car-closures">Closures</h2>
-            <ul className="r-car-closures">
-              {closures(status, health, vehicleLockReading(status)).map(item => (
-                <li key={item.key} className="r-car-closure" data-state={item.state}>
-                  <StateIcon state={item.state} />
-                  <div><span>{item.label}</span><strong>{item.value}</strong></div>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </div>
+          </RFold>
+        </section>
+        {activeTire ? (
+          <TireHistorySheet
+            tire={activeTire}
+            targetPsi={targetPsi}
+            history={tireHistory.data}
+            onClose={() => setSelectedTire(null)}
+          />
+        ) : null}
 
         <div className="r-car-column">
-          <section className="r-car-section" aria-labelledby="r-car-vehicle-health">
-            <h2 id="r-car-vehicle-health">Vehicle health</h2>
-            <StatusList rows={vehicleHealthRows(status, health, tires)} />
-          </section>
-
-          <RParallaxCard status={status} health={health} />
-
-          <section className="r-car-section" aria-labelledby="r-car-data-health">
-            <h2 id="r-car-data-health">Data health</h2>
-            <DataHealth vehicle={vehicle} status={status} health={health} canRecover={canRecover} odometer={odometer}
-              tripGaps={tripGaps} />
-          </section>
-
-          <section className="r-car-section" aria-labelledby="r-car-software">
-            <h2 id="r-car-software">Software history</h2>
-            <div className="r-car-card r-car-pad">
-              {history.length > 0 ? (
-                <ol className="r-car-swline">
-                  {history.map((entry, index) => {
-                    const current = index === 0 && !entry.observed_until;
-                    return (
-                      <li key={`${entry.version}-${entry.installed_at}`} data-current={current || undefined}>
-                        <strong>{entry.version}</strong>
-                        <span>{current ? 'Current · ' : ''}{shortDate(entry.installed_at)}</span>
-                      </li>
-                    );
-                  })}
-                </ol>
-              ) : (
-                <p className="r-car-note">No software history recorded yet.</p>
-              )}
+          <dl className="r-car-spec">
+            <div><dt>Odometer</dt><dd>{odometer === null ? 'Not reported' : formatMiles(odometer)}</dd></div>
+            <div>
+              <dt>Battery health</dt>
+              <dd>
+                {batteryHealth === null ? 'Not reported' : formatPercent(batteryHealth, 1)}
+                {coldCap ? (
+                  <small className="r-car-spec-sub"> · {formatNumber(coldCap.todayKwh, 1)} kWh cold</small>
+                ) : null}
+              </dd>
             </div>
-          </section>
+          </dl>
+
+          <div className="r-car-checks">
+            <RFold title="Tires" sub={tiresLine(tires)} icon={<StateIcon state={tiresState(tires, tireHistory.data)} />} data-check="tires">
+              <ul className="r-car-card r-car-hlist">
+                {tires.map(tire => {
+                  const { value, unit } = pressureParts(tire.psi);
+                  const leak = tireHistory.data?.summary[tire.position]?.slow_leak ?? false;
+                  return (
+                    <li key={tire.position}>
+                      <button type="button" className="r-car-hrow r-car-tirerow" onClick={() => setSelectedTire(tire.position)}
+                        aria-label={`${tire.label} tire, 14-day trend`}>
+                        <StateIcon state={leak ? 'warn' : tireState(tire)} />
+                        <div><span>{tire.label}</span><small>{leak ? 'Losing air' : tire.note}</small></div>
+                        <strong>{unit ? `${value} ${unit}` : 'Not reported'}</strong>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="r-car-note">Target {targetPsi} psi. Tap a tire for its 14-day trend.</p>
+            </RFold>
+            <RFold title="Doors and windows" sub={closuresLine(doors)} icon={<StateIcon state={worst(doors)} />} data-check="doors">
+              <StatusList rows={doors} />
+            </RFold>
+            <RFold title="Software" sub={software.update ? `${software.update} is ready to install` : software.current ? `${software.current}, up to date` : 'Not reported'}
+              icon={<StateIcon state={software.current ? (software.update ? 'warn' : 'ok') : 'none'} />} data-check="software">
+              <SoftwareHistory history={history} />
+            </RFold>
+            <RFold title="Connection" sub={connectionLine(connection, status, health)} icon={<StateIcon state={connection.state} />} data-check="connection">
+              <StatusList rows={[
+                connection,
+                freshnessRow('location', 'Location', status?.location_ts, 'Last reading'),
+                freshnessRow('battery', 'Battery level', status?.battery_level_ts, 'Last change'),
+              ]} />
+              <div className="r-car-actions"><Link to="/settings" search={{ section: 'rivian' } as never} className="r-car-ghost">Reconnect Rivian</Link></div>
+            </RFold>
+          </div>
+
+          <h2 className="r-car-more">Look closer</h2>
+          <div>
+            <RFold title="All other readings" sub={reported.some(row => row.state === 'warn') ? 'Something to read here' : 'Fluids, 12 V battery, alarm and more'} data-check="systems">
+              <StatusList rows={[
+                { key: 'charge-limit', label: 'Charge limit', state: limit === null ? 'none' : 'ok', value: limit === null ? 'Not reported' : formatPercent(limit) },
+                ...reported,
+              ]} />
+            </RFold>
+            {silent.length > 0 ? (
+              <RFold title={silent.length === 1 ? '1 thing your car isn’t reporting' : `${silent.length} things your car isn’t reporting`}
+                sub="R can’t judge these" data-check="silent">
+                <StatusList rows={silent} />
+              </RFold>
+            ) : null}
+            <RFold title="Data and repair tools" sub="Missed charges, samples per day, live stream" data-check="data">
+              <DataHealth vehicle={vehicle} canRecover={canRecover} odometer={odometer} tripGaps={tripGaps} />
+              <RParallaxCard status={status} health={health} />
+            </RFold>
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-function StateIcon({ state }: { state: RowState }) {
-  const Icon = state === 'ok' ? Check : state === 'warn' ? TriangleAlert : Minus;
-  return <span className="r-car-state-icon" data-state={state} aria-hidden="true"><Icon /></span>;
+function worst(rows: Array<Pick<StatusRow, 'state'>>): RowState {
+  if (rows.some(row => row.state === 'warn')) return 'warn';
+  return rows.some(row => row.state === 'ok') ? 'ok' : 'none';
 }
 
-function StatusList({ rows }: { rows: StatusRow[] }) {
-  return (
-    <ul className="r-car-card r-car-hlist">
-      {rows.map(row => <StatusItem key={row.key} row={row} />)}
-    </ul>
-  );
+function tireState(tire: TireReading): RowState {
+  return tire.tone === 'success' ? 'ok' : tire.tone === 'neutral' ? 'none' : 'warn';
 }
 
-function StatusItem({ row }: { row: StatusRow }) {
+function tiresState(tires: TireReading[], history: TireHistoryResponse | undefined): RowState {
+  if (tires.some(tire => history?.summary[tire.position]?.slow_leak)) return 'warn';
+  return worst(tires.map(tire => ({ state: tireState(tire) })));
+}
+
+/** "40.6 to 41.0 psi" from the tires that report. */
+function tiresLine(tires: TireReading[]) {
+  const known = tires.map(tire => tire.psi).filter((psi): psi is number => psi !== null);
+  if (known.length === 0) return 'Not reported';
+  const low = pressureParts(Math.min(...known));
+  const high = pressureParts(Math.max(...known));
+  const range = low.value === high.value ? `${low.value} ${low.unit}` : `${low.value} to ${high.value} ${high.unit}`;
+  return known.length < 4 ? `${range}, ${known.length} of 4 reporting` : range;
+}
+
+/** "Locked, all closed", or the first thing that is open. */
+function closuresLine(doors: ReturnType<typeof closures>) {
+  const open = doors.filter(item => item.state === 'warn');
+  if (open.length > 0) return open.map(item => `${item.label} ${item.value.toLowerCase()}`).join(', ');
+  const known = doors.filter(item => item.state === 'ok');
+  if (known.length === 0) return 'Not reported';
+  return doors.find(item => item.key === 'doors')?.value === 'Locked' ? 'Locked, nothing open' : 'Nothing open';
+}
+
+function connectionLine(row: StatusRow, status: VehicleStatus | null | undefined, health: VehicleHealth | undefined) {
+  if (row.state !== 'ok') return row.value;
+  const last = clock(status?.last_updated ?? health?.runtime?.last_event_at ?? null);
+  return last ? `Last heard from ${last}` : row.value;
+}
+
+function SoftwareHistory({ history }: { history: ReturnType<typeof dedupeSoftwareHistory> }) {
   return (
-    <li className="r-car-hrow" data-state={row.state} data-row={row.key}>
-      <StateIcon state={row.state} />
-      <div><span>{row.label}</span>{row.detail ? <small>{row.detail}</small> : null}</div>
-      <strong>{row.value}</strong>
-    </li>
+    <div className="r-car-card r-car-pad">
+      {history.length > 0 ? (
+        <ol className="r-car-swline">
+          {history.map((entry, index) => {
+            const current = index === 0 && !entry.observed_until;
+            return (
+              <li key={`${entry.version}-${entry.installed_at}`} data-current={current || undefined}>
+                <strong>{entry.version}</strong>
+                <span>{current ? 'Current · ' : ''}{shortDate(entry.installed_at)}</span>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className="r-car-note">No software history recorded yet.</p>
+      )}
+    </div>
   );
 }
 
@@ -324,85 +367,6 @@ function TiresTopDown({ vehicle, tires, targetPsi, tireHistory, onSelectTire }: 
   );
 }
 
-function DataHealth({ vehicle, status, health, canRecover, odometer, tripGaps }: {
-  vehicle: Vehicle;
-  status: VehicleStatus | null | undefined;
-  health: VehicleHealth | undefined;
-  canRecover: boolean;
-  odometer: number | null;
-  tripGaps: ReturnType<typeof useTripGaps>;
-}) {
-  const chargeGaps = useChargeGaps(vehicle.id);
-  const trips = useLifetimeTrips(vehicle.id);
-  const coverage = tripCoverage(trips.data, odometer);
-  const charges = missedCharges(chargeGaps.data, chargeGaps.isError);
-  const bars = sampleBars(chargeGaps.data?.daily_samples);
-  const rows: StatusRow[] = [
-    connectionRow(vehicle, status, health),
-    freshnessRow('location', 'Location', status?.location_ts, 'Last reading'),
-    freshnessRow('battery', 'Battery level', status?.battery_level_ts, 'Last change'),
-  ];
-
-  if (coverage) {
-    const moves = coverage.shortMoves === 1 ? '1 short move' : `${coverage.shortMoves} short moves`;
-    rows.push({
-      key: 'coverage', label: 'Odometer vs trips', state: coverage.coveredPct >= 98 ? 'ok' : 'warn',
-      value: `${formatNumber(coverage.coveredPct, 1)}% covered`,
-      detail: `${formatMiles(coverage.unrecordedMiles, 1)} in ${moves} not in a trip`,
-    });
-  } else {
-    rows.push({ key: 'coverage', label: 'Odometer vs trips', state: 'none', value: trips.isPending ? 'Checking…' : 'Not reported' });
-  }
-
-  rows.push({
-    key: 'missed-charges', label: 'Missed charges', state: charges.state, value: charges.value,
-    detail: charges.state === 'ok'
-      ? `Battery never rose while parked without a charge${charges.checked !== null ? ` (${charges.checked} parked periods checked)` : ''}`
-      : charges.state === 'warn'
-        ? 'The battery rose while parked, but no charge is recorded.'
-        : chargeGaps.isError ? 'The check did not run. Try again later.' : undefined,
-  });
-
-  const gapCount = tripGaps.data?.gaps?.length ?? 0;
-  rows.push(gapCount > 0
-    ? { key: 'missed-drives', label: 'Missed drives', state: 'warn', value: `${gapCount} possible`, detail: 'Review them at the top of this page.' }
-    : tripGaps.data
-      ? { key: 'missed-drives', label: 'Missed drives', state: 'ok', value: 'None found',
-        detail: coverage ? `Largest odometer move outside a trip: ${formatMiles(coverage.largestMoveMiles, 1)}` : undefined }
-      : { key: 'missed-drives', label: 'Missed drives', state: 'none', value: tripGaps.isError ? 'Not checked' : 'Checking…' });
-
-  return (
-    <div className="r-car-card">
-      <ul className="r-car-hlist">{rows.map(row => <StatusItem key={row.key} row={row} />)}</ul>
-      <div className="r-car-pad r-car-samples">
-        {bars.length > 0 ? (
-          <>
-            <div className="r-car-ctitle"><strong>Samples per day</strong><span>{bars.length} days</span></div>
-            <div className="r-car-bars" role="img"
-              aria-label={`Data samples per day for the last ${bars.length} days. ${bars.filter(bar => bar.low).length} days had few samples.`}>
-              {bars.map(bar => (
-                <span key={bar.day} data-low={bar.low || undefined} style={{ '--h': bar.height } as React.CSSProperties}
-                  title={`${shortDate(`${bar.day}T12:00:00Z`)}: ${bar.samples.toLocaleString()} samples`} />
-              ))}
-            </div>
-            <p className="r-car-note">
-              Highlighted days had few samples. Trips or charges on those days can be incomplete.
-              {coverage && coverage.activityMoves > 0
-                ? ` ${coverage.activityMoves === 1 ? '1 gap' : `${coverage.activityMoves} gaps`} of 1 mi or more show in Activity.`
-                : ''}
-            </p>
-          </>
-        ) : null}
-        <RecoverCharges vehicleId={vehicle.id} canRecover={canRecover} />
-        <p className="r-car-note">
-          Recover asks Rivian for your charging history and adds any charge R missed. Rivian keeps no trip history, so a
-          missed drive shows only as odometer miles without a trip.
-        </p>
-      </div>
-    </div>
-  );
-}
-
 function connectionRow(vehicle: Vehicle, status: VehicleStatus | null | undefined, health: VehicleHealth | undefined): StatusRow {
   const base = { key: 'rivian', label: 'Rivian connection' };
   const feed = getFeedHealthIssue(status ?? health?.runtime ?? null);
@@ -423,45 +387,6 @@ function freshnessRow(key: string, label: string, at: string | null | undefined,
   const value = clock(at);
   if (!value || !at) return { key, label, state: 'none', value: 'Not reported' };
   return { key, label, state: Date.now() - new Date(at).getTime() > DAY_MS ? 'warn' : 'ok', value, detail };
-}
-
-function RecoverCharges({ vehicleId, canRecover }: { vehicleId: string; canRecover: boolean }) {
-  const status = useChargeHistoryBackfillStatus(vehicleId);
-  const recover = useRecoverMissedCharges(vehicleId);
-  const started = React.useRef(false);
-  const state = status.data?.status ?? null;
-  const running = recover.isPending || state === 'running';
-  React.useEffect(() => {
-    if (!started.current || running) return;
-    started.current = false;
-    if (state === 'done') emitToast({ variant: 'success', title: 'Charging history recovered', message: 'Any missed charge is now in Activity.' });
-    else if (state === 'error') emitToast({ variant: 'error', title: 'Could not recover charges', message: 'Try again in a minute.' });
-  }, [running, state]);
-  const run = () => {
-    started.current = true;
-    recover.mutate(undefined, {
-      onError: () => {
-        started.current = false;
-        emitToast({ variant: 'error', title: 'Could not recover charges', message: 'Try again in a minute.' });
-      },
-    });
-  };
-  const message = running ? 'Recovering missed charges from Rivian…'
-    : state === 'error' ? 'The last recovery failed. Try again.'
-      : status.data?.history_backfilled_at ? `Last recovery ${formatAppDateTime(status.data.history_backfilled_at)}` : '';
-  return (
-    <>
-      <div className="r-car-actions">
-        {canRecover ? (
-          <button type="button" className="r-recover" onClick={run} disabled={running} aria-busy={running || undefined}>
-            {running ? 'Recovering…' : 'Recover missed charges'}
-          </button>
-        ) : null}
-        <Link to="/settings" className="r-car-ghost">Reconnect Rivian</Link>
-      </div>
-      <p className="r-car-note" role="status">{canRecover ? message : 'An owner or manager can recover missed charges.'}</p>
-    </>
-  );
 }
 
 function CarSkeleton() {

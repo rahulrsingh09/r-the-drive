@@ -73,6 +73,49 @@ html.r-interface {
   backdrop-filter: blur(22px) saturate(1.45); -webkit-backdrop-filter: blur(22px) saturate(1.45);
   border-bottom-color: color-mix(in srgb, var(--r-line) 70%, transparent);
 }
+/* Header fixed, content scrolls: a page opts in by putting its body in RScrollArea. */
+@media (min-height: 481px) {
+  .r-app:has(.r-scroll-area) { box-sizing: border-box; height: 100dvh; min-height: 0; overflow: hidden; }
+  .r-app:has(.r-scroll-area) .r-main { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+  .r-app:has(.r-scroll-area) .r-page { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+  .r-scroll-area {
+    flex: 1 1 auto; min-height: 0; overflow-x: clip; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    margin: 0 calc(var(--r-gutter) * -1); padding: 4px var(--r-gutter) 0;
+    border-top: 1px solid transparent; transition: border-color .18s ease;
+  }
+  .r-scroll-area[data-scrolled] { border-top-color: var(--r-line2); }
+}
+.r-scroll-area:focus { outline: none; }
+.r-scroll-area:focus-visible { outline: 2px solid var(--r-acc); outline-offset: -3px; border-radius: 6px; }
+
+.r-more { position: relative; }
+.r-iconbtn[data-active] { border-color: var(--r-acc); color: var(--r-acc); }
+.r-menu {
+  position: absolute; z-index: 40; top: calc(100% + 8px); right: 0; min-width: 200px; padding: 6px;
+  border: 1px solid var(--r-line2); border-radius: 16px; background: var(--r-s1); box-shadow: var(--rm-shadow-lg);
+}
+.r-menu-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 11px;
+  background: none; color: var(--r-t1); font: inherit; font-size: 15px; font-weight: 550; text-align: left; text-decoration: none; cursor: pointer;
+}
+.r-menu-item[aria-checked="true"][role="menuitemradio"] { color: var(--r-acc); }
+.r-menu-item svg { width: 20px; height: 20px; flex: none; color: var(--r-t2); }
+.r-menu-item:hover, .r-menu-item:focus-visible { background: var(--r-s2); outline: none; }
+/* Rows that open in place: the answer in the row, the detail one tap in. */
+.r-fold { min-width: 0; }
+.r-fold + .r-fold { border-top: 1px solid var(--r-line2); }
+.r-fold > details > summary {
+  display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 9px 4px; cursor: pointer; list-style: none;
+}
+.r-fold > details > summary::-webkit-details-marker { display: none; }
+.r-fold > details > summary:focus-visible { outline: 2px solid var(--r-acc); outline-offset: 2px; border-radius: 12px; }
+.r-fold-text { flex: 1; min-width: 0; }
+.r-fold-text strong { display: block; font-size: 15.5px; font-weight: 600; }
+.r-fold-text small { display: block; margin-top: 1px; color: var(--r-t3); font-size: 13px; overflow-wrap: anywhere; }
+.r-fold-arrow { width: 19px; height: 19px; flex: none; color: var(--r-t3); transition: transform .2s ease; }
+.r-fold > details[open] > summary .r-fold-arrow { transform: rotate(180deg); }
+.r-fold-body { padding: 2px 0 16px; }
+@media (prefers-reduced-motion: reduce) { .r-fold-arrow { transition: none; } }
 .r-top-text { min-width: 0; }
 .r-top h1 { margin: 0; font-size: 26px; line-height: 1.15; letter-spacing: -.035em; font-weight: 750; font-feature-settings: "tnum", "cv11", "ss01", "ss03"; }
 .r-top-sub { margin-top: 6px; font-size: 13px; color: var(--r-t3); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

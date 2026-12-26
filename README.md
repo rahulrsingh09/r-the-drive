@@ -174,14 +174,15 @@ Rendered directly from the `R` web application (automatically switches between d
 ## What you can do
 
 - **`Now` (`/`):** Live parked, charging, or driving view — interactive 360° vehicle stage, battery state of charge with charge-limit marker, estimated range, drive mode, cabin/outside temperatures, tire pressures, lock/closure status, software version, latest drive &amp; charge cards, 7-day strip, and 30-day summary.
-- **`Activity` (`/trips`):** Chronological feed of recorded drives, charge sessions, and 10h+ parked periods with interactive GPS route replay, charge-level and power curves, odometer reconciliation, per-session **Home / Office / Other** place tagging, and per-session manual or free (`$0`) cost overrides that leave previous sessions untouched.
-- **`Insights` (`/insights`):** Five dedicated views:
+- **`Activity` (`/trips`):** One line per day that opens to recorded drives, charge sessions, and 10h+ parked periods with interactive GPS route replay, charge-level and power curves, odometer reconciliation, per-session **Home / Office / Other** place tagging, and per-session manual or free (`$0`) cost overrides that leave previous sessions untouched.
+- **`Insights` (`/insights`):** Opens with one card per question, each with its number and a small graph. Tap one for the detail:
   - **Cost:** Total charging spend, cents per mile, Home/Office/Other energy split, weekly cost bars, per-place summaries, and gas-car savings calculator.
   - **Charging:** Total kWh, AC vs. DC session breakdown, pack-equivalent cycles, charging calendar, and session time windows.
-  - **Battery:** Usable capacity health tracking over time and validated 30-day parked battery loss.
+  - **Battery:** Usable capacity health tracking over time.
+  - **Parked:** Battery lost while parked over 30 days: how much, what it cost, which days, and why, from Rivian's own energy report. Anything Rivian does not name shows as not explained.
   - **Efficiency:** Distance-weighted `Wh/mi` or `mi/kWh` trends across speed and outside-temperature bands (excluding sub-3-mile coarse trips).
   - **Lifetime:** Odometer coverage vs. recorded trip miles and monthly mileage/energy ledger.
-- **`Car` (`/vehicle-health`):** Per-wheel tire pressures, door/frunk/liftgate lock and closure states, 12V and thermal indicators, live collector health, and OTA software history.
+- **`Car` (`/vehicle-health`):** One verdict for the whole car, then per-wheel tire pressures, door/frunk/liftgate lock and closure states, 12V and thermal indicators, live collector health, and OTA software history.
 - **Settings, Backups &amp; Multi-User Access (`/settings`):** Guided Rivian OTP sign-in and missed-charge backfill recovery, Home &amp; Office kWh rates, unit and theme preferences, encrypted local/S3 backups, and multi-user invitations with per-vehicle `owner`, `manager`, or `viewer` roles.
 
 > **Honest telemetry:** The application displays the readings Rivian makes available. Sleeping vehicles and unavailable signals naturally leave gaps; missing readings are never presented as measured values.

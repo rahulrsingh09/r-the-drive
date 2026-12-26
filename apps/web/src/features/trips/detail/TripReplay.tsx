@@ -1,44 +1,44 @@
 import React from 'react';
-import { Eye, EyeOff, Pause, Play } from 'lucide-react';
+import { Layers, Pause, Play } from 'lucide-react';
 import { useAuth, useBasemapConfig, useSavedPlaces } from '@panda/hooks';
 import { RouteReplayMap, type BasemapStyleChoice } from '@panda/ui/charts';
 import { useDocumentTheme } from '@panda/ui/hooks';
 import { formatAppTime } from '@panda/ui/lib/dateTime';
 import { n0, n1 } from '../activity/activityModel';
 import { readingAt, type ReplayModel } from '../activity/replayModel';
-import { redactRoute, togglePrivacyMode, usePrivacyMode } from '../../privacy/privacyMode';
+import { redactRoute, usePrivacyMode } from '../../privacy/privacyMode';
+import { RMenu } from '../../r-experience/RAppLayout';
 import { useReplayState, type ReplayStore } from './replayStore';
+
+const MAP_STYLES: Record<BasemapStyleChoice, string> = {
+  streets: 'Streets', minimal: 'Minimal', outdoor: 'Outdoor', satellite: 'Satellite',
+};
 
 export interface TripReplayProps {
   model: ReplayModel;
   store: ReplayStore;
   startedAt: Date;
   redacted?: boolean;
-  globalRedacted?: boolean;
-  onToggleLocalRedact?: () => void;
 }
 
-/** Map with replay: floating map Play/Pause control, 1-tap redact toggle, and live readout. */
+/** Map with replay: one map style button, 3D or top view, Play/Pause, and the live readout. */
 export function TripReplay({
   model,
   store,
   startedAt,
   redacted: redactedProp,
-  globalRedacted: globalRedactedProp,
-  onToggleLocalRedact,
 }: TripReplayProps) {
   const state = useReplayState(store);
   const accessToken = useAuth((auth) => auth.accessToken);
   const basemap = useBasemapConfig();
   const places = useSavedPlaces();
   const isDark = useDocumentTheme();
-  const storeGlobalRedacted = usePrivacyMode();
+  const storeRedacted = usePrivacyMode();
   const [mapStyleKey, setMapStyleKey] = React.useState<BasemapStyleChoice>('streets');
   const isMapTiler = basemap.data?.resolved_provider === 'maptiler'
     || Boolean(basemap.data?.styles?.some((s) => s.id === 'streets' && s.light_url.includes('/basemap/maptiler/')));
   const [terrain3D, setTerrain3D] = React.useState(true);
-  const isGlobal = globalRedactedProp ?? storeGlobalRedacted;
-  const effectiveRedacted = redactedProp ?? isGlobal;
+  const effectiveRedacted = redactedProp ?? storeRedacted;
   const redactedResult = React.useMemo(
     () => redactRoute(model.route, places.data ?? [], effectiveRedacted),
     [model.route, places.data, effectiveRedacted],
@@ -70,23 +70,13 @@ export function TripReplay({
         <div className="r-act-map-scrim-bot" aria-hidden="true" />
         <div className="r-act-map-controls">
           {isMapTiler ? (
-            <div className="r-map-style-seg" role="group" aria-label="Map style">
-              {([
-                ['streets', 'Streets'],
-                ['minimal', 'Minimal'],
-                ['outdoor', 'Outdoor'],
-                ['satellite', 'Satellite'],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={mapStyleKey === key}
-                  onClick={() => setMapStyleKey(key)}
-                >
-                  {label}
-                </button>
+            <RMenu label={`Map style: ${MAP_STYLES[mapStyleKey]}`} className="r-map-style-btn" data-map-style={mapStyleKey}
+              button={<><Layers aria-hidden="true" />{MAP_STYLES[mapStyleKey]}</>}>
+              {(Object.keys(MAP_STYLES) as BasemapStyleChoice[]).map(key => (
+                <button key={key} type="button" role="menuitemradio" aria-checked={mapStyleKey === key} className="r-menu-item"
+                  onClick={() => setMapStyleKey(key)}>{MAP_STYLES[key]}</button>
               ))}
-            </div>
+            </RMenu>
           ) : <span />}
           <div className="r-act-map-controls-right">
             {!effectiveRedacted ? (
@@ -121,28 +111,7 @@ export function TripReplay({
         </div>
       </div>
       <div className="r-act-rp-after">
-      <div className="r-act-rp-tools">
-        <span className="r-act-rp-status muted">
-          {isGlobal
-            ? 'Global privacy mode · all trips redacted'
-            : effectiveRedacted
-              ? 'This trip redacted'
-              : 'Full map'}
-        </span>
-        {isGlobal ? null : (
-          <button
-            type="button"
-            className="r-act-rt-btn r-act-rt-btn-sm"
-            aria-pressed={effectiveRedacted}
-            onClick={() => (onToggleLocalRedact ? onToggleLocalRedact() : togglePrivacyMode())}
-            data-replay-redact
-            aria-label={effectiveRedacted ? 'Show full map details' : 'Redact this trip'}
-          >
-            {effectiveRedacted ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-            {effectiveRedacted ? 'Redacted' : 'Redact'}
-          </button>
-        )}
-      </div>
+      {effectiveRedacted ? <p className="r-act-rp-status muted">Places are hidden. Show them from the More menu.</p> : null}
       <dl className={`r-act-rp-read${reading.powerKw != null ? ' r-act-rp-read-5' : ''}`} data-replay-readout>
         <div><dt>Time</dt><dd className="num" data-readout="time">{formatAppTime(startedAt.getTime() + state.minute * 60_000)}</dd></div>
         <div><dt>Distance</dt><dd className="num" data-readout="distance">{n1(reading.miles)} mi</dd></div>

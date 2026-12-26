@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronLeft, ChevronUp, Eye, EyeOff } from 'lucide-react';
-import { redactTripTitle, togglePrivacyMode, usePrivacyMode } from '../../privacy/privacyMode';
+import { ChevronDown, ChevronLeft, ChevronUp } from 'lucide-react';
+import { redactTripTitle, usePrivacyMode } from '../../privacy/privacyMode';
+import { RMoreMenu } from '../../r-experience/RAppLayout';
 import type { ActivityEvent, ActivityRoadTrip } from './activityModel';
 import { ActivityItemLink, type ActivitySearch } from './activitySearch';
 
@@ -40,17 +41,7 @@ export function DetailHeader({ kind, position, search, parentRoadTrip = null, on
           </h2>
         </div>
         <div className="r-act-dnav">
-          <button
-            type="button"
-            className="r-act-iconbtn"
-            aria-pressed={redacted}
-            data-privacy-toggle=""
-            aria-label={redacted ? 'Disable privacy redact mode' : 'Enable privacy redact mode'}
-            title={redacted ? 'Global privacy mode on — click to show full locations' : 'Redact all trips and maps for screenshots'}
-            onClick={() => togglePrivacyMode()}
-          >
-            {redacted ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-          </button>
+          <RMoreMenu />
           {nav(position?.newer ?? null, 'Newer', ChevronUp)}
           {nav(position?.older ?? null, 'Older', ChevronDown)}
         </div>

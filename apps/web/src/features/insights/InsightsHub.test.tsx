@@ -37,7 +37,15 @@ vi.mock('../../hooks/useThemePreferenceController', () => ({
 }));
 vi.mock('@panda/hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@panda/hooks')>()),
-  api: { applyChargePlaceTag: mocks.applyChargePlaceTag },
+  api: {
+    applyChargePlaceTag: mocks.applyChargePlaceTag,
+    // The server answers with the parks inside the asked range.
+    getParkedEnergy: async (_vehicleId: string, from: string, to: string) => ({
+      vehicle_id: 'v1', generated_at: to, source: 'rivian_reported',
+      samples: (mocks.parkedEnergy as Array<{ parked_started_at: string }>).filter(s => s.parked_started_at >= from && s.parked_started_at <= to),
+    }),
+  },
+  useAuthReady: () => true,
   invalidateChargingData: vi.fn(),
   useResolvedVehicleSelection: () => ({ authReady: true, vehicleSelectionReady: true, effectiveVehicleId: 'v1', vehicles: [] }),
   useCurrentVehicleStatus: () => ({ data: { vehicle_id: 'v1', battery_level: 62, range_miles: 206, battery_limit: 70, odometer_miles: 1163 } }),
@@ -53,13 +61,21 @@ vi.mock('@panda/hooks', async (importOriginal) => ({
 
 import { setAppTimezone } from '@panda/ui/lib/dateTime';
 import { setPrivacyMode } from '../privacy/privacyMode';
-import { InsightsHub, type InsightTab } from './InsightsHub';
+import { InsightsHub } from './InsightsHub';
+import type { InsightTab } from './insightTabs';
 import { RAppLayout, rFreshness } from '../r-experience/RAppLayout';
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
-function renderTab(tab: InsightTab) {
-  mocks.pathname = `/insights/${tab}`;
+/** Opens a row under "Look closer" and returns its section. */
+function openRow(name: string) {
+  const row = screen.getByRole('region', { name });
+  fireEvent.click(within(row).getByRole('button', { name: new RegExp(`^${name}`) }));
+  return row;
+}
+
+function renderTab(tab: InsightTab | null) {
+  mocks.pathname = tab ? `/insights/${tab}` : '/insights';
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}><InsightsHub tab={tab} /></QueryClientProvider>);
 }
@@ -84,16 +100,27 @@ describe('Insights', () => {
     mocks.applyChargePlaceTag.mockReset().mockResolvedValue({ tag: 'home', place_id: 'place-home', updated: 1, session_ids: ['c-mill-1'] });
   });
 
-  it('shows five tabs on one line, the current one marked, and no custom dashboards', () => {
-    renderTab('charging');
-    const tabs = within(screen.getByRole('navigation', { name: 'Insights sections' })).getAllByRole('link');
-    expect(tabs.map(tab => [tab.textContent, tab.getAttribute('href')])).toEqual([
-      ['Cost', '/insights/cost'], ['Charging', '/insights/charging'], ['Battery', '/insights/battery'],
-      ['Efficiency', '/insights/efficiency'], ['Lifetime', '/insights/lifetime'],
+  it('opens with six questions, each with its number and a link, and no custom dashboards', () => {
+    renderTab(null);
+    const cards = [...document.querySelectorAll('[data-insight-card]')];
+    expect(cards.map(card => [card.querySelector('.ri-q-h')?.textContent, card.getAttribute('href')])).toEqual([
+      ['What does driving cost?', '/insights/cost'], ['How far does a full battery go?', '/insights/efficiency'],
+      ['Where do I charge?', '/insights/charging'], ['Is the battery healthy?', '/insights/battery'],
+      ['What do I lose while parked?', '/insights/parked'], ['Since day one', '/insights/lifetime'],
     ]);
-    expect(tabs.filter(tab => tab.getAttribute('aria-current') === 'page').map(tab => tab.textContent)).toEqual(['Charging']);
+    expect(cards[0]).toHaveTextContent('15.5¢a mile');
+    expect(cards[4]).toHaveTextContent('No long park in the last 30 days');
     expect(screen.queryByText(/dashboard/i)).toBeNull();
     expect(screen.getByText('Since Oct 6, the first day of data')).toBeInTheDocument();
+  });
+
+  it('keeps the title above the scrolling content and links back to all questions', () => {
+    renderTab('charging');
+    const area = document.querySelector('.r-scroll-area')!;
+    const title = screen.getByRole('heading', { level: 1, name: 'Where do I charge?' });
+    expect(area).not.toContainElement(title);
+    expect(area).toHaveAttribute('tabindex', '0');
+    expect(document.querySelector('a[href="/insights"][aria-label]')).toBeInTheDocument();
   });
 
   it('renders inside the shell with four tabs and Insights active', () => {
@@ -108,13 +135,13 @@ describe('Insights', () => {
     expect(screen.getByText('$25.03')).toBeInTheDocument();
     expect(screen.getByText('15.5¢')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /1 charge has no cost yet/ })).toHaveAttribute('href', '/charging/c-mill-1');
-    const where = screen.getByRole('region', { name: 'Where you charge' });
+    const where = openRow('Where you charge');
     expect(within(where).getByText('1 not set')).toBeInTheDocument();
     expect(within(where).getByText('Free')).toBeInTheDocument();
-    const placesCard = screen.getByRole('region', { name: 'Places' });
+    const placesCard = openRow('Places');
     expect(within(placesCard).getByRole('group', { name: 'Tag Home' }).querySelector('[aria-pressed="true"]')).toHaveTextContent('Home');
     expect(within(placesCard).getByRole('link', { name: /Mill Creek/ })).toHaveAttribute('href', '/trips?filter=charges&place=Mill+Creek');
-    const rates = screen.getByRole('region', { name: 'Your rates' });
+    const rates = openRow('Your rates');
     expect(within(rates).getByText('$0.1891')).toBeInTheDocument();
     expect(within(rates).getByText('Free')).toBeInTheDocument();
     expect(within(rates).getByRole('link', { name: /Change rates in Settings/ })).toHaveAttribute('href', '/settings');
@@ -122,7 +149,7 @@ describe('Insights', () => {
 
   it('Cost: tagging a place applies to every charge there, after the owner confirms the count and the price', async () => {
     renderTab('cost');
-    const places = screen.getByRole('region', { name: 'Places' });
+    const places = openRow('Places');
     const group = within(places).getByRole('group', { name: 'Tag Mill Creek' });
     fireEvent.click(within(group).getByRole('button', { name: 'Home' }));
     const confirm = within(places).getByRole('group', { name: 'Tag Mill Creek as Home?' });
@@ -145,7 +172,7 @@ describe('Insights', () => {
       { ...sessions[0]!, id: 'c-home-2', started_at: '2026-10-08T04:00:00Z', ended_at: '2026-10-08T06:00:00Z' },
     ];
     renderTab('cost');
-    const placesCard = screen.getByRole('region', { name: 'Places' });
+    const placesCard = openRow('Places');
     expect(within(placesCard).getByText(/2 charges ·/)).toBeInTheDocument();
     expect(within(placesCard).queryByRole('group', { name: 'Tag Home' })).toBeNull();
     expect(within(placesCard).getByText('Home · per charge')).toBeInTheDocument();
@@ -154,6 +181,7 @@ describe('Insights', () => {
 
   it('Cost: the gas comparison is stored per user', () => {
     renderTab('cost');
+    openRow('Compared with gas');
     fireEvent.change(screen.getByLabelText('Miles per gallon'), { target: { value: '20' } });
     fireEvent.click(screen.getByRole('button', { name: 'Update' }));
     expect(JSON.parse(window.localStorage.getItem('r-insights-gas:u1')!)).toEqual({ mpg: 20, price: 4.5 });
@@ -174,15 +202,26 @@ describe('Insights', () => {
     expect(screen.getByText('94 kWh')).toBeInTheDocument();
     expect(screen.getByText('3 AC · 1 DC')).toBeInTheDocument();
     expect(screen.getByText('energy added ÷ 91.2 kWh')).toBeInTheDocument();
-    const dcCard = screen.getByRole('region', { name: 'DC charging curve' });
+    const dcCard = openRow('DC charging curve');
     expect(within(dcCard).getAllByText('212 kW @ 26%').length).toBeGreaterThanOrEqual(1);
     expect(within(dcCard).getByText('26%–48%')).toBeInTheDocument();
     expect(within(dcCard).getByRole('button', { name: 'All (1)' })).toHaveAttribute('aria-pressed', 'true');
+    openRow('Charging calendar');
     expect(screen.getByRole('table', { name: 'Charging calendar' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Start and end of each charge' })).toBeInTheDocument();
   });
 
-  it('Battery: health from usable capacity and the parked-loss card', async () => {
+  it('Battery: health from usable capacity', () => {
+    renderTab('battery');
+    expect(screen.getByText('0.2 kWh below the first day', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('332 mi')).toBeInTheDocument();
+    const capacityCard = screen.getByRole('region', { name: 'Usable capacity' });
+    expect(within(capacityCard).getByText('14-day avg')).toBeInTheDocument();
+    expect(within(capacityCard).getByText(/smooths daily BMS swings/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Battery lost while parked/ })).toHaveAttribute('href', '/insights/parked');
+  });
+
+  it('Parked: how much was lost, why, and one day hour by hour', async () => {
     const dayAt = (daysAgo: number, utcHour: number) => {
       const base = new Date();
       base.setUTCDate(base.getUTCDate() - daysAgo);
@@ -287,7 +326,7 @@ describe('Insights', () => {
     });
     mocks.parkedEnergy = [
       {
-        window: '24h',
+        window: 'since_parked',
         source_at: spikeEnd,
         received_at: spikeEnd,
         parked_started_at: spikeStart,
@@ -305,12 +344,17 @@ describe('Insights', () => {
       },
     ];
 
-    renderTab('battery');
-    expect(screen.getByText('0.2 kWh below the first day', { exact: false })).toBeInTheDocument();
-    expect(screen.getByText('332 mi')).toBeInTheDocument();
-    const capacityCard = screen.getByRole('region', { name: 'Usable capacity' });
-    expect(within(capacityCard).getByText('14-day avg')).toBeInTheDocument();
-    expect(within(capacityCard).getByText(/smooths daily BMS swings/)).toBeInTheDocument();
+    renderTab('parked');
+    expect(screen.getByRole('region', { name: 'Battery lost while parked' })).toHaveTextContent('3.7% a day');
+    const why = screen.getByRole('region', { name: 'Why it was lost' });
+    // The 3.0 kWh report is above the 2.9 kWh the battery lost, so it is scaled; the other park has no report.
+    await waitFor(() => expect(within(why).getByText('Vehicle systems')).toBeInTheDocument());
+    expect(why).toHaveTextContent('1.5 kWh');
+    expect(within(why).getByText('Gear Guard')).toBeInTheDocument();
+    expect(within(why).getByText('Not explained')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Days that lost the most' })).toHaveTextContent('Vehicle systems · Gear Guard · Software update');
+
+    openRow('One day, hour by hour');
     const parkedCard = screen.getByRole('region', { name: 'Parked loss, last 30 days' });
     expect(parkedCard).toBeInTheDocument();
     expect(within(parkedCard).getByText('High drain day')).toBeInTheDocument();
@@ -356,16 +400,16 @@ describe('Insights', () => {
     expect(screen.getByText('Trips under 3 miles are left out. Their battery readings are too coarse to measure.')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Average efficiency' })).toHaveTextContent('3 tripsHigher is better.');
     expect(screen.getByRole('region', { name: 'Efficiency by speed' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Elevation impact' })).toHaveTextContent('Net climb');
+    expect(openRow('Elevation impact')).toHaveTextContent('Net climb');
   });
 
   it('Privacy mode toggle redacts places for screenshots while keeping Home', () => {
     renderTab('cost');
-    const toggle = screen.getByRole('button', { name: /Privacy Redact Mode/i });
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    const placesCard = screen.getByRole('region', { name: 'Places' });
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Hide places' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Show places' })).toHaveAttribute('aria-checked', 'true');
+    const placesCard = openRow('Places');
     expect(within(placesCard).getByRole('link', { name: /Home/ })).toBeInTheDocument();
     expect(within(placesCard).getAllByText('Away location').length).toBeGreaterThanOrEqual(1);
     expect(within(placesCard).queryByText('Mill Creek')).toBeNull();
@@ -373,7 +417,8 @@ describe('Insights', () => {
 
   it('Lifetime: miles, trip coverage and the month table', () => {
     renderTab('lifetime');
-    expect(screen.getByRole('region', { name: 'Trip coverage' })).toHaveTextContent('The odometer moved 163.0 mi. Recorded trips add up to 161.2 mi.');
+    expect(openRow('Trip coverage')).toHaveTextContent('The odometer moved 163.0 mi. Recorded trips add up to 161.2 mi.');
+    openRow('By month');
     expect(screen.getByText('October 2026')).toBeInTheDocument();
     expect(screen.getByText('1')).toBeInTheDocument();
   });

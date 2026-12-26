@@ -8,6 +8,8 @@ export const queryKeys = {
     tripGaps: (vehicleId: string | null) => ['vehicles', 'trip-gaps', vehicleId] as const,
     stateTimeline: (vehicleId: string | null, from: string | null, to: string | null, limit: number) =>
       ['battery', 'state-timeline', vehicleId, from, to, limit] as const,
+    parkedEnergy: (vehicleId: string | null, from: string | null, to: string | null) =>
+      ['battery', 'parked-energy', vehicleId, from, to] as const,
   },
   vehicle: {
     health: (vehicleId: string | null) => ['vehicles', 'health', vehicleId] as const,

@@ -64,6 +64,7 @@ vi.mock('@panda/hooks', async (importOriginal) => {
     useLiveSession: () => query(mocks.live),
     useChargeCurve: () => query(mocks.curve),
     useVehicleHealth: () => query(null),
+    useTireHistory: () => query(undefined),
     useBasemapConfig: () => query({ enabled: true, revision: '1', styles: [] }),
     useUserPreferences: () => query({ map_style: 'follow-theme' }),
     useVehicleArtwork: (source: string | null) => ({ src: source, restoring: false, isLoading: false, isError: false }),
@@ -176,6 +177,16 @@ describe('Now page, parked', () => {
     expect(screen.getByRole('link', { name: /Loss while parked/ })).toHaveAttribute('href', '/insights?tab=battery');
     expect(screen.getByRole('link', { name: /Loss while parked/ })).toHaveTextContent('0.80 % / day');
     expect(document.body.textContent).not.toMatch(/->|SoC|Drag to turn/);
+  });
+
+  it('says in one sentence whether the car needs anything, and opens Car', () => {
+    const { unmount } = renderNow();
+    const calm = screen.getByRole('link', { name: 'All good. Nothing needs you.' });
+    expect(calm).toHaveAttribute('href', '/vehicle-health');
+    unmount();
+    mocks.status = { ...parked, tire_rr_psi: 33 } as VehicleStatus;
+    renderNow();
+    expect(screen.getByRole('link', { name: 'Rear right tire is low. Add air to 40 psi.' })).toBeInTheDocument();
   });
 
   it('shows efficiency in the owner unit', () => {

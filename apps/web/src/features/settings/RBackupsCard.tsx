@@ -31,17 +31,15 @@ export function RBackupsCard() {
   if (!canManage) return null;
   const summary = rBackupSummary(overview.data);
   return (
-    <section id="backups" className="r-card r-rise" style={{ '--i': 4 } as React.CSSProperties} aria-label="Backups">
-      <details className="r-pad">
-        <summary><b>Backups</b>{summary.last && <span className="r-muted"> · last {summary.last}</span>}</summary>
-        {overview.isLoading ? <p className="r-note" role="status">Loading backups…</p>
-          : overview.isError ? <p className="r-form-error" role="alert">Backup status did not load.</p>
-            : <p className="r-note">{summary.note}</p>}
-        <button type="button" className="r-tablelink" aria-expanded={manage} onClick={() => setManage(value => !value)}>
-          {manage ? 'Hide backup schedule and restore' : 'Backup schedule and restore'}
-        </button>
-        {manage && <div className="r-backups-manage"><BackupSection /></div>}
-      </details>
+    <section id="backups" className="r-card r-pad r-rise" style={{ '--i': 4 } as React.CSSProperties} aria-label="Backups">
+      <div className="r-ctitle"><h2>Backups</h2>{summary.last && <span className="r-muted">last {summary.last}</span>}</div>
+      {overview.isLoading ? <p className="r-note" role="status">Loading backups…</p>
+        : overview.isError ? <p className="r-form-error" role="alert">Backup status did not load.</p>
+          : <p className="r-note">{summary.note}</p>}
+      <button type="button" className="r-tablelink" aria-expanded={manage} onClick={() => setManage(value => !value)}>
+        {manage ? 'Hide backup schedule and restore' : 'Backup schedule and restore'}
+      </button>
+      {manage && <div className="r-backups-manage"><BackupSection /></div>}
     </section>
   );
 }

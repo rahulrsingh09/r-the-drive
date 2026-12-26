@@ -17,7 +17,7 @@
 .r-car-heading p { margin-top: 4px; }
 @media (min-width: 960px) { .r-car-heading { padding-top: 22px; padding-bottom: 14px; border-radius: 0 0 18px 18px; } }
 .r-car { display: grid; gap: 16px; min-width: 0; }
-.r-car-grid { display: grid; gap: 4px; min-width: 0; }
+.r-car-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; min-width: 0; }
 .r-car-column { display: grid; gap: 4px; align-content: start; min-width: 0; }
 .r-car-section h2 { margin: 22px 2px 10px; color: var(--rm-text-tertiary); font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .r-car-card {
@@ -39,8 +39,6 @@
 
 /* Spec grid: borderless floating 4-metric strip above the car schematic. */
 .r-car-spec { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 22px; margin-top: 12px; padding: 14px 0; border-top: 1px solid var(--rm-border-default); border-bottom: 1px solid var(--rm-border-default); background: transparent; }
-.r-car-spec-top { margin: 4px 0 8px; }
-@media (min-width: 960px) { .r-car-spec-top { grid-template-columns: repeat(4, 1fr); gap: 28px; padding: 16px 0; } }
 .r-car-spec > div { min-width: 0; padding: 0; background: transparent; }
 .r-car-spec dt { color: var(--rm-text-tertiary); font-size: 11.5px; font-weight: 500; }
 .r-car-spec dd { margin-top: 3px; font-size: 20px; font-weight: 740; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -80,16 +78,6 @@
 .r-tp-rl { top: 79.5%; left: 6.4%; transform: translate(-50%, -50%); }
 .r-tp-rr { top: 79.5%; left: 93.4%; transform: translate(-50%, -50%); }
 
-.r-car-turn-disclosure {
-  margin-top: 12px; border: 1px solid var(--rm-border-default); border-radius: 16px;
-  background: color-mix(in srgb, var(--rm-bg-surface) 74%, transparent);
-  backdrop-filter: blur(18px) saturate(1.25); -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  overflow: hidden;
-}
-.r-car-turn-disclosure > summary { padding: 12px 16px; font-size: 13px; font-weight: 650; color: var(--rm-text-secondary); cursor: pointer; list-style: none; }
-.r-car-turn-disclosure > summary::-webkit-details-marker { display: none; }
-.r-car-turn-disclosure[open] > summary { border-bottom: 1px solid var(--rm-border-default); }
-.r-car-turn-disclosure .r-car-turn { border: 0; border-radius: 0; }
 .r-car-tcol { display: grid; gap: 40px; min-width: 0; }
 .r-car-tire { display: grid; gap: 2px; min-width: 0; padding: 10px 12px; border-radius: 14px; background: var(--rm-bg-elevated); }
 .r-car-tire > span { color: var(--rm-text-tertiary); font-size: 12px; }
@@ -211,15 +199,17 @@
 .r-car-parallax[open] > .r-parallax-head { border-bottom: 1px solid var(--rm-border-default); }
 
 /* Apple-minimal health banner & tire history bottom sheet */
-.r-car-summary {
-  display: inline-flex; align-items: center; gap: 9px; justify-self: start; padding: 7px 13px; border-radius: 999px;
-  border: 1px solid var(--rm-border-default);
-  background: color-mix(in srgb, var(--rm-bg-surface) 72%, transparent);
-  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-  font-size: 13px; font-weight: 600; color: var(--rm-text-primary);
-}
-.r-car-summary-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--rm-status-warning); flex: none; }
-.r-car-summary[data-ok] .r-car-summary-dot { background: var(--rm-status-positive); }
+.r-car-verdict { display: flex; align-items: center; gap: 12px; padding: 4px 0 0; }
+.r-car-verdict .r-car-state-icon { width: 40px; height: 40px; border-radius: 50%; background: var(--rm-bg-elevated); }
+.r-car-verdict .r-car-state-icon svg { width: 21px; height: 21px; }
+.r-car-verdict .r-car-state-icon[data-state="ok"] { background: color-mix(in srgb, var(--rm-status-positive) 16%, transparent); }
+.r-car-verdict .r-car-state-icon[data-state="warn"] { background: color-mix(in srgb, var(--rm-status-warning) 18%, transparent); }
+.r-car-verdict strong { display: block; font-size: 22px; font-weight: 720; letter-spacing: -.02em; line-height: 1.2; }
+.r-car-verdict span:not(.r-car-state-icon) { display: block; margin-top: 2px; color: var(--rm-text-secondary); font-size: 14.5px; }
+.r-car-more { margin: 24px 2px 4px; font-size: 17px; font-weight: 700; }
+.r-car-tirerow { width: 100%; border: 0; border-top: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.r-car-hlist > li + li > .r-car-tirerow { border-top: 1px solid var(--rm-border-default); }
+.r-car-tirerow:hover, .r-car-tirerow:focus-visible { background: var(--rm-bg-elevated); }
 
 .r-car-tire-btn { width: 100%; border: 1px solid transparent; text-align: left; cursor: pointer; font: inherit; color: inherit; transition: border-color 140ms ease, background-color 140ms ease; }
 .r-car-tire-btn:hover { border-color: var(--rm-border-strong); }

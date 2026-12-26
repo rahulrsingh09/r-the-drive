@@ -13,6 +13,19 @@ const KIND_COLOR: Record<DayRhythmKind, string> = {
   charge: 'var(--rm-status-positive, #199e70)',
 };
 
+/** The same day as a thin bar for the day list. The line above it says the day in words. */
+export function DayRhythmBar({ day, items }: { day: string; items: ActivityItem[] }) {
+  const model = React.useMemo(() => buildDayRhythm(day, items), [day, items]);
+  if (!model.segments.some((seg) => seg.kind === 'trip' || seg.kind === 'charge')) return null;
+  return (
+    <span className="r-act-daybar" aria-hidden="true">
+      {model.segments.map((seg, index) => (
+        <i key={index} style={{ flexGrow: Math.max(0, seg.endMin - seg.startMin), background: KIND_COLOR[seg.kind] }} />
+      ))}
+    </span>
+  );
+}
+
 function fmtClockMin(minutes: number): string {
   const clamped = Math.max(0, Math.min(1439, Math.round(minutes)));
   const h24 = Math.floor(clamped / 60);

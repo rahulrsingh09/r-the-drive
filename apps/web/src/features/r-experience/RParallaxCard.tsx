@@ -28,10 +28,10 @@ export function RParallaxCard({ status, health }: {
 
   return (
     <section className="r-car-section" aria-labelledby="r-car-parallax">
-      <h2 id="r-car-parallax">Parallax telemetry</h2>
+      <h2 id="r-car-parallax">Live stream</h2>
       <details className="r-car-card r-car-parallax" open={summary.state === 'warn' || undefined}>
         <summary className="r-parallax-head">
-          <span>Live telemetry diagnostics</span>
+          <span>Stream details</span>
           <span className="r-parallax-pill" data-state={summary.state}>{summary.badge}</span>
         </summary>
         <ul className="r-car-hlist">

@@ -9,7 +9,7 @@ import {
   elevationBandOf, inWeek, measured, monthDay, n0, n1, niceTicks, sum, weeksFrom,
 } from '../insightsModel';
 import { redactTripTitle, usePrivacyMode } from '../../privacy/privacyMode';
-import { realWorldRangeBands } from '../insightsExtras';
+import { fullBatteryMiles, realWorldRangeBands } from '../insightsExtras';
 
 const NICE_STEP: Record<EfficiencyUnit, number> = { wh_mi: 100, mi_kwh: 1, kwh_100mi: 10 };
 const UNIT_OPTIONS = EFFICIENCY_UNIT_ORDER.map(u => [u, EFFICIENCY_UNITS[u].label] as const);
@@ -186,6 +186,7 @@ export function EfficiencyTab({ data, capacityKwh = null }: { data: InsightsData
     : null;
 
   const rangeBands = React.useMemo(() => realWorldRangeBands(T, capacityKwh), [T, capacityKwh]);
+  const fullMiles = fullBatteryMiles(trips, capacityKwh);
   const hasRangeBands = rangeBands.some((band) => band.miles != null);
 
   const granularityLabel = activeGranularity === 'trip'
@@ -197,23 +198,30 @@ export function EfficiencyTab({ data, capacityKwh = null }: { data: InsightsData
 
   return (
     <>
+      {fullMiles != null ? (
+        <section className="ri-card ri-pad ri-rise ri-wide" aria-label="Range on a full battery">
+          <Kpi label="On a full battery, the way you drive" aside={<>{n1(capacityKwh!)} kWh usable<br />{withUnit(total)}</>}>
+            <CountUp value={fullMiles} /><small>mi</small>
+          </Kpi>
+          {hasRangeBands ? (
+            <div className="ri-range-strip" aria-label="Real-world range at 100%">
+              <div className="ri-range-kicker">By kind of driving</div>
+              <div className="ri-range-cols">
+                {rangeBands.map((band) => (
+                  <div key={band.key} className="ri-range-cell">
+                    <span className="ri-range-lbl">{band.label} <small>{band.sub}</small></span>
+                    <strong className="ri-num">{band.miles != null ? `${n0(band.miles)} mi` : '–'}</strong>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
       <section className="ri-card ri-pad ri-rise ri-wide" aria-label="Average efficiency">
         <Kpi label="Average efficiency" aside={<>{T.length} {T.length === 1 ? 'trip' : 'trips'}<br />{spec.lowerIsBetter ? 'Lower is better.' : 'Higher is better.'}</>}>
           {total == null ? <span className="ri-muted">–</span> : <><CountUp key={unit} value={value(total)} decimals={spec.decimals} /><small>{spec.label}</small></>}
         </Kpi>
-        {hasRangeBands ? (
-          <div className="ri-range-strip" aria-label="Real-world range at 100%">
-            <div className="ri-range-kicker">Real-world range at 100%</div>
-            <div className="ri-range-cols">
-              {rangeBands.map((band) => (
-                <div key={band.key} className="ri-range-cell">
-                  <span className="ri-range-lbl">{band.label} <small>{band.sub}</small></span>
-                  <strong className="ri-num">{band.miles != null ? `${n0(band.miles)} mi` : '–'}</strong>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : null}
         <div className="ri-eff-controls">
           <Seg small className="ri-unitseg" label="Efficiency unit" value={unit} options={UNIT_OPTIONS} onChange={setUnit} />
           <Seg small className="ri-granseg" label="Chart granularity" value={activeGranularity} options={GRANULARITY_OPTIONS} onChange={setGranularity} />
@@ -243,7 +251,9 @@ export function EfficiencyTab({ data, capacityKwh = null }: { data: InsightsData
         <p className="ri-note">Blue dots beat your {text(total)} {spec.label} average; orange dots used more energy.</p>
       </section>
 
-      <Card title="Efficiency and outside temperature" sub="each dot is a trip" index={1}>
+      <h2 className="ri-more-h ri-wide">Look closer</h2>
+
+      <Card title="Efficiency and outside temperature" fold sub="each dot is a trip" index={1}>
         {withTemp.length ? <Chart title="Efficiency and outside temperature" render={(w, big) => (
           <Scatter width={w} big={big} label="Efficiency by outside temperature" color="var(--ri-home)" xDomain={xDomain} yDomain={[yTicks[0]!, yTicks[2]!]}
             xTicks={xTicks} xUnit={tempUnit} yTicks={yTicks}
@@ -264,7 +274,7 @@ export function EfficiencyTab({ data, capacityKwh = null }: { data: InsightsData
         <p className="ri-note">{tempNote ? `${tempNote} ` : ''}Larger dots are longer trips.</p>
       </Card>
 
-      <Card title="Efficiency by trip length" sub={spec.label} index={2} link={{ to: ACTIVITY_PATH, label: 'See every trip', search: { filter: 'trips' } }}>
+      <Card title="Efficiency by trip length" fold sub={spec.label} index={2} link={{ to: ACTIVITY_PATH, label: 'See every trip', search: { filter: 'trips' } }}>
         <Chart title="Efficiency by trip length" render={(w, big) => (
           <BarChart width={w} big={big} label="Efficiency by trip length" bars={buckets.map(b => {
             const delta = b.wh != null ? vsAvgNote(b.wh) : null;
@@ -290,7 +300,7 @@ export function EfficiencyTab({ data, capacityKwh = null }: { data: InsightsData
         )}
       </Card>
 
-      <Card title="Efficiency by speed" sub="average trip speed" index={3}>
+      <Card title="Efficiency by speed" fold sub="average trip speed" index={3}>
         {speedFilled.length ? <Chart title="Efficiency by speed" render={(w, big) => (
           <BarChart width={w} big={big} label="Efficiency by speed band" bars={speedBuckets.map(b => {
             const delta = b.wh != null ? vsAvgNote(b.wh) : null;
@@ -317,7 +327,7 @@ export function EfficiencyTab({ data, capacityKwh = null }: { data: InsightsData
         )}
       </Card>
 
-      <Card title="Elevation impact" sub="net ft/mi climbed or descended" index={4}>
+      <Card title="Elevation impact" fold sub="net ft/mi climbed or descended" index={4}>
         {elevFilled.length ? <Chart title="Elevation impact" render={(w, big) => (
           <BarChart width={w} big={big} label="Efficiency by net elevation change" bars={elevationBuckets.map(b => {
             const delta = b.wh != null ? vsAvgNote(b.wh) : null;

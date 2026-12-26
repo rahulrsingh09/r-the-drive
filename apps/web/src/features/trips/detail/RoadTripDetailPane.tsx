@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, Eye, EyeOff, Pencil, Split, TriangleAlert, Zap } from 'lucide-react';
+import { ChevronRight, Pencil, Split, TriangleAlert, Zap } from 'lucide-react';
 import { useAuth, useBasemapConfig, useSavedPlaces } from '@panda/hooks';
 import { RouteReplayMap } from '@panda/ui/charts';
 import { useDocumentTheme } from '@panda/ui/hooks';
@@ -36,9 +36,7 @@ export function RoadTripDetailPane({ roadTrip, today, search, header, onRename, 
   const places = useSavedPlaces();
   const isDark = useDocumentTheme();
   const efficiency = useEfficiencyUnit();
-  const globalRedacted = usePrivacyMode();
-  const [localRedacted, setLocalRedacted] = React.useState(false);
-  const redacted = globalRedacted || localRedacted;
+  const redacted = usePrivacyMode();
   const redactedResult = React.useMemo(
     () => redactRoute(roadTrip.route, places.data ?? [], redacted),
     [places.data, redacted, roadTrip.route],
@@ -50,10 +48,6 @@ export function RoadTripDetailPane({ roadTrip, today, search, header, onRename, 
     setDraftName(roadTrip.name);
     setRenaming(false);
   }, [roadTrip.id, roadTrip.name]);
-
-  React.useEffect(() => {
-    setLocalRedacted(false);
-  }, [roadTrip.id]);
 
   const firstUnpriced = roadTrip.charges.find((charge) => charge.cost == null && !charge.active) ?? null;
   const startLabel = formatAppDate(roadTrip.start, { weekday: 'short', month: 'short', day: 'numeric', year: undefined });
@@ -97,22 +91,6 @@ export function RoadTripDetailPane({ roadTrip, today, search, header, onRename, 
             <p className="muted">{dateRange} · {roadTrip.inferenceReason}</p>
           </div>
           <div className="r-act-rt-actions">
-            {globalRedacted ? (
-              <span className="r-act-rp-status muted" data-road-trip-redact-global>
-                Global privacy
-              </span>
-            ) : (
-              <button
-                type="button"
-                className="r-act-rt-btn"
-                aria-pressed={localRedacted}
-                onClick={() => setLocalRedacted((v) => !v)}
-                data-road-trip-redact
-              >
-                {localRedacted ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-                {localRedacted ? 'Redacted' : 'Redact'}
-              </button>
-            )}
             <button
               type="button"
               className="r-act-rt-btn"

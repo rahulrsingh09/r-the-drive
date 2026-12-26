@@ -1,9 +1,9 @@
 import React from 'react';
-import { BarChart, Card, Chart, DataTable, Legend, MultiLine, RangeBars, tip, type Series } from '../chartKit';
-import { CategoryLegend, Spec } from '../controls';
+import { BarChart, Card, Chart, CountUp, DataTable, Legend, MultiLine, RangeBars, tip, type Series } from '../chartKit';
+import { CategoryLegend, Kpi, Spec } from '../controls';
 import { ACTIVITY_PATH, type InsightsData } from '../InsightsContext';
 import {
-  CATEGORIES, CATEGORY_COLOR, CATEGORY_LABEL, addDays, dayRange, niceTicks, inWeek, mondayOf, monthDay, n0, n1, speedGroups, sum,
+  CATEGORIES, CATEGORY_COLOR, CATEGORY_LABEL, CATEGORY_WHERE, addDays, byCategory, dayRange, niceTicks, inWeek, mondayOf, monthDay, n0, n1, speedGroups, sum, topCategory,
   weekdayMonthDay, weeksFrom, type ChargeRow,
 } from '../insightsModel';
 import { useChargeCurves } from '../useInsightsData';
@@ -46,6 +46,8 @@ export function ChargingTab({ data, capacityKwh }: { data: InsightsData; capacit
   }, [charges]);
   const { curves } = useChargeCurves(vehicleId, ids);
   const kwh = sum(charges, c => c.kwh);
+  const by = byCategory(charges);
+  const top = topCategory(charges);
   const weeks = weeksFrom(first, today);
   const limit = status?.battery_limit ?? null;
 
@@ -136,14 +138,37 @@ export function ChargingTab({ data, capacityKwh }: { data: InsightsData; capacit
 
   return (
     <>
-      <Spec className="ri-rise ri-wide" items={[
+      <section className="ri-card ri-pad ri-rise ri-wide" aria-label="Where you charge">
+        <Kpi label="Where your energy comes from" aside={<>{charges.length} {charges.length === 1 ? 'charge' : 'charges'}<br />{n0(kwh)} kWh</>}>
+          {top ? <><CountUp value={top.kwh / kwh * 100} /><small>% {CATEGORY_WHERE[top.category]}</small></> : <span className="ri-muted">–</span>}
+        </Kpi>
+        {top && <div className="ri-stack ri-gap" role="img" aria-label={by.filter(b => b.kwh).map(b => `${CATEGORY_LABEL[b.category]} ${n0(b.kwh)} kWh`).join(', ')}>
+          {by.filter(b => b.kwh).map(b => <div key={b.category} style={{ width: `${b.kwh / kwh * 100}%`, background: CATEGORY_COLOR[b.category] }}
+            data-tip={tip(CATEGORY_LABEL[b.category], `${n0(b.kwh)} kWh · ${n0(b.kwh / kwh * 100)}%`)} />)}
+        </div>}
+        <CategoryLegend />
+      <Spec className="ri-spec-in" items={[
         { label: 'Energy added', value: `${n0(kwh)} kWh` },
         { label: 'Charges', value: charges.length, note: `${ac.length} AC · ${dc.length} DC` },
         { label: 'Full charge cycles', value: capacityKwh ? n1(kwh / capacityKwh) : '–', note: capacityKwh ? `energy added ÷ ${n1(capacityKwh)} kWh` : 'usable capacity not reported' },
         { label: 'DC share', value: kwh ? `${n0(sum(dc, c => c.kwh) / kwh * 100)}%` : '–' },
       ]} />
+      </section>
 
-      <Card title="DC charging curve" sub="peak power & taper by battery %" wide index={1}>
+      <Card title="Energy charged per week" sub="by place, kWh" wide index={1}>
+        <CategoryLegend />
+        <Chart title="Energy charged per week" render={(w, big) => (
+          <BarChart width={w} big={big} label="Energy charged per week by place" bars={weeks.map(week => ({
+            label: monthDay(week), top: n0(weekKwh(week, () => true)),
+            segs: CATEGORIES.map(cat => { const v = weekKwh(week, c => c.category === cat); return { v, color: CATEGORY_COLOR[cat], tip: tip(`Week of ${monthDay(week)}`, `${CATEGORY_LABEL[cat]}: ${n1(v)} kWh`) }; }),
+          }))} />
+        )} table={() => <DataTable caption="Energy charged per week" head={['Week', 'Home', 'Office', 'Other']}
+          rows={weeks.map(week => [monthDay(week), ...CATEGORIES.map(cat => n1(weekKwh(week, c => c.category === cat)))])} />} />
+      </Card>
+
+      <h2 className="ri-more-h ri-wide">Look closer</h2>
+
+      <Card title="DC charging curve" fold sub="peak power & taper by battery %" wide index={1}>
         {series.length ? (
           <>
             {focusedSession && (
@@ -240,7 +265,7 @@ export function ChargingTab({ data, capacityKwh }: { data: InsightsData; capacit
         <p className="ri-note">Tap any session chip or hover the curve to compare peak power and where charging tapers. Power is estimated from battery-level change where not directly reported.</p>
       </Card>
 
-      <Card title="Start and end of each charge" sub="battery %" wide index={2} link={{ to: ACTIVITY_PATH, label: 'See every charge', search: { filter: 'charges' } }}>
+      <Card title="Start and end of each charge" fold sub="battery %" wide index={2} link={{ to: ACTIVITY_PATH, label: 'See every charge', search: { filter: 'charges' } }}>
         <CategoryLegend />
         {charges.length ? <Chart title="Start and end of each charge" render={(w, big) => (
           <RangeBars width={w} big={big} label="Battery level at the start and end of each charge" count={charges.length} limit={limit}
@@ -261,7 +286,7 @@ export function ChargingTab({ data, capacityKwh }: { data: InsightsData; capacit
         {limit != null && <p className="ri-note">The dashed line is the charge limit, {n0(limit)}%.</p>}
       </Card>
 
-      <Card title="Average charging speed" sub="kW" index={3}>
+      <Card title="Average charging speed" fold sub="kW" index={3}>
         <Chart title="Average charging speed" render={(w, big) => (
           <BarChart width={w} big={big} label="Average charging speed" bars={speed.map(g => ({
             label: g.label, top: g.kw ? `${n1(g.kw)} kW` : '', segs: [{ v: g.kw, color: g.color, tip: tip(g.label, `${n1(g.kw)} kW average · ${g.count} ${g.count === 1 ? 'charge' : 'charges'}`) }],
@@ -271,7 +296,7 @@ export function ChargingTab({ data, capacityKwh }: { data: InsightsData; capacit
         <p className="ri-note">Energy added ÷ the time until the battery stopped rising. Time plugged in after that does not count.</p>
       </Card>
 
-      <Card title="AC and DC per week" sub="kWh" index={4}>
+      <Card title="AC and DC per week" fold sub="kWh" index={4}>
         <Legend items={[{ label: 'AC', color: CATEGORY_COLOR.home }, { label: 'DC fast', color: CATEGORY_COLOR.other }]} />
         <Chart title="AC and DC per week" render={(w, big) => (
           <BarChart width={w} big={big} height={140} label="AC and DC energy per week" bars={weeks.map(week => {
@@ -285,7 +310,7 @@ export function ChargingTab({ data, capacityKwh }: { data: InsightsData; capacit
           rows={weeks.map(week => [monthDay(week), `${n1(weekKwh(week, c => !c.dc))} kWh`, `${n1(weekKwh(week, c => c.dc))} kWh`])} />} />
       </Card>
 
-      <Card title="Charging calendar" sub="size = energy" index={5}>
+      <Card title="Charging calendar" fold sub="size = energy" index={5}>
         <CategoryLegend />
         <div className="ri-cal" role="table" aria-label="Charging calendar">
           <div role="row" className="ri-cal-row">
@@ -319,16 +344,6 @@ export function ChargingTab({ data, capacityKwh }: { data: InsightsData; capacit
         </div>
       </Card>
 
-      <Card title="Energy charged per week" sub="by place, kWh" index={6}>
-        <CategoryLegend />
-        <Chart title="Energy charged per week" render={(w, big) => (
-          <BarChart width={w} big={big} label="Energy charged per week by place" bars={weeks.map(week => ({
-            label: monthDay(week), top: n0(weekKwh(week, () => true)),
-            segs: CATEGORIES.map(cat => { const v = weekKwh(week, c => c.category === cat); return { v, color: CATEGORY_COLOR[cat], tip: tip(`Week of ${monthDay(week)}`, `${CATEGORY_LABEL[cat]}: ${n1(v)} kWh`) }; }),
-          }))} />
-        )} table={() => <DataTable caption="Energy charged per week" head={['Week', 'Home', 'Office', 'Other']}
-          rows={weeks.map(week => [monthDay(week), ...CATEGORIES.map(cat => n1(weekKwh(week, c => c.category === cat)))])} />} />
-      </Card>
     </>
   );
 }

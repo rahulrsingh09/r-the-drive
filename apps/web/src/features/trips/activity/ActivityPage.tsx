@@ -1,27 +1,29 @@
 import React from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown, X, Zap } from 'lucide-react';
 import { useResolvedVehicleSelection } from '@panda/hooks';
 import { Button, Skeleton } from '@panda/ui/primitives';
 import { formatAppDate } from '@panda/ui/lib/dateTime';
 import { AppLayout } from '../../../components/layout/AppLayout';
 import { NoVehicleState } from '../../../components/layout/NoVehicleState';
 import { RMissedDriveBanner } from '../../r-experience/RMissedDrives';
-import { RPageActions, useHidePageActions } from '../../r-experience/RAppLayout';
+import { RPageActions, RScrollArea, useHidePageActions } from '../../r-experience/RAppLayout';
 import { useEfficiencyUnit } from '../../r-experience/efficiencyUnit';
-import { ChargeDetailPane, CATEGORY_COLOR } from '../../charging/detail/ChargeDetailPane';
+import { ChargeDetailPane } from '../../charging/detail/ChargeDetailPane';
 import { RoadTripDetailPane } from '../detail/RoadTripDetailPane';
 import { TripDetailPane } from '../detail/TripDetailPane';
 import {
   activityFeed, detailOrder, groupByDay, n0, n1, shiftDay, shortPlace,
-  summarize, usd, type ActivityData, type ActivityEvent, type ActivityFilter, type ActivityItem, type ActivityPeriod, type ChargeSummary,
-  type FeedOptions, type TripSummary,
+  summarize, type ActivityData, type ActivityEvent, type ActivityFilter, type ActivityItem, type ActivityPeriod, type ChargeSummary,
+  type DayGroup, type FeedOptions, type TripSummary,
 } from './activityModel';
 import type { ActivityRoadTrip } from './activityModel';
-import { BarStrip } from './ActivityCharts';
+import { ActivitySummaryCard } from './ActivitySummaryCard';
 import { ActivityListItem, type ActivityItemSelection } from './ActivityListItem';
 import { ActivitySearchBar, matchesActivityQuery } from './ActivitySearchBar';
-import { DayRhythmStrip } from './DayRhythmStrip';
+import { DayRhythmBar, DayRhythmStrip } from './DayRhythmStrip';
+import { dayCounts, daySentence, type DayNames } from './daySummaryModel';
+import { redactPlaceName, redactTripTitle, usePrivacyMode } from '../../privacy/privacyMode';
 import { RoadTripDrawer, type DrawerMode } from './RoadTripDrawer';
 import { searchFilter, searchPeriod, withFilter, withoutRoadTrip, withPeriod, type ActivitySearch } from './activitySearch';
 import { DetailHeader, type DetailPosition } from './DetailHeader';
@@ -46,15 +48,18 @@ function useWide() {
   return wide;
 }
 
+/** Days on the page before "Show earlier days", and how many each tap adds. */
+const DAYS_AT_A_TIME = 14;
+
 /*
- * The app shell remounts the page on every URL change. These values keep the
- * list position, expanded Road Trip accordions, and mobile drawer state where the owner left them.
+ * The app shell remounts the page on every URL change. These values keep the list position, the
+ * open days, expanded Road Trip accordions, and mobile drawer state where the owner left them.
  */
 const listMemory = {
   key: '',
-  listTop: 0,
-  windowTop: 0,
-  animated: false,
+  scrollTop: 0,
+  shownDays: DAYS_AT_A_TIME,
+  openDays: new Set<string>(),
   expandedIds: new Set<string>(),
   drawerRoadTripId: '',
   drawerMode: 'open' as DrawerMode,
@@ -173,8 +178,6 @@ export function ActivityPage({ vehicleId, selection, search, canManage }: {
     )
   ) : null;
 
-  React.useEffect(() => { listMemory.animated = true; }, []);
-
   if (explicitSelection) {
     return (
       <div
@@ -197,42 +200,28 @@ export function ActivityPage({ vehicleId, selection, search, canManage }: {
     );
   }
 
-  const top = (
-    <header className="r-act-top">
-      <div>
-        <h1>Activity</h1>
-        <p className="r-act-sub">Trips, charges and parked time</p>
-      </div>
-      <RPageActions />
-    </header>
-  );
-  const list = (
-    <ActivityList
-      header={top}
-      banner={<RMissedDriveBanner vehicleId={vehicleId} />}
-      data={activity.data}
-      items={items}
-      options={options}
-      search={search}
-      selected={selected}
-      query={query}
-      onQueryChange={setQuery}
-      loading={activity.loading}
-      error={activity.error}
-      onRetry={activity.retry}
-      onSelect={() => { listMemory.windowTop = window.scrollY; }}
-    />
-  );
-
   return (
-    <div className="r-act r-act-single" data-activity-list-page>
-      <PhoneScrollMemory memoryKey={memoryKey} />
-      {list}
+    <div className="r-act r-act-single r-act-page" data-activity-list-page>
+      <ActivityList
+        banner={<RMissedDriveBanner vehicleId={vehicleId} />}
+        data={activity.data}
+        items={items}
+        options={options}
+        search={search}
+        selected={selected}
+        query={query}
+        onQueryChange={setQuery}
+        loading={activity.loading}
+        error={activity.error}
+        onRetry={activity.retry}
+        memoryKey={memoryKey}
+        wide={wide}
+      />
     </div>
   );
 }
 
-/** The phone detail page has its own back row, so the gear and theme row does not show above it. */
+/** The phone detail page has its own back row, so the page's own menu row does not show above it. */
 function HidePageActions() {
   useHidePageActions();
   return null;
@@ -244,55 +233,44 @@ function positionOf(order: ActivityEvent[], selected: NonNullable<ActivitySelect
   return { index, total: order.length, newer: order[index - 1] ?? null, older: order[index + 1] ?? null };
 }
 
-function PhoneScrollMemory({ memoryKey }: { memoryKey: string }) {
-  React.useLayoutEffect(() => {
-    if (listMemory.key === memoryKey && listMemory.windowTop > 0) window.scrollTo(0, listMemory.windowTop);
-    listMemory.key = memoryKey;
-  }, [memoryKey]);
-  return null;
-}
-
-function ActivityList({ header, banner, data, items, options, search, selected, query, onQueryChange, loading, error, onRetry, onSelect }: {
-  header?: React.ReactNode; banner?: React.ReactNode;
+function ActivityList({ banner, data, items, options, search, selected, query, onQueryChange, loading, error, onRetry, memoryKey, wide }: {
+  banner?: React.ReactNode;
   data: ActivityData; items: ActivityItem[]; options: FeedOptions; search: ActivitySearch; selected: ActivitySelection;
   query: string; onQueryChange: (value: string) => void;
-  loading: boolean; error: boolean; onRetry: () => void; onSelect: () => void;
+  loading: boolean; error: boolean; onRetry: () => void; memoryKey: string; wide: boolean;
 }) {
   const navigate = useNavigate();
   const efficiency = useEfficiencyUnit();
+  const areaRef = React.useRef<HTMLDivElement>(null);
   const groups = React.useMemo(() => groupByDay(items), [items]);
-  const [expandedIds, setExpandedIds] = React.useState<Set<string>>(() => new Set(listMemory.expandedIds));
-  const selectedParentId = React.useMemo(() => {
-    if (!selected) return null;
-    if (selected.kind === 'road_trip') return null;
-    return (data.roadTrips ?? []).find((rt) => rt.memberIds.includes(selected.id))?.id ?? null;
-  }, [data.roadTrips, selected]);
-  React.useEffect(() => {
-    if (!selectedParentId || listMemory.expandedIds.has(selectedParentId)) return;
-    listMemory.expandedIds.add(selectedParentId);
-    setExpandedIds(new Set(listMemory.expandedIds));
-  }, [selectedParentId]);
-  const chargeRoadTripMap = React.useMemo(() => {
-    const map = new Map<string, ActivityRoadTrip>();
-    for (const rt of data.roadTrips ?? []) {
-      for (const charge of rt.charges) map.set(charge.id, rt);
-    }
-    return map;
-  }, [data.roadTrips]);
-  const toggleExpanded = (id: string) => {
-    if (listMemory.expandedIds.has(id)) listMemory.expandedIds.delete(id);
-    else listMemory.expandedIds.add(id);
-    setExpandedIds(new Set(listMemory.expandedIds));
-  };
-  const animate = !listMemory.animated;
-  let order = 0;
+  const summary = summarize(data, options);
   const setFilter = (value: string) => navigate({ to: '/trips', search: withFilter(search, value as ActivityFilter) });
   const setPeriod = (value: string) => navigate({ to: '/trips', search: withPeriod(search, value as ActivityPeriod) });
+  const ready = !loading && !error;
+
+  React.useLayoutEffect(() => {
+    if (!ready) return;
+    if (listMemory.key === memoryKey) {
+      if (areaRef.current && listMemory.scrollTop > 0) areaRef.current.scrollTop = listMemory.scrollTop;
+    } else {
+      listMemory.shownDays = DAYS_AT_A_TIME;
+      listMemory.openDays.clear();
+      if (areaRef.current) areaRef.current.scrollTop = 0;
+    }
+    listMemory.scrollTop = 0;
+    listMemory.key = memoryKey;
+  }, [memoryKey, ready]);
 
   return (
     <>
-      <div className="r-act-sticky-head">
-        {header}
+      <header className="r-act-head">
+        <div className="r-act-top">
+          <div>
+            <h1>Activity</h1>
+            <p className="r-act-sub num" data-activity-total>{ready ? totalLine(summary) : '\u00a0'}</p>
+          </div>
+          <RPageActions />
+        </div>
         <div className="r-act-filters" role="group" aria-label="Filter activity">
           <Segmented
             label="Show"
@@ -313,57 +291,162 @@ function ActivityList({ header, banner, data, items, options, search, selected, 
           </span>
           <ActivitySearchBar query={query} onChange={onQueryChange} />
         </div>
+      </header>
+      <RScrollArea ref={areaRef} label="Activity">
+        {banner}
+        {options.place ? (
+          <div className="r-act-pillrow">
+            <button type="button" className="r-act-fchip" aria-label="Show all activity" onClick={() => navigate({ to: '/trips', search: withFilter(search, 'all') })}>
+              {shortPlace(options.place)}<X aria-hidden="true" />
+            </button>
+            <span className="muted">Charges at this place</span>
+          </div>
+        ) : null}
+        {loading ? (
+          <div aria-busy="true"><Skeleton className="h-48 w-full rounded-2xl" /><Skeleton className="mt-4 h-64 w-full rounded-2xl" /></div>
+        ) : error ? (
+          <div className="r-act-card r-act-empty">
+            <p>Activity did not load.</p>
+            <Button type="button" variant="secondary" className="mt-3 min-h-11" onClick={onRetry}>Try again</Button>
+          </div>
+        ) : (
+          <>
+            <ActivitySummaryCard summary={summary} efficiency={efficiency} />
+            {groups.length ? (
+              <DayList key={memoryKey} groups={groups} data={data} options={options} search={search} selected={selected} wide={wide}
+                searching={Boolean(query.trim())} remembered={listMemory.key === memoryKey}
+                onSelect={() => { listMemory.scrollTop = areaRef.current?.scrollTop ?? 0; }} />
+            ) : <div className="r-act-card r-act-empty">{query.trim() ? 'Nothing matches your search.' : 'Nothing in this period.'}</div>}
+            <div style={{ height: 24 }} />
+          </>
+        )}
+      </RScrollArea>
+    </>
+  );
+}
+
+function totalLine(summary: TripSummary | ChargeSummary) {
+  return summary.kind === 'charges'
+    ? `${n0(summary.kwh)} kWh · ${summary.count} ${summary.count === 1 ? 'charge' : 'charges'}`
+    : `${n0(summary.miles)} mi · ${summary.count} ${summary.count === 1 ? 'trip' : 'trips'}`;
+}
+
+/** Days as one line each. Phones open a day in place; wide windows show it in a panel beside the list. */
+function DayList({ groups, data, options, search, selected, wide, searching, remembered, onSelect }: {
+  groups: DayGroup[]; data: ActivityData; options: FeedOptions; search: ActivitySearch; selected: ActivitySelection;
+  wide: boolean; searching: boolean; remembered: boolean; onSelect: () => void;
+}) {
+  const redacted = usePrivacyMode();
+  const names = React.useMemo<DayNames>(() => ({
+    tripPlace: (name) => redactPlaceName(shortPlace(name), { kind: 'trip' }, redacted),
+    chargePlace: (charge) => redactPlaceName(shortPlace(charge.place), { category: charge.category, kind: 'charge' }, redacted),
+    roadTrip: (name) => redactTripTitle(name, undefined, redacted),
+  }), [redacted]);
+  const [openDays, setOpenDays] = React.useState<Set<string>>(() => new Set(remembered ? listMemory.openDays : []));
+  const [shown, setShown] = React.useState(() => (remembered ? listMemory.shownDays : DAYS_AT_A_TIME));
+  const visible = searching ? groups : groups.slice(0, shown);
+  const panelDay = wide ? visible.find((group) => openDays.has(group.day)) ?? visible[0] ?? null : null;
+
+  const remember = (next: Set<string>) => {
+    listMemory.openDays = new Set(next);
+    setOpenDays(next);
+  };
+  const pick = (day: string) => {
+    if (wide) { remember(new Set([day])); return; }
+    const next = new Set(openDays);
+    if (next.has(day)) next.delete(day); else next.add(day);
+    remember(next);
+  };
+  const showMore = () => {
+    listMemory.shownDays = shown + DAYS_AT_A_TIME;
+    setShown(listMemory.shownDays);
+  };
+  const detail = (group: DayGroup) => (
+    <DayDetail group={group} data={data} options={options} search={search} selected={selected} onSelect={onSelect} />
+  );
+
+  return (
+    <div className="r-act-days">
+      <div>
+        <ul className="r-act-list r-act-daylist">
+          {visible.map((group) => {
+            // Search results open on phones, because the match can be any trip of the day.
+            const open = wide ? group === panelDay : searching || openDays.has(group.day);
+            return (
+              <li key={group.day} data-activity-day={group.day}>
+                <button type="button" className="r-act-dayrow" aria-expanded={wide ? undefined : open} aria-pressed={wide ? open : undefined}
+                  onClick={() => pick(group.day)}>
+                  <span className="r-act-main">
+                    <span className="ttl">{daySentence(group.items, names)}</span>
+                    <span className="meta">{[dayLabel(group.day, options.today), dayCounts(group.items)].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  <span className="r-act-dayval num">
+                    {group.miles ? <b>{n1(group.miles)} mi</b> : null}
+                    {group.kwh ? <span className="r-act-daykwh"><Zap aria-hidden="true" fill="currentColor" />{n0(group.kwh)} kWh</span> : null}
+                  </span>
+                  <ChevronDown className="r-act-daychev" aria-hidden="true" />
+                  <DayRhythmBar day={group.day} items={group.items} />
+                </button>
+                {open && !wide ? <div className="r-act-dayopen">{detail(group)}</div> : null}
+              </li>
+            );
+          })}
+        </ul>
+        {visible.length < groups.length ? (
+          <button type="button" className="r-act-earlier" onClick={showMore}>Show earlier days</button>
+        ) : null}
       </div>
-      {banner}
-      {options.place ? (
-        <div className="r-act-pillrow">
-          <button type="button" className="r-act-fchip" aria-label="Show all activity" onClick={() => navigate({ to: '/trips', search: withFilter(search, 'all') })}>
-            {shortPlace(options.place)}<X aria-hidden="true" />
-          </button>
-          <span className="muted">Charges at this place</span>
-        </div>
+      {panelDay ? (
+        <section className="r-act-card r-act-daypanel" aria-label={dayLabel(panelDay.day, options.today)} data-activity-day-panel={panelDay.day}>
+          <header>
+            <p className="r-act-label">{dayLabel(panelDay.day, options.today)}</p>
+            <h2>{daySentence(panelDay.items, names)}</h2>
+          </header>
+          {detail(panelDay)}
+        </section>
       ) : null}
-      {loading ? (
-        <div aria-busy="true"><Skeleton className="h-48 w-full rounded-2xl" /><Skeleton className="mt-4 h-64 w-full rounded-2xl" /></div>
-      ) : error ? (
-        <div className="r-act-card r-act-empty">
-          <p>Activity did not load.</p>
-          <Button type="button" variant="secondary" className="mt-3 min-h-11" onClick={onRetry}>Try again</Button>
-        </div>
-      ) : (
-        <>
-          <SummaryCard summary={summarize(data, options)} efficiency={efficiency} />
-          {groups.length ? groups.map((group) => (
-            <section key={group.day} className="r-act-day" aria-label={dayLabel(group.day, options.today)}>
-              <div className="r-act-day-h">
-                <h3>{dayLabel(group.day, options.today)}</h3>
-                <span className="num">{[group.miles ? `${n1(group.miles)} mi` : '', group.kwh ? `+${n0(group.kwh)} kWh` : ''].filter(Boolean).join(' · ')}</span>
-              </div>
-              {options.filter === 'all' && !options.place ? (
-                <DayRhythmStrip day={group.day} items={group.items} selected={selected} search={search} onSelect={onSelect} />
-              ) : null}
-              <div className="r-act-list">
-                {group.items.map((item) => (
-                  <ActivityListItem
-                    key={`${item.kind}-${item.id}`}
-                    efficiency={efficiency}
-                    item={item}
-                    index={Math.min(order++, 14)}
-                    animate={animate}
-                    search={search}
-                    selected={selected}
-                    expanded={item.kind === 'road_trip' ? expandedIds.has(item.id) : false}
-                    onToggleExpand={toggleExpanded}
-                    chargeRoadTrip={item.kind === 'charge' && options.filter === 'charges' ? chargeRoadTripMap.get(item.id) ?? null : null}
-                    onSelect={onSelect}
-                  />
-                ))}
-              </div>
-            </section>
-          )) : <div className="r-act-card r-act-empty">Nothing in this period.</div>}
-          <div style={{ height: 24 }} />
-        </>
-      )}
+    </div>
+  );
+}
+
+/** One day: the 24-hour strip and every trip, charge and parked period. */
+function DayDetail({ group, data, options, search, selected, onSelect }: {
+  group: DayGroup; data: ActivityData; options: FeedOptions; search: ActivitySearch; selected: ActivitySelection; onSelect: () => void;
+}) {
+  const efficiency = useEfficiencyUnit();
+  const [expandedIds, setExpandedIds] = React.useState<Set<string>>(() => new Set(listMemory.expandedIds));
+  const chargeRoadTripMap = React.useMemo(() => {
+    const map = new Map<string, ActivityRoadTrip>();
+    for (const rt of data.roadTrips ?? []) {
+      for (const charge of rt.charges) map.set(charge.id, rt);
+    }
+    return map;
+  }, [data.roadTrips]);
+  const toggleExpanded = (id: string) => {
+    if (listMemory.expandedIds.has(id)) listMemory.expandedIds.delete(id);
+    else listMemory.expandedIds.add(id);
+    setExpandedIds(new Set(listMemory.expandedIds));
+  };
+  return (
+    <>
+      {options.filter === 'all' && !options.place ? (
+        <DayRhythmStrip day={group.day} items={group.items} selected={selected} search={search} onSelect={onSelect} />
+      ) : null}
+      {group.items.map((item) => (
+        <ActivityListItem
+          key={`${item.kind}-${item.id}`}
+          efficiency={efficiency}
+          item={item}
+          index={0}
+          animate={false}
+          search={search}
+          selected={selected}
+          expanded={item.kind === 'road_trip' ? expandedIds.has(item.id) : false}
+          onToggleExpand={toggleExpanded}
+          chargeRoadTrip={item.kind === 'charge' && options.filter === 'charges' ? chargeRoadTripMap.get(item.id) ?? null : null}
+          onSelect={onSelect}
+        />
+      ))}
     </>
   );
 }
@@ -372,51 +455,4 @@ function dayLabel(day: string, today: string) {
   if (day === today) return 'Today';
   if (day === shiftDay(today, -1)) return 'Yesterday';
   return formatAppDate(new Date(`${day}T12:00:00Z`), { weekday: 'short', month: 'short', day: 'numeric', year: undefined });
-}
-
-function SummaryCard({ summary, efficiency }: { summary: TripSummary | ChargeSummary; efficiency: ReturnType<typeof useEfficiencyUnit> }) {
-  const dayTip = (day: string) => formatAppDate(new Date(`${day}T12:00:00Z`), { weekday: 'short', month: 'short', day: 'numeric', year: undefined });
-  if (summary.kind === 'charges') {
-    return (
-      <section className="r-act-card r-act-sum" data-activity-summary="charges">
-        <div className="r-act-sum-head">
-          <div><p className="r-act-label">Charged</p><p className="r-act-big num">{n0(summary.kwh)}<small>kWh</small></p></div>
-          <p className="r-act-label r-act-right">{summary.count} sessions</p>
-        </div>
-        <div className="r-act-sum-strip">
-          <BarStrip
-            label="Energy charged per day"
-            bars={summary.perDay.map((day) => ({
-              segments: [{ value: day.home, color: CATEGORY_COLOR.home }, { value: day.office, color: CATEGORY_COLOR.office }, { value: day.public, color: CATEGORY_COLOR.public }],
-              tip: `${dayTip(day.day)}: ${n1(day.home + day.office + day.public)} kWh`,
-            }))}
-          />
-        </div>
-        <div className="r-act-sum-grid">
-          <div><p className="r-act-label">Cost</p><p className="v num">{usd(summary.cost)}</p></div>
-          <div><p className="r-act-label">At home</p><p className="v num">{n0(summary.homePercent)}<small>%</small></p></div>
-          <div><p className="r-act-label">No cost yet</p><p className="v num">{summary.unpriced}</p></div>
-        </div>
-      </section>
-    );
-  }
-  return (
-    <section className="r-act-card r-act-sum" data-activity-summary="trips">
-      <div className="r-act-sum-head">
-        <div><p className="r-act-label">Trip</p><p className="r-act-big num">{n0(summary.miles)}<small>mi</small></p></div>
-        <p className="r-act-label r-act-right">{summary.count} trips<br />{summary.days.length} days</p>
-      </div>
-      <div className="r-act-sum-strip">
-        <BarStrip
-          label="Trip miles per day"
-          bars={summary.perDay.map((day) => ({ segments: [{ value: day.miles, color: CATEGORY_COLOR.home }], tip: `${dayTip(day.day)}: ${n1(day.miles)} mi` }))}
-        />
-      </div>
-      <div className="r-act-sum-grid">
-        <div><p className="r-act-label">Efficiency</p><p className="v num">{efficiency.format(summary.whPerMile) ?? '–'} <small>{efficiency.label}</small></p></div>
-        <div><p className="r-act-label">Avg trip</p><p className="v num">{summary.averageMiles != null ? n1(summary.averageMiles) : '–'} <small>mi</small></p></div>
-        <div><p className="r-act-label">Drive time</p><p className="v num">{n0(summary.driveHours)} <small>h</small></p></div>
-      </div>
-    </section>
-  );
 }
