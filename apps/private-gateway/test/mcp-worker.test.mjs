@@ -288,3 +288,57 @@ test('a healthy connection adds no notice', async () => {
   assert.equal(status.state, 'ok');
   assert.equal(status.action, null);
 });
+
+test('pasted secrets with spaces, line breaks or quotes still work', async () => {
+  const calls = [];
+  resetVehicleCache();
+  const worker = createMcpWorker({
+    guard: createUsageGuard(), keySetFor: () => keys,
+    upstreamFetch: async request => { calls.push(request); return defaultRoute(new URL(request.url)); },
+  });
+  const messy = { ...env, PANDA_API_KEY: ` "${env.PANDA_API_KEY}"\n`, GATEWAY_TOKEN: `${env.GATEWAY_TOKEN}\r\n `, UPSTREAM_ORIGIN: ` ${env.UPSTREAM_ORIGIN} ` };
+  const response = await worker.fetch(new Request('https://r2-mcp.synthetic.workers.dev/mcp', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'Cf-Access-Jwt-Assertion': await token() },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 40, method: 'tools/call', params: { name: 'get_vehicle_status' } }),
+  }), messy);
+  assert.equal(response.status, 200);
+  assert.ok(calls.length > 0);
+  for (const call of calls) {
+    assert.equal(call.headers.get('Authorization'), `Bearer ${env.PANDA_API_KEY}`);
+    assert.equal(call.headers.get('X-Panda-Edge'), env.GATEWAY_TOKEN);
+  }
+});
+
+test('an unusable setting is named in the error, never its value', async () => {
+  const worker = createMcpWorker({ keySetFor: () => keys, upstreamFetch: async () => { throw new Error('unreachable'); } });
+  const request = new Request('https://x.workers.dev/mcp', { method: 'POST' });
+  const cases = {
+    PANDA_API_KEY: 'not-a-panda-key-value-1234567890',
+    GATEWAY_TOKEN: 'short+token/with=bad*chars',
+    UPSTREAM_ORIGIN: 'http://insecure.example.test/path',
+    ACCESS_AUDIENCE: 'aud?',
+  };
+  for (const [name, value] of Object.entries(cases)) {
+    const response = await worker.fetch(request.clone(), { ...env, [name]: value });
+    assert.equal(response.status, 503);
+    const text = await response.text();
+    assert.match(text, new RegExp(`${name} is missing or not in the expected format`));
+    assert.ok(!text.includes(value), `${name} value leaked`);
+    for (const secret of [env.PANDA_API_KEY, env.GATEWAY_TOKEN]) assert.ok(!text.includes(secret));
+  }
+});
+
+test('a wrong gateway token and a refused read key get different messages', async () => {
+  const auth = await token();
+  const gate = harness(() => new Response('<html>403 Forbidden</html>', { status: 403, headers: { 'Content-Type': 'text/html' } }));
+  const gateText = await (await rpc(gate.worker, { jsonrpc: '2.0', id: 41, method: 'tools/call', params: { name: 'get_vehicle_status' } }, auth)).text();
+  assert.match(gateText, /refused the Worker's gateway token/);
+  assert.doesNotMatch(gateText, /integration key/);
+  const revoked = harness(() => Response.json({ error: 'unauthorized' }, { status: 401 }));
+  const keyText = await (await rpc(revoked.worker, { jsonrpc: '2.0', id: 42, method: 'tools/call', params: { name: 'get_vehicle_status' } }, auth)).text();
+  assert.match(keyText, /refused the integration key \(PANDA_API_KEY\)/);
+  for (const text of [gateText, keyText]) {
+    assert.ok(!text.includes(env.PANDA_API_KEY));
+    assert.ok(!text.includes(env.GATEWAY_TOKEN));
+  }
+});

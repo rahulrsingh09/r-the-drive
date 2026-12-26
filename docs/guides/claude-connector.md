@@ -80,7 +80,8 @@ npx wrangler deploy --config wrangler.mcp.json
 
 Note the address it prints, for example
 `https://r2-mcp.your-subdomain.workers.dev`. Until the secrets are set, the
-Worker answers "Vehicle MCP is not configured", which is expected.
+Worker answers "Vehicle MCP is not configured" and names the missing setting,
+which is expected.
 
 ## 3. Protect it with Cloudflare Access
 
@@ -163,10 +164,11 @@ visible makes it easy to check.
 | What you see | Likely cause | Fix |
 | --- | --- | --- |
 | Claude says it couldn't connect, and you never saw a sign-in page | Wrong URL, or Managed OAuth or the Claude redirect URIs are missing | Check the URL ends in `/mcp` and step 3.5 |
-| You signed in, but Claude still can't connect | The Worker says "not configured": a variable or secret is missing or malformed | Check `UPSTREAM_ORIGIN` is exactly your `https://…code.run` address with no path, and re-add both secrets as type **Secret** with no extra spaces |
+| You signed in, but Claude still can't connect | The Worker says "not configured" and names the setting that is missing or malformed (never its value) | Fix that one setting. `UPSTREAM_ORIGIN` is your `https://…code.run` address with no path; `PANDA_API_KEY` starts with `panda_`; `GATEWAY_TOKEN` is 43 or more letters, digits, `-` or `_`. Stray spaces, line breaks and surrounding quotes are ignored |
 | "Access denied" after signing in | Your email isn't in `ALLOWED_EMAILS`, or `ACCESS_AUDIENCE` doesn't match the application | Fix the variable and deploy again |
-| "refused the integration key" | The read key expired or was revoked | Make a new key and update `PANDA_API_KEY` |
-| "The vehicle service is unavailable" | The app is asleep or restarting, or the gateway token doesn't match | Open the app; check `GATEWAY_TOKEN` equals the service's `PANDA_GATEWAY_TOKEN` |
+| "refused the integration key (PANDA_API_KEY)" | The read key expired, was revoked, or isn't one of yours | Make a new key in **Settings, API access** and update `PANDA_API_KEY` |
+| "refused the Worker's gateway token" | `GATEWAY_TOKEN` doesn't match the app | Set it to the service's `PANDA_GATEWAY_TOKEN` |
+| "The vehicle service is unavailable" | The app is asleep or restarting | Open the app, wait a minute and try again |
 | `rivian_sign_in_needed` | R:The Drive is signed out of Rivian | **Settings, Rivian, Reconnect Rivian** |
 | `car_data_not_updating` | The car is asleep or out of signal | Wait, or open **Health** in R:The Drive if it lasts |
 
