@@ -34,8 +34,9 @@ Claude ──OAuth──> Cloudflare Access (your email only)
 
 - **Cloudflare Access** signs you in once and lets only your email through.
 - **The MCP Worker** checks that sign-in again, calls R:The Drive with a
-  read-only key, and passes back only allowlisted fields. No location,
-  address, place name, VIN, vehicle name, or lock, closure or alarm state ever
+  read-only key, and passes back only allowlisted fields. That includes the
+  car's position and trip and charging places. No VIN, vehicle name, speed,
+  heading, route, or lock, closure or alarm state ever
   leaves it.
 
 ## What you need

@@ -38,7 +38,7 @@ Other ways to run it: [cloud free tier](https://rahulrsingh09.github.io/r-the-dr
 
 R:The Drive includes a small [MCP](https://modelcontextprotocol.io) server, so Claude or another assistant can answer questions like "What's my range?" or "How much did I charge this week?". It covers status, live charging, schedules, health, software, mileage, recent charges and recent trips.
 
-It is read-only and runs on Cloudflare's free tier behind your own sign-in. It never returns locations, addresses, the VIN or lock state. [What it can read](https://rahulrsingh09.github.io/r-the-drive/docs/connections/#ask-claude-about-your-car-mcp) · [Set it up](https://rahulrsingh09.github.io/r-the-drive/docs/using-panda/claude-connector/)
+It is read-only and runs on Cloudflare's free tier behind your own sign-in. It can tell you where the car is and where trips and charges happened, but never returns the VIN, the car's name or lock state. [What it can read](https://rahulrsingh09.github.io/r-the-drive/docs/connections/#ask-claude-about-your-car-mcp) · [Set it up](https://rahulrsingh09.github.io/r-the-drive/docs/using-panda/claude-connector/)
 
 ## For AI agents
 

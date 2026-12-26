@@ -246,11 +246,13 @@ locations, the VIN and vehicle name, and lock, closure and alarm state. The
 Worker never passes upstream responses through. It rebuilds every reply from
 an explicit per-tool field allowlist (`TOOLS[...].fields`), and nested
 schedule settings are also scrubbed of any location, name, identifier, lock or
-closure key. So no location, address, place name, VIN, vehicle name, record
-ID, tag, or lock, closure or alarm state is ever returned. Charging sessions
-come back without location or a home flag, and trips without start or end
-points. `test/mcp-worker.test.mjs` fails if any of those fields or values
-appear in any tool's reply.
+closure key. Because only the owner can sign in, location is included where
+it answers a question: the car's current `latitude`, `longitude` and
+`location_ts` in vehicle status, trip start and end places, addresses and
+coordinates, and charging session location name, coordinates and home flag.
+No VIN, vehicle name, record ID, tag, speed, heading, altitude, route, or
+lock, closure or alarm state is ever returned. `test/mcp-worker.test.mjs`
+fails if any of those appear, or if location shows up in any other tool.
 
 ### Staying inside the free tiers
 
