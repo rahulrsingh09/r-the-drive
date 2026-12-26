@@ -67,6 +67,7 @@ apps/docs/.docusaurus/
 .wrangler/
 .dev.vars*
 apps/private-gateway/wrangler.json
+apps/private-gateway/wrangler.mcp.json
 
 # pnpm
 pnpm-debug.log*

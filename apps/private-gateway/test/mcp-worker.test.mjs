@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose';
-import { createMcpWorker, TOOLS } from '../src/mcp-worker.mjs';
+import { readFileSync } from 'node:fs';
+import { createMcpWorker, createUsageGuard, resetVehicleCache, TOOLS, CALLS_PER_DAY, CALLS_PER_MINUTE } from '../src/mcp-worker.mjs';
 
 const { privateKey, publicKey } = await generateKeyPair('RS256');
 const jwk = await exportJWK(publicKey);
@@ -25,9 +26,11 @@ async function token(overrides = {}) {
   }).setProtectedHeader({ alg: 'RS256', kid: jwk.kid }).sign(privateKey);
 }
 
-function harness(route = defaultRoute) {
+function harness(route = defaultRoute, guard = createUsageGuard()) {
+  resetVehicleCache();
   const calls = [];
   const worker = createMcpWorker({
+    guard,
     keySetFor: () => keys,
     upstreamFetch: async request => { calls.push(request); return route(new URL(request.url), request); },
   });
@@ -82,7 +85,7 @@ test('tool calls make only GET requests with the integration key and gateway tok
   const { worker, calls } = harness();
   const response = await rpc(worker, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_vehicle_status' } }, await token(), { Authorization: 'Bearer oauth:client-token' });
   const body = await response.json();
-  assert.deepEqual(JSON.parse(body.result.content[0].text), { soc: 72, range_miles: 210 });
+  assert.deepEqual(JSON.parse(body.result.content[0].text), { range_miles: 210 });
   assert.equal(calls.length, 2);
   for (const call of calls) {
     assert.equal(call.method, 'GET');
@@ -137,4 +140,94 @@ test('history tools bound their query window and size', async () => {
   assert.equal(url.searchParams.get('limit'), '5');
   const span = Date.parse(url.searchParams.get('to')) - Date.parse(url.searchParams.get('from'));
   assert.ok(Math.abs(span - 7 * 86_400_000) < 5_000);
+});
+
+// Every field the reviewed API routes can return that would reveal where the car is or has been,
+// who or what it is, or whether it is locked. None of these may ever leave the Worker.
+const SENSITIVE = {
+  latitude: 37.7749, longitude: -122.4194, heading_deg: 90, speed_mph: 41, altitude_m: 12,
+  location_ts: '2026-12-26T00:00:00Z', location_lat: 37.7, location_lng: -122.4,
+  source_location_lat: 37.7, source_location_lng: -122.4, start_lat: 37.7, start_lng: -122.4,
+  end_lat: 37.8, end_lng: -122.3, start_place: 'Home', end_place: 'Office', start_address: '1 Main St',
+  end_address: '2 Market St', location_name: 'Home', is_home: true, rivian_city: 'Palo Alto',
+  charger_id: 'chg-1', vin: '7FCTGAAL0NN000001', name: 'My R2', doors_locked: true,
+  door_front_left_locked: true, closure_frunk_locked: false, alarm_active: false,
+  gear_guard_locked: true, gear_guard_video_status: 'on', open_closures: ['frunk'],
+  tags: [{ name: 'Commute' }], rivian_schedule_id: 'rs-1', id: '99999999-2222-4333-8444-555555555555',
+};
+const SENSITIVE_STRINGS = ['37.7', '-122.4', 'Home', 'Office', 'Main St', 'Market St', 'Palo Alto',
+  '7FCTGAAL0NN000001', 'My R2', 'Commute', 'chg-1', 'frunk', 'rs-1', '99999999-2222'];
+
+function leakyRoute(url) {
+  if (url.pathname === '/v1/vehicles') return Response.json([{ id: VEHICLE, ...SENSITIVE, id: VEHICLE }]);
+  const row = { ...SENSITIVE, battery_level: 72, kwh_added: 30, distance_miles: 12, ts: '2026-12-26T01:00:00Z' };
+  const body = {
+    vehicle: { ...SENSITIVE }, latest: { ...SENSITIVE, twelve_volt_health: 'ok' }, closures: { ...SENSITIVE },
+    tires: { ...SENSITIVE, tire_fl_psi: 48 }, runtime: { ...SENSITIVE }, software_history: [{ ...SENSITIVE, version: '2026.48' }],
+    extended_telemetry: { network: { ...SENSITIVE }, cold_weather: { ...SENSITIVE, available_soc_pct: 90 } },
+    occurrence: { days: ['mon'], ...SENSITIVE, nested: { ...SENSITIVE } }, comfort_settings: { ...SENSITIVE, cabin_temp_c: 21 },
+    data: [row, row], items: [row], total: 2, ...row,
+  };
+  return Response.json(url.pathname.endsWith('/departure-schedules') || url.pathname === '/v1/battery/mileage' ? [body, body] : body);
+}
+
+test('no location, address, place, VIN, name or lock state leaves the Worker for any tool', async () => {
+  const auth = await token();
+  for (const name of Object.keys(TOOLS)) {
+    const { worker } = harness(leakyRoute);
+    const body = await (await rpc(worker, { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name } }, auth)).json();
+    assert.equal(body.result.isError, false, name);
+    const text = body.result.content[0].text;
+    for (const key of Object.keys(SENSITIVE)) assert.ok(!text.includes(`"${key}"`), `${name} leaked ${key}`);
+    for (const value of SENSITIVE_STRINGS) assert.ok(!text.includes(value), `${name} leaked ${value}`);
+  }
+});
+
+test('allowlisted fields still come through', async () => {
+  const auth = await token();
+  const { worker } = harness(leakyRoute);
+  const status = JSON.parse((await (await rpc(worker, { jsonrpc: '2.0', id: 11, method: 'tools/call', params: { name: 'get_vehicle_status' } }, auth)).json()).result.content[0].text);
+  assert.equal(status.battery_level, 72);
+  const trips = JSON.parse((await (await rpc(worker, { jsonrpc: '2.0', id: 12, method: 'tools/call', params: { name: 'get_recent_trips' } }, auth)).json()).result.content[0].text);
+  assert.equal(trips.total, 2);
+  assert.equal(trips.items[0].distance_miles, 12);
+  const schedules = JSON.parse((await (await rpc(worker, { jsonrpc: '2.0', id: 13, method: 'tools/call', params: { name: 'get_departure_schedules' } }, auth)).json()).result.content[0].text);
+  assert.deepEqual(schedules[0].occurrence.days, ['mon']);
+  assert.equal(schedules[0].comfort_settings.cabin_temp_c, 21);
+});
+
+test('usage guard refuses calls past the per-minute and per-day caps without calling upstream', async () => {
+  let now = Date.parse('2026-12-26T10:00:00Z');
+  const guard = createUsageGuard(() => now);
+  const { worker, calls } = harness(defaultRoute, guard);
+  const auth = await token();
+  const call = () => rpc(worker, { jsonrpc: '2.0', id: 14, method: 'tools/call', params: { name: 'get_vehicle_status' } }, auth).then(r => r.json());
+  for (let i = 0; i < CALLS_PER_MINUTE; i += 1) assert.equal((await call()).result.isError, false);
+  const upstreamBefore = calls.length;
+  const refused = await call();
+  assert.equal(refused.result.isError, true);
+  assert.match(refused.result.content[0].text, /Usage limit/);
+  assert.equal(calls.length, upstreamBefore);
+  // Each tool call makes at most two upstream requests, far under the 50-subrequest limit.
+  assert.ok(upstreamBefore <= CALLS_PER_MINUTE + 1);
+  let allowed = CALLS_PER_MINUTE;
+  while (allowed < CALLS_PER_DAY) {
+    now += 60_000;
+    for (let i = 0; i < CALLS_PER_MINUTE && allowed < CALLS_PER_DAY; i += 1, allowed += 1) assert.equal(guard.take(), true);
+  }
+  now += 60_000;
+  assert.equal(guard.take(), false, 'daily cap holds');
+  now = Date.parse('2026-12-27T00:00:30Z');
+  assert.equal(guard.take(), true, 'resets at midnight UTC');
+});
+
+test('example config enables no paid or stateful features', () => {
+  const config = JSON.parse(readFileSync(new URL('../wrangler.mcp.example.json', import.meta.url), 'utf8'));
+  for (const key of ['kv_namespaces', 'durable_objects', 'd1_databases', 'r2_buckets', 'queues', 'triggers',
+    'ai', 'browser', 'analytics_engine_datasets', 'services', 'workflows', 'vectorize', 'hyperdrive', 'limits']) {
+    assert.equal(Object.hasOwn(config, key), false, key);
+  }
+  assert.equal(config.preview_urls, false);
+  assert.equal(config.observability.enabled, false);
+  for (const secret of ['PANDA_API_KEY', 'GATEWAY_TOKEN']) assert.equal(Object.hasOwn(config.vars, secret), false);
 });

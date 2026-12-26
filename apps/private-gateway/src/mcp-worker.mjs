@@ -6,15 +6,26 @@
 // - Upstream calls use a read-only, single-vehicle Panda integration key (PANDA_API_KEY) and the
 //   origin gateway token (GATEWAY_TOKEN). Both are Worker secrets set by the owner; neither is ever
 //   logged, echoed in a response or forwarded anywhere but the configured upstream origin.
-// - Only GET requests to a fixed allowlist of vehicle read paths are possible. There are no
-//   commands, writes, locations, raw telemetry or images.
+// - Only GET requests to a fixed allowlist of vehicle read paths are possible, and every reply is
+//   rebuilt from an explicit per-tool field allowlist. No location, address, place name, VIN,
+//   vehicle name, lock, closure or alarm state ever leaves the Worker. There are no commands.
+// - Usage guards keep it far below the Workers Free plan (100,000 requests/day, 10 ms CPU,
+//   50 subrequests): Access rejects unauthenticated traffic before the Worker runs, each isolate
+//   refuses more than CALLS_PER_MINUTE tool calls a minute and CALLS_PER_DAY a UTC day, and every
+//   tool call makes at most two upstream GETs. It uses no KV, Durable Objects, D1, R2, Queues,
+//   cron triggers, AI or other bindings that could incur charges.
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { readBoundedBytes, BodyLimitError } from './bounded-body.mjs';
 
 const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const SERVER_INFO = { name: 'r-the-drive-vehicle', version: '0.1.0' };
 const MAX_REQUEST_BYTES = 64 * 1024;
-const MAX_UPSTREAM_BYTES = 512 * 1024;
+const MAX_UPSTREAM_BYTES = 256 * 1024;
+export const CALLS_PER_MINUTE = 10;
+export const CALLS_PER_DAY = 300;
+const MAX_LIST_ITEMS = 120;
+// Defense in depth for nested JSON the allowlist keeps whole (schedule occurrence/comfort blocks).
+const SENSITIVE_KEY = /(^id$|_id$|lat|lng|lon|geo|coord|locat|address|place|city|road|street|postal|zip|name|vin|home|lock|alarm|guard|closure|door|window|frunk|gate|tonneau|side_bin|tag|heading|speed|altitude|track|wallbox|serial|email|user)/i;
 const ACCESS_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const keySets = new Map();
@@ -68,48 +79,146 @@ const DAYS = { type: 'integer', minimum: 1, maximum: 90, description: 'How many 
 const LIMIT = { type: 'integer', minimum: 1, maximum: 25, description: 'Maximum items to return (1-25). Default 10.' };
 const NONE = { type: 'object', properties: {}, additionalProperties: false };
 
-// Every tool maps to exactly one GET on the vehicle's read-only surface.
+const TIRES = ['tire_fl_psi', 'tire_fr_psi', 'tire_rl_psi', 'tire_rr_psi', 'tire_min_psi',
+  'tire_fl_status', 'tire_fr_status', 'tire_rl_status', 'tire_rr_status'];
+
+// Every tool maps to exactly one GET on the vehicle's read-only surface, and its reply is rebuilt
+// from `fields` only. A string array keeps those scalar keys; an object maps a key to a nested spec;
+// `{ list: spec }` keeps at most MAX_LIST_ITEMS entries; `{ page: spec }` reads `data` from a page.
 export const TOOLS = {
   get_vehicle_status: {
-    description: 'Current state of the car: battery level, estimated range, odometer, charging and plug state, gear and climate where reported.',
+    description: 'Current state of the car: battery level, estimated range, charge limit, odometer, charging and plug state, tire pressures and warning states.',
     inputSchema: NONE, path: v => `/v1/vehicles/${v}/status`,
+    fields: ['is_online', 'last_updated', 'battery_level', 'battery_level_ts', 'range_miles', 'range_miles_ts',
+      'battery_capacity_kwh', 'battery_limit', 'power_state', 'charger_state', 'charger_status',
+      'time_to_end_of_charge_min', 'charge_port_open', 'charger_derate_active', 'odometer_miles',
+      'odometer_miles_ts', 'outside_temp_c', ...TIRES, 'tire_pressure_status', 'twelve_volt_health',
+      'hv_thermal_event', 'ota_current_version', 'ota_available_version', 'ota_status',
+      'software_update_status', 'wiper_fluid_low', 'brake_fluid_low', 'service_mode', 'telemetry_stale'],
   },
   get_live_charging_session: {
-    description: 'The charging session in progress, if any: power, rate, energy added, time remaining and charge target.',
+    description: 'The charging session in progress, if any: power, rate, energy added, time remaining and price.',
     inputSchema: NONE, path: v => `/v1/vehicles/${v}/live-session`,
+    fields: ['soc_pct', 'power_kw', 'energy_kwh', 'range_added_km', 'time_remaining_min', 'charger_type',
+      'ts', 'charge_rate_kph', 'time_elapsed_seconds', 'price', 'currency', 'is_free_session',
+      'vehicle_charger_state', 'started_at'],
   },
   get_charging_schedule: {
-    description: 'The car\'s scheduled charging windows and charge limit as set in the Rivian app.',
+    description: 'The car\'s scheduled charging window: days, start time, duration and amperage.',
     inputSchema: NONE, path: v => `/v1/vehicles/${v}/charging-schedule`,
+    fields: ['enabled', 'start_time_minutes', 'duration_minutes', 'amperage', 'week_days', 'rivian_updated_at'],
   },
   get_departure_schedules: {
-    description: 'Departure schedules (preconditioning and ready-by times) set on the car.',
+    description: 'Departure schedules (ready-by times and cabin preconditioning) set on the car.',
     inputSchema: NONE, path: v => `/v1/vehicles/${v}/departure-schedules`,
+    fields: { list: { enabled: true, occurrence: 'nested', comfort_settings: 'nested', updated_at: true } },
   },
   get_vehicle_health: {
-    description: 'Vehicle health signals: tire pressures, 12V battery, service and warning states where reported.',
+    description: 'Vehicle health: 12V battery, thermal events, tire pressures, software history and cold-weather range impact.',
     inputSchema: NONE, path: v => `/v1/vehicles/${v}/health`,
+    fields: {
+      generated_at: true,
+      latest: ['ts', 'twelve_volt_health', 'hv_thermal_event', 'ota_current_version', 'ota_available_version', 'ota_status', 'ota_current_status', 'is_online'],
+      tires: ['ts', ...TIRES],
+      current_software_version: true,
+      software_history: { list: ['version', 'installed_at', 'observed_until'] },
+      thermal_events_30d: true,
+      extended_telemetry: {
+        efficiency: ['source_at', 'reference_wh_per_km', 'learned_wh_per_km'],
+        cold_weather: ['source_at', 'available_soc_pct', 'cold_limited_soc_pct', 'cold_range_impact_km'],
+      },
+    },
   },
   get_software_update: {
-    description: 'Installed software version and any available or pending over-the-air update.',
+    description: 'Installed software version and any available over-the-air update.',
     inputSchema: NONE, path: v => `/v1/vehicles/${v}/ota-details`,
+    fields: ['ota_current_version', 'ota_available_version'],
   },
   get_mileage: {
-    description: 'Odometer and distance driven over recent days, for service-interval planning.',
+    description: 'Odometer, range and battery capacity over recent days, for service-interval planning.',
     inputSchema: { type: 'object', properties: { days: DAYS }, additionalProperties: false },
     path: (v, a) => `/v1/battery/mileage?${range(v, a)}`,
+    fields: { list: ['ts', 'odometer_mi', 'usable_kwh', 'range_mi', 'projected_max_range_mi', 'degradation_pct'] },
   },
   get_recent_charging_sessions: {
-    description: 'Recent completed charging sessions with energy added, start and end charge, and cost where known.',
+    description: 'Recent charging sessions: when, energy added, start and end charge, charger type, network and cost (no locations).',
     inputSchema: { type: 'object', properties: { days: DAYS, limit: LIMIT }, additionalProperties: false },
     path: (v, a) => `/v1/charging?${range(v, a, true)}`,
+    fields: { page: ['started_at', 'ended_at', 'session_day_local', 'charger_type', 'kwh_added', 'soc_start',
+      'soc_end', 'max_charge_rate_kw', 'duration_minutes', 'cost_usd', 'currency_code', 'is_free_session',
+      'is_rivian_network', 'is_public', 'network_vendor', 'range_added_km'] },
   },
   get_recent_trips: {
-    description: 'Recent drives with distance, duration, energy used and efficiency (no GPS tracks).',
+    description: 'Recent drives: when, distance, duration, energy efficiency and charge used (no places or routes).',
     inputSchema: { type: 'object', properties: { days: DAYS, limit: LIMIT }, additionalProperties: false },
     path: (v, a) => `/v1/trips?${range(v, a, true)}`,
+    fields: { page: ['started_at', 'ended_at', 'duration_seconds', 'distance_miles', 'efficiency_wh_per_mile',
+      'soc_start', 'soc_end', 'start_odometer_mi', 'end_odometer_mi', 'elevation_gain_m', 'elevation_loss_m',
+      'drive_mode', 'outside_temp_c'] },
   },
 };
+
+function scalar(value) {
+  return value === null || ['string', 'number', 'boolean'].includes(typeof value);
+}
+
+function scrubNested(value, depth = 0) {
+  if (depth > 4) return null;
+  if (scalar(value)) return value;
+  if (Array.isArray(value)) return value.slice(0, 20).map(item => scrubNested(item, depth + 1));
+  if (typeof value !== 'object') return null;
+  const out = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (!SENSITIVE_KEY.test(key)) out[key] = scrubNested(item, depth + 1);
+  }
+  return out;
+}
+
+// Rebuild `value` from `spec`; anything the spec doesn't name is dropped.
+export function project(spec, value) {
+  if (value === null || value === undefined) return null;
+  if (spec === true) return scalar(value) || (Array.isArray(value) && value.every(scalar)) ? value : null;
+  if (spec === 'nested') return scrubNested(value);
+  if (Array.isArray(spec)) {
+    if (typeof value !== 'object' || Array.isArray(value)) return null;
+    const out = {};
+    for (const key of spec) if (Object.hasOwn(value, key)) out[key] = project(true, value[key]);
+    return out;
+  }
+  if (Object.hasOwn(spec, 'list')) {
+    return Array.isArray(value) ? value.slice(-MAX_LIST_ITEMS).map(item => project(spec.list, item)) : null;
+  }
+  if (Object.hasOwn(spec, 'page')) {
+    const rows = Array.isArray(value?.data) ? value.data : Array.isArray(value) ? value : [];
+    return { total: Number.isInteger(value?.total) ? value.total : rows.length,
+      items: rows.slice(0, MAX_LIST_ITEMS).map(item => project(spec.page, item)) };
+  }
+  if (typeof value !== 'object' || Array.isArray(value)) return null;
+  const out = {};
+  for (const [key, child] of Object.entries(spec)) {
+    if (Object.hasOwn(value, key)) out[key] = project(child, value[key]);
+  }
+  return out;
+}
+
+// Per-isolate usage guard. Isolates are reused, so for one person's traffic this bounds the
+// Worker well under the Free plan; Access stops everyone else before the Worker is invoked.
+export function createUsageGuard(now = () => Date.now()) {
+  let minute = -1; let minuteCount = 0;
+  let day = ''; let dayCount = 0;
+  return {
+    take() {
+      const t = now();
+      const m = Math.floor(t / 60_000);
+      const d = new Date(t).toISOString().slice(0, 10);
+      if (m !== minute) { minute = m; minuteCount = 0; }
+      if (d !== day) { day = d; dayCount = 0; }
+      if (minuteCount >= CALLS_PER_MINUTE || dayCount >= CALLS_PER_DAY) return false;
+      minuteCount += 1; dayCount += 1;
+      return true;
+    },
+  };
+}
 
 function bounded(value, min, max, fallback) {
   return Number.isInteger(value) && value >= min && value <= max ? value : fallback;
@@ -185,22 +294,38 @@ function upstreamMessage(error) {
 function rpcResult(id, result) { return { jsonrpc: '2.0', id, result }; }
 function rpcError(id, code, message) { return { jsonrpc: '2.0', id: id ?? null, error: { code, message } }; }
 
-async function callTool(params, config, env, upstreamFetch) {
+let cachedVehicle = null;
+
+async function vehicleId(config, env, upstreamFetch) {
+  if (cachedVehicle && cachedVehicle.key === env.PANDA_API_KEY && Date.now() - cachedVehicle.at < 3_600_000) {
+    return cachedVehicle.id;
+  }
+  const id = vehicleIdFrom(await upstreamGet('/v1/vehicles', config, env, upstreamFetch));
+  cachedVehicle = { key: env.PANDA_API_KEY, id, at: Date.now() };
+  return id;
+}
+
+export function resetVehicleCache() { cachedVehicle = null; }
+
+async function callTool(params, config, env, upstreamFetch, guard) {
   const tool = Object.hasOwn(TOOLS, params?.name ?? '') ? TOOLS[params.name] : null;
   if (!tool) return { error: [-32602, 'Unknown tool'] };
   const args = validArguments(tool, params.arguments);
   if (!args) return { error: [-32602, 'Invalid arguments'] };
+  if (!guard.take()) {
+    return { result: { content: [{ type: 'text', text: 'Usage limit reached for now. Try again later.' }], isError: true } };
+  }
   try {
-    const vehicleId = vehicleIdFrom(await upstreamGet('/v1/vehicles', config, env, upstreamFetch));
-    const data = await upstreamGet(tool.path(vehicleId, args), config, env, upstreamFetch);
-    const text = data === null ? JSON.stringify({ available: false }) : JSON.stringify(data);
+    const id = await vehicleId(config, env, upstreamFetch);
+    const data = await upstreamGet(tool.path(id, args), config, env, upstreamFetch);
+    const text = data === null ? JSON.stringify({ available: false }) : JSON.stringify(project(tool.fields, data));
     return { result: { content: [{ type: 'text', text }], isError: false } };
   } catch (error) {
     return { result: { content: [{ type: 'text', text: upstreamMessage(error) }], isError: true } };
   }
 }
 
-async function handleMessage(message, config, env, upstreamFetch) {
+async function handleMessage(message, config, env, upstreamFetch, guard) {
   if (!message || message.jsonrpc !== '2.0' || typeof message.method !== 'string') {
     return rpcError(message?.id, -32600, 'Invalid request');
   }
@@ -226,7 +351,7 @@ async function handleMessage(message, config, env, upstreamFetch) {
         })),
       });
     case 'tools/call': {
-      const outcome = await callTool(message.params, config, env, upstreamFetch);
+      const outcome = await callTool(message.params, config, env, upstreamFetch, guard);
       return outcome.error ? rpcError(message.id, ...outcome.error) : rpcResult(message.id, outcome.result);
     }
     default:
@@ -245,7 +370,7 @@ function plain(status, text, extra = {}) {
   });
 }
 
-export function createMcpWorker({ upstreamFetch = fetch, keySetFor = accessKeys } = {}) {
+export function createMcpWorker({ upstreamFetch = fetch, keySetFor = accessKeys, guard = createUsageGuard() } = {}) {
   async function fetchRequest(request, env) {
     let config;
     try { config = configuration(env); } catch { return plain(503, 'Vehicle MCP is not configured.'); }
@@ -267,7 +392,7 @@ export function createMcpWorker({ upstreamFetch = fetch, keySetFor = accessKeys 
     if (Array.isArray(message)) {
       return Response.json(rpcError(null, -32600, 'Batching is not supported'), { status: 400, headers: { 'Cache-Control': 'no-store' } });
     }
-    const reply = await handleMessage(message, config, env, upstreamFetch);
+    const reply = await handleMessage(message, config, env, upstreamFetch, guard);
     if (reply === null) return new Response(null, { status: 202, headers: { 'Cache-Control': 'no-store' } });
     return Response.json(reply, { headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
   }
