@@ -74,6 +74,8 @@ Sign in to Rivian and recover missed charges, set your Home and Office electrici
 
 Rivian access is read-only: the app cannot lock, climate-control or otherwise command the car. Weather, backups and Claude are off until you set them up, and you can turn street maps off. See [API and connections](../connections.md).
 
+**Settings > API access** creates read-only keys for Claude or your own tools. Each key is shown once, works for one vehicle and expires after 90 days. The card shows when each key was last used, and you can revoke one there at any time.
+
 ## Accounts and sharing
 
 The first account owns the instance. Owners can create activation links for other people. Each invitation can allow password sign-in, SSO, or both, according to the site's available methods. During invitation, an owner can assign any number of vehicles, including none; the invited account receives viewer access for every selected vehicle after activation.

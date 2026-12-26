@@ -52,13 +52,15 @@ Claude ──OAuth──> Cloudflare Access (your email only)
 ## 1. Make a read key
 
 1. In R:The Drive, open **Settings, API access**.
-2. Choose **Create key**, keep the name **Claude** (or pick your own) and
-   create it.
-3. The key is shown **once**. Use **Copy key**, or tap the box to select it.
+2. Keep the name **Claude** (or type your own) and choose
+   **Create read key**.
+3. The key is shown **once**. Use **Copy key**. If your
+   browser blocks copying, tap the key to select all of it and copy it yourself.
    Keep it on your clipboard for step 4 only.
 
-Keys are read-only, work for one vehicle, and last up to a year. Revoking a key
-here stops it at once.
+Keys are read-only, work for one vehicle, and expire after 90 days. The same
+card lists your active keys, when each was last used and when it expires.
+**Revoke** stops a key at once.
 
 ## 2. Deploy the Worker
 
@@ -139,9 +141,9 @@ visible makes it easy to check.
 
 - **Claude's sign-in** lasts as long as the grant session duration (one year
   above), then Claude asks you to sign in again.
-- **The read key** lasts up to a year. Before it ends, make a new key in
+- **The read key** lasts 90 days. Before it ends, make a new key in
   **Settings, API access**, update `PANDA_API_KEY`, and revoke the old key.
-  Doing both on the same day keeps it to one yearly chore.
+  A key made [through the API](../api-access.md) can last up to 365 days.
 - **The Rivian sign-in** inside R:The Drive needs renewing from time to time.
   `get_connection_status` shows the renewal date. When it needs attention,
   every tool's reply also carries a `rivian_connection` notice. Fix it in
@@ -170,7 +172,9 @@ visible makes it easy to check.
 | "refused the Worker's gateway token" | `GATEWAY_TOKEN` doesn't match the app | Set it to the service's `PANDA_GATEWAY_TOKEN` |
 | "The vehicle service is unavailable" | The app is asleep or restarting | Open the app, wait a minute and try again |
 | `rivian_sign_in_needed` | R:The Drive is signed out of Rivian | **Settings, Rivian, Reconnect Rivian** |
-| `car_data_not_updating` | The car is asleep or out of signal | Wait, or open **Health** in R:The Drive if it lasts |
+| `car_data_not_updating` | R:The Drive stopped receiving data from the car, which may be out of signal. A sleeping car doesn't cause this | Wait, or open **Health** in R:The Drive if it lasts |
+| `car_asleep: true` with older readings | The car is parked and asleep, which is normal | Nothing to fix. Readings update when it wakes |
+| Tire pressures are called unverified | Rivian marks the tire readings as not valid (`invalid_sensor`) | Check the pressures in the car before relying on them |
 
 Cloudflare's dashboard shows the Worker's request counts and status codes
 under **Workers & Pages, r2-mcp, Metrics**, which helps tell these apart
