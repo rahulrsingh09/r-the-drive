@@ -70,7 +70,7 @@ vi.mock('@panda/hooks', async (importOriginal) => {
   };
 });
 
-import { SettingsContent, rSettingsSection } from '../../features/settings/SettingsPage';
+import { SettingsContent, rSettingsSection, type RSettingsSection } from '../../features/settings/SettingsPage';
 import { rSignInRules, rSignInState } from '../../features/settings/RSignInCard';
 import { rParseRate, rPlaceRate, rRatePlaces, rRateUpdateBody } from '../../features/settings/RRatesCard';
 import { rBackupSummary } from '../../features/settings/RBackupsCard';
@@ -97,9 +97,9 @@ const authSettings = (overrides: Record<string, unknown> = {}): AuthenticationSe
   } as unknown as AuthenticationSettings;
 };
 
-function renderSettings() {
+function renderSettings(initialSection?: RSettingsSection) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><SettingsContent /></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><SettingsContent initialSection={initialSection} /></QueryClientProvider>);
 }
 
 beforeEach(() => {
@@ -269,11 +269,23 @@ describe('Settings page', () => {
     expect(screen.getByRole('button', { name: 'Save rates' })).toBeDisabled();
   });
 
-  it('collapses Backups behind a summary with the backup count', async () => {
-    renderSettings();
+  it('lists every section closed, and opens the one a link names', () => {
+    const { unmount } = renderSettings();
+    expect([...document.querySelectorAll('.r-set-grid > .r-fold > details')].filter(item => item.hasAttribute('open'))).toHaveLength(0);
+    unmount();
+    renderSettings('rates');
+    const open = [...document.querySelectorAll('.r-set-grid > .r-fold > details[open]')];
+    expect(open.map(item => item.querySelector('strong')?.textContent)).toEqual(['Charging rates']);
+  });
+
+  it('shows the backup count, and hides Backups from people who cannot manage them', async () => {
+    const { unmount } = renderSettings();
     const backups = screen.getByRole('region', { name: 'Backups' });
-    expect(backups.querySelector('details')).not.toHaveAttribute('open');
     expect(await within(backups).findByText('2 daily automatic backups kept, all completed. Nothing to do here.')).toBeInTheDocument();
+    unmount();
+    mocks.role = 'user';
+    renderSettings();
+    expect(screen.queryByText('Backups')).not.toBeInTheDocument();
   });
 });
 

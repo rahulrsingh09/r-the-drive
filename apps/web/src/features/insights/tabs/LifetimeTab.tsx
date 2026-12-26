@@ -1,7 +1,7 @@
 import React from 'react';
 import { useVehicleHealth } from '@panda/hooks';
 import { formatAppDate, formatAppTime } from '@panda/ui/lib/dateTime';
-import { BarChart, Card, Chart, CountUp, DataTable, LineChart, tip } from '../chartKit';
+import { BarChart, Card, Chart, CountUp, DataTable, Fold, LineChart, tip } from '../chartKit';
 import { Kpi, Spec } from '../controls';
 import type { InsightsData } from '../InsightsContext';
 import { byMonth, dayRange, daysBetween, inWeek, monthDay, monthName, n0, n1, odometerGaps, sum, usd, weeksFrom } from '../insightsModel';
@@ -54,7 +54,7 @@ export function LifetimeTab({ data }: { data: InsightsData }) {
         { label: 'Software updates', value: versions.size ? updates : 'Not reported' },
       ]} />
 
-      <Card title="Odometer" sub="end of each day" index={2}>
+      <Card title="Odometer" sub="end of each day" wide index={2}>
         {odoPoints.length ? <Chart title="Odometer" render={(w, big) => (
           <LineChart width={w} big={big} label="Odometer reading at the end of each day" color="var(--ri-home)" area points={odoPoints}
             yDomain={[lo, hi]} ticks={[lo, hi]} tickFormat={v => `${n0(v)} mi`}
@@ -65,7 +65,9 @@ export function LifetimeTab({ data }: { data: InsightsData }) {
           : <p className="ri-empty">No trip has an odometer reading yet.</p>}
       </Card>
 
-      <section className="ri-card ri-pad ri-rise" style={{ '--i': 3 } as React.CSSProperties} aria-label="Trip coverage">
+      <h2 className="ri-more-h ri-wide">Look closer</h2>
+
+      <Fold title="Trip coverage" sub="odometer miles with a trip">
         <Kpi label="Trips cover">
           {cover == null ? <span className="ri-muted">–</span> : <><CountUp value={cover} decimals={1} /><small>% of odometer miles</small></>}
         </Kpi>
@@ -82,9 +84,9 @@ export function LifetimeTab({ data }: { data: InsightsData }) {
           )} table={() => <DataTable caption="Miles not in a trip" head={['From', 'To', 'Miles']}
             rows={[...gaps].reverse().map(g => [`${formatAppDate(g.start)} ${formatAppTime(g.start)}`, formatAppTime(g.end), n1(g.miles)])} />} />
         </div>
-      </section>
+      </Fold>
 
-      <Card title="By month" wide index={4}>
+      <Card title="By month" fold wide index={4}>
         <DataTable caption="By month" head={['Month', 'Trips', 'Miles', 'Charged']}
           rows={months.map(m => [monthName(m.month), m.trips, n0(m.miles), `${n0(m.kwh)} kWh`])} />
       </Card>

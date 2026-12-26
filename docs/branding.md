@@ -34,9 +34,20 @@ entry or interface selector.
   Use the approved closer, soft-light presentation: a uniform 1.1 scale for
   both the poster and rotation frames, with a quiet token-colored radial light
   behind the car. Preserve the image aspect ratio and complete silhouette.
-- Navigation is at the top on desktop and bottom on mobile. Settings use grouped
-  full-width rows, in two desktop columns and one mobile column. Hover covers
-  the whole row through its divider.
+- Each page opens with its answer and numbers, then one simple graph. More charts and
+  readings sit one tap in, under **Look closer**, as rows that name what they
+  hold (`RFold`, or `Fold` in Insights). Never hide a warning in a closed row: it
+  also shows in the row or in the page's opening answer.
+- Insights starts with one card per question. Parked loss splits energy by the
+  cause Rivian reported and shows the rest as **Not explained**; do not guess a cause.
+- Activity and Insights keep their title and filters in place and scroll only the
+  content (`RScrollArea`). Windows 480px high or lower scroll the whole page.
+- Hide places, light or dark, and Settings live in the one **More** menu
+  (`RMoreMenu`). Do not add other icon buttons to a page header.
+- Say **All good** only from readings the car sent (`carVerdict`). List what it does
+  not report on its own.
+- Navigation is at the top on desktop and bottom on mobile. Settings is one list
+  of full-width rows, and each row opens its section in place.
 - Light/dark uses the existing account preference and applies to the car stage,
   menus, dialogs, charts and authentication pages.
 - Pointer use leaves no colored focus frame. Keyboard focus and skip navigation

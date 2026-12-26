@@ -210,6 +210,11 @@
 .now-bar-cap-limit { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 
 /* tiles */
+.now-verdict { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 4px 2px; min-height: 44px; color: var(--now-t2); font-size: 14.5px; line-height: 1.35; text-decoration: none; }
+.now-verdict svg { width: 20px; height: 20px; flex: none; color: var(--now-good); }
+.now-verdict[data-state="warn"] svg { color: var(--rm-status-warning); }
+.now-verdict strong { color: var(--now-t1); font-weight: 700; }
+.now-verdict + .now-tiles { margin-top: 6px; }
 .now-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 .now-tile {
   min-height: 76px; padding: 12px; border-radius: 16px;

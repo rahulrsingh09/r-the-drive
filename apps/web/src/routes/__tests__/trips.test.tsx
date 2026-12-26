@@ -124,14 +124,22 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe('Activity list', () => {
-  it('shows the summary and a day-grouped timeline of trips, charges, parked time and odometer gaps', async () => {
+  it('shows the summary and one line per day, and opens a day to its trips, charges, parked time and odometer gaps', async () => {
     renderPage();
-    expect(await screen.findByText('Home → Bellevue')).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('[data-activity-day]')).toBeInTheDocument());
     expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument();
     expect(screen.getByTestId('missed-drive-banner')).toBeInTheDocument();
     const summary = document.querySelector('[data-activity-summary="trips"]')!;
     expect(summary).toHaveTextContent('13mi');
     expect(summary).toHaveTextContent('2 trips');
+    // Only the days scroll: the title and filters stay above the scrolling area.
+    const area = document.querySelector('.r-scroll-area')!;
+    expect(area).toContainElement(document.querySelector('[data-activity-day]'));
+    expect(area).not.toContainElement(screen.getByLabelText('Period'));
+
+    expect(screen.queryByText('Home → Bellevue')).not.toBeInTheDocument();
+    for (const row of document.querySelectorAll<HTMLElement>('[data-activity-day] > button')) fireEvent.click(row);
+    expect(screen.getByText('Home → Bellevue').closest('a')).toHaveAttribute('href', '/trips/t1');
     expect(screen.getByText('Short trip')).toBeInTheDocument();
     expect(screen.getByText('320 Wh/mi')).toBeInTheDocument();
     expect(screen.getByText('Odometer moved 1.8 mi with no trip recorded')).toBeInTheDocument();
@@ -140,7 +148,6 @@ describe('Activity list', () => {
     expect(screen.getByText('$3.78')).toBeInTheDocument();
     expect(screen.getByText('DC fast · Ridgefield')).toBeInTheDocument();
     expect(screen.getByText('Add cost')).toBeInTheDocument();
-    expect(screen.getByText('Home → Bellevue').closest('a')).toHaveAttribute('href', '/trips/t1');
   });
 
   it('shows the charge summary with the Charges filter and the place chip from Insights', async () => {
@@ -159,7 +166,7 @@ describe('Activity list', () => {
 
   it('changes the period through the URL', async () => {
     renderPage();
-    await screen.findByText('Home → Bellevue');
+    await waitFor(() => expect(document.querySelector('[data-activity-day]')).toBeInTheDocument());
     fireEvent.change(screen.getByLabelText('Period'), { target: { value: '7' } });
     expect(navigate).toHaveBeenCalledWith({ to: '/trips', search: { p: '7' } });
   });

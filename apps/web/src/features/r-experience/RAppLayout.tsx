@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from '@tanstack/react-router';
-import { Eye, EyeOff, Settings as SettingsIcon } from 'lucide-react';
+import { Eye, EyeOff, MoreHorizontal, Settings as SettingsIcon } from 'lucide-react';
 import type { VehicleStatus } from '@panda/types';
 import { useThemeRuntime } from '@panda/ui/lib/theme';
 import { formatAppDate, formatAppTime } from '@panda/ui/lib/dateTime';
@@ -15,7 +15,7 @@ import {
 export type RTabKey = 'now' | 'activity' | 'insights' | 'car';
 export type RAreaKey = RTabKey | 'settings';
 
-/** The four tabs. Settings sits at the bottom of the desktop rail and behind the gear on phones. */
+/** The four tabs. Settings sits at the bottom of the desktop rail and in the "…" menu on phones. */
 export const rNavigation = [
   { key: 'now', label: 'Now', to: '/', icon: RIconNow },
   { key: 'activity', label: 'Activity', to: '/trips', icon: RIconActivity },
@@ -93,19 +93,86 @@ export function rWhen(at: string | null | undefined, now = Date.now()): string |
 }
 
 /** Light and dark switch. Saves the choice to the account like the Settings appearance control. */
-export function RThemeButton() {
+function RThemeMenuItem() {
   const theme = useThemePreferenceController();
   const dark = useThemeRuntime().effectiveMode !== 'light';
   return (
-    <button type="button" className="r-iconbtn" aria-label={`Switch to ${dark ? 'light' : 'dark'} mode`}
-      disabled={theme.isPending} onClick={() => theme.onModeChange(dark ? 'light' : 'dark')}>
-      {dark ? <RIconSun /> : <RIconMoon />}
+    <button type="button" role="menuitem" className="r-menu-item" disabled={theme.isPending}
+      onClick={() => theme.onModeChange(dark ? 'light' : 'dark')}>
+      {dark ? <RIconSun /> : <RIconMoon />}<span>{dark ? 'Light mode' : 'Dark mode'}</span>
     </button>
   );
 }
 
-function RTopActions({ area, syncing = false }: { area: RAreaKey; syncing?: boolean }) {
+/** A button that opens a short menu. The arrow keys move, Escape closes, and a choice closes it. */
+export function RMenu({ label, className = 'r-iconbtn', button, active, children, ...rest }: {
+  label: string;
+  className?: string;
+  button: React.ReactNode;
+  /** Colors the button while a setting in the menu is on. */
+  active?: boolean;
+  children: React.ReactNode;
+} & { [key: `data-${string}`]: string | undefined }) {
+  const [open, setOpen] = React.useState(false);
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  const buttonRef = React.useRef<HTMLButtonElement>(null);
+  const items = () => [...(rootRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])];
+
+  React.useEffect(() => {
+    if (!open) return undefined;
+    items()[0]?.focus();
+    const onPointer = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    return () => document.removeEventListener('pointerdown', onPointer);
+  }, [open]);
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (!open) return;
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      setOpen(false);
+      buttonRef.current?.focus();
+      return;
+    }
+    if (event.key === 'Tab') { setOpen(false); return; }
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const list = items();
+    const index = list.indexOf(document.activeElement as HTMLElement);
+    list[(index + step + list.length) % list.length]?.focus();
+  };
+  const choose = () => { setOpen(false); buttonRef.current?.focus(); };
+
+  return (
+    <div className="r-more" ref={rootRef} onKeyDown={onKeyDown} {...rest}>
+      <button ref={buttonRef} type="button" className={className} aria-label={label} aria-haspopup="menu" aria-expanded={open}
+        data-active={active || undefined} onClick={() => setOpen(value => !value)}>
+        {button}
+      </button>
+      {open && <div className="r-menu" role="menu" aria-label={label} onClick={choose}>{children}</div>}
+    </div>
+  );
+}
+
+/** The one "…" button of a page: hide places, light or dark, and Settings. */
+export function RMoreMenu({ settings = true }: { settings?: boolean }) {
   const redacted = usePrivacyMode();
+  return (
+    <RMenu label="More" active={redacted} button={<MoreHorizontal aria-hidden="true" />}>
+      <button type="button" role="menuitemcheckbox" aria-checked={redacted} className="r-menu-item"
+        onClick={() => togglePrivacyMode()} data-privacy-toggle>
+        {redacted ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}<span>{redacted ? 'Show places' : 'Hide places'}</span>
+      </button>
+      <RThemeMenuItem />
+      {settings && <Link to="/settings" role="menuitem" className="r-menu-item"><SettingsIcon aria-hidden="true" /><span>Settings</span></Link>}
+    </RMenu>
+  );
+}
+
+function RTopActions({ area, syncing = false }: { area: RAreaKey; syncing?: boolean }) {
   return (
     <div className="r-top-actions">
       {syncing && (
@@ -118,28 +185,34 @@ function RTopActions({ area, syncing = false }: { area: RAreaKey; syncing?: bool
           <span className="r-sync-dot" aria-hidden="true" />
         </span>
       )}
-      <button
-        type="button"
-        className="r-iconbtn"
-        aria-pressed={redacted}
-        aria-label={redacted ? 'Turn off Privacy Redact Mode' : 'Turn on Privacy Redact Mode'}
-        title={redacted ? 'Privacy mode on: locations redacted' : 'Redact locations for screenshots'}
-        onClick={() => togglePrivacyMode()}
-        data-privacy-toggle
-      >
-        {redacted ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-      </button>
-      {area !== 'settings' && <Link to="/settings" className="r-iconbtn r-gearbtn" aria-label="Settings"><SettingsIcon size={21} aria-hidden="true" /></Link>}
-      <RThemeButton />
+      <RMoreMenu settings={area !== 'settings'} />
     </div>
   );
 }
 
+/**
+ * The scrolling part of a page. The page keeps its header above it, so the title and filters
+ * stay in place and only the content moves. Low windows scroll the whole page instead.
+ */
+export const RScrollArea = React.forwardRef<HTMLDivElement, { label: string; children: React.ReactNode }>(
+  function RScrollArea({ label, children }, ref) {
+    const [scrolled, setScrolled] = React.useState(false);
+    return (
+      <div ref={ref} className="r-scroll-area" role="region" aria-label={label} tabIndex={0}
+        data-scrolled={scrolled || undefined} onScroll={event => {
+          if (event.target === event.currentTarget) setScrolled(event.currentTarget.scrollTop > 4);
+        }}>
+        {children}
+      </div>
+    );
+  },
+);
+
 const HeaderSlot = React.createContext<{ area: RAreaKey; syncing: boolean; claim: () => () => void } | null>(null);
 
 /**
- * The gear and theme buttons inside a page's own title row. A page that renders it takes the
- * buttons out of the layout's separate row, so they stay beside the title when a banner shows.
+ * The "…" menu inside a page's own title row. A page that renders it takes the menu out of the
+ * layout's separate row, so it stays beside the title when a banner shows.
  */
 export function RPageActions() {
   const slot = React.useContext(HeaderSlot);
@@ -147,15 +220,15 @@ export function RPageActions() {
   return slot ? <RTopActions area={slot.area} syncing={slot.syncing} /> : null;
 }
 
-/** For pages with their own back control (phone detail pages): no gear and theme row. */
+/** For pages with their own back control (phone detail pages): no menu row. */
 export function useHidePageActions() {
   const slot = React.useContext(HeaderSlot);
   React.useLayoutEffect(() => slot?.claim(), [slot]);
 }
 
 /**
- * Page header from the trial (`top()`): title, optional sub line, and the gear and theme buttons.
- * Use it as the first element of a page. Without it, the layout shows the buttons at the top right.
+ * Page header from the trial (`top()`): title, optional sub line, and the "…" menu.
+ * Use it as the first element of a page. Without it, the layout shows the menu at the top right.
  */
 export function RPageHeader({ title, sub, extra }: { title: React.ReactNode; sub?: React.ReactNode; extra?: React.ReactNode }) {
   const slot = React.useContext(HeaderSlot);

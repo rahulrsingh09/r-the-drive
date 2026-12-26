@@ -11,6 +11,12 @@ export interface RangeBand {
   trips: number;
 }
 
+/** Miles on a full battery at the average use of all measured trips. */
+export function fullBatteryMiles(trips: readonly TripRow[], capacityKwh: number | null): number | null {
+  const avgWh = averageWhMi(trips);
+  return capacityKwh != null && capacityKwh > 0 && avgWh != null && avgWh > 0 ? Math.round(capacityKwh * 1000 / avgWh) : null;
+}
+
 /**
  * Estimates real-world 100% range per driving condition from measured trips (>= 3 mi)
  * and reported usable battery capacity. Requires >= 2 trips in a bucket.

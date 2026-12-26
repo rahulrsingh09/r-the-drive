@@ -118,7 +118,23 @@ export function CostTab({ data }: { data: InsightsData }) {
         )}
       </section>
 
-      <Card title="Where you charge" sub="by energy" index={1} link={{ to: ACTIVITY_PATH, label: 'See every charge', search: { filter: 'charges' } }}>
+      <Card title="Cost per week" sub="by place" wide index={2}>
+        <CategoryLegend />
+        <Chart title="Cost per week" render={(w, big) => (
+          <BarChart width={w} big={big} label="Charging cost per week by place" bars={weeks.map(week => {
+            const value = weekCost(week);
+            return {
+              label: monthDay(week), top: value ? usd(value) : '$0', zero: !value,
+              segs: CATEGORIES.map(c => ({ v: weekCost(week, c), color: CATEGORY_COLOR[c], tip: tip(`Week of ${monthDay(week)}`, `${CATEGORY_LABEL[c]}: ${usd(weekCost(week, c))}`) })),
+            };
+          })} />
+        )} table={() => <DataTable caption="Cost per week" head={['Week', 'Home', 'Office', 'Other', 'Total']}
+          rows={weeks.map(week => [monthDay(week), ...CATEGORIES.map(c => usd(weekCost(week, c))), usd(weekCost(week))])} />} />
+      </Card>
+
+      <h2 className="ri-more-h ri-wide">Look closer</h2>
+
+      <Card title="Where you charge" fold sub="by energy" index={1} link={{ to: ACTIVITY_PATH, label: 'See every charge', search: { filter: 'charges' } }}>
         <div className="ri-stack" role="img" aria-label={by.filter(b => b.kwh).map(b => `${CATEGORY_LABEL[b.category]} ${n0(b.kwh)} kWh`).join(', ') || 'No charges yet'}>
           {by.filter(b => b.kwh).map(b => <div key={b.category} style={{ width: `${b.kwh / allKwh * 100}%`, background: CATEGORY_COLOR[b.category] }}
             data-tip={tip(CATEGORY_LABEL[b.category], `${n0(b.kwh)} kWh`)} />)}
@@ -135,21 +151,7 @@ export function CostTab({ data }: { data: InsightsData }) {
         </div>
       </Card>
 
-      <Card title="Cost per week" sub="by place" index={2}>
-        <CategoryLegend />
-        <Chart title="Cost per week" render={(w, big) => (
-          <BarChart width={w} big={big} label="Charging cost per week by place" bars={weeks.map(week => {
-            const value = weekCost(week);
-            return {
-              label: monthDay(week), top: value ? usd(value) : '$0', zero: !value,
-              segs: CATEGORIES.map(c => ({ v: weekCost(week, c), color: CATEGORY_COLOR[c], tip: tip(`Week of ${monthDay(week)}`, `${CATEGORY_LABEL[c]}: ${usd(weekCost(week, c))}`) })),
-            };
-          })} />
-        )} table={() => <DataTable caption="Cost per week" head={['Week', 'Home', 'Office', 'Other', 'Total']}
-          rows={weeks.map(week => [monthDay(week), ...CATEGORIES.map(c => usd(weekCost(week, c))), usd(weekCost(week))])} />} />
-      </Card>
-
-      <Card title="Places" sub="by place" wide index={3}>
+      <Card title="Places" fold sub="by place" wide index={3}>
         {groups.length ? (
           <div className="ri-places">
             {groups.map(group => {
@@ -226,7 +228,7 @@ export function CostTab({ data }: { data: InsightsData }) {
         <p className="ri-note">Home and Office are auto-selected when you charge there and use the rates in Settings. Open any charge to change its tag or cost individually without affecting previous charges.</p>
       </Card>
 
-      <Card title="Compared with gas" sub="estimate" index={4}>
+      <Card title="Compared with gas" fold sub="estimate" index={4}>
         <div className="ri-kpi">
           <div><div className="ri-big ri-big-sm">{usd(Math.max(0, gasTotal - total))}</div><div className="ri-label">saved on {n0(miles)} mi</div></div>
           <div className="ri-label ri-kpi-aside">Gas would cost<br /><b className="ri-num ri-t1">{usd(gasTotal)}</b></div>
@@ -239,7 +241,7 @@ export function CostTab({ data }: { data: InsightsData }) {
         <p className="ri-note">Unpriced charges count as $0 here. Change the car and gas price to match what you compare against.</p>
       </Card>
 
-      <Card title="Your rates" index={5} link={{ to: '/settings', label: 'Change rates in Settings' }}>
+      <Card title="Your rates" fold index={5} link={{ to: '/settings', label: 'Change rates in Settings' }}>
         <div className="ri-rows3">
           {(['home', 'office'] as const).map(category => {
             const place = ratePlace(places, category);

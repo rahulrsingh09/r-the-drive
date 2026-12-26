@@ -1,13 +1,18 @@
 import React from 'react';
 import type { Vehicle } from '@panda/types';
 import {
-  useChargeSessions, useCurrentVehicleStatus, usePhantomDrainPeriods, useSavedPlaces, useTrips, useTripTrack, useVehicleHealth,
+  useChargeSessions, useCurrentVehicleStatus, usePhantomDrainPeriods, useSavedPlaces, useTireHistory, useTrips, useTripTrack, useVehicleHealth,
 } from '@panda/hooks';
+import { DEFAULT_TARGET_TIRE_PRESSURE_PSI } from '@panda/ui/lib/vehicleTires';
+import { getFeedHealthIssue } from '../../components/layout/vehicleConnection';
+import { tireReadings } from '../health/carModel';
+import { carVerdict } from '../health/carVerdict';
 import { vehicleReading } from '../r-experience/readings';
+import { vehicleLockReading } from '../r-experience/vehicleLockReading';
 import { EmptyCard, NowSetupChecklist, NowSkeleton } from './NowEmpty';
 import { useVehiclePaintTheme } from '../r-experience/vehiclePaintTheme';
 import { NowLiveCharging, NowLiveDriving } from './NowLive';
-import { BatteryCard, NowHeader, NowLatest, NowMonth, NowStage, NowTiles, NowWeek, type ChipState } from './NowParts';
+import { BatteryCard, NowHeader, NowLatest, NowMonth, NowStage, NowTiles, NowVerdict, NowWeek, type ChipState } from './NowParts';
 import {
   monthSummary, nowActivity, nowPlace, nowWindows, parkedChip, updatedLabel, vehicleName, weekSummary,
 } from './nowModel';
@@ -43,6 +48,7 @@ export function NowView({ vehicle, vehicleControl }: { vehicle: Vehicle; vehicle
   const charges = useChargeSessions(vehicle.id, from, to, 1, 200);
   const parks = usePhantomDrainPeriods(vehicle.id, from, to);
   const health = useVehicleHealth(vehicle.id);
+  const tireHistory = useTireHistory(vehicle.id, 14);
   const latestTrip = latestTrips.data?.items?.[0];
   const latestCharge = latestCharges.isPlaceholderData ? undefined : latestCharges.data?.items?.[0];
   const track = useTripTrack(latestTrip?.id ?? null, vehicle.id);
@@ -133,6 +139,12 @@ export function NowView({ vehicle, vehicleControl }: { vehicle: Vehicle; vehicle
     rangeMi={vehicleReading(status, 'range_miles')} animate={animate} studio={isR2}
     coldLimitedPct={freshCold?.cold_limited_soc_pct ?? null} coldRangeImpactMi={coldRangeImpactMi} />;
 
+  const targetPsi = Math.round(vehicle.target_tire_pressure_psi ?? DEFAULT_TARGET_TIRE_PRESSURE_PSI);
+  const verdict = <NowVerdict verdict={carVerdict({
+    status, health: health.data, tires: tireReadings(status, health.data?.tires, targetPsi), tireHistory: tireHistory.data,
+    targetPsi, locked: vehicleLockReading(status), feedIssue: getFeedHealthIssue(status ?? health.data?.runtime ?? null),
+  })} />;
+
   if (dayOne) {
     return <div className={`now${isR2 ? ' now-is-r2' : ''}`} data-activity="parked" data-state="day-one" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
       {pullReady && <div className="now-pull-hint" role="status">Release to refresh</div>}
@@ -143,6 +155,7 @@ export function NowView({ vehicle, vehicleControl }: { vehicle: Vehicle; vehicle
             {header}
             <div className="now-hero-left">
               {battery}
+              {verdict}
               <NowTiles status={status} />
             </div>
           </div>
@@ -158,7 +171,7 @@ export function NowView({ vehicle, vehicleControl }: { vehicle: Vehicle; vehicle
         <>
           {header}
           <div className="now-grid">
-            <div className="now-main"><NowStage vehicle={vehicle} />{battery}<NowTiles status={status} /></div>
+            <div className="now-main"><NowStage vehicle={vehicle} />{battery}{verdict}<NowTiles status={status} /></div>
             <div className="now-side">
               <h2 className="now-h2">Latest</h2>
               <EmptyCard title="Your first drive shows up here" text="R records every drive and charge from now on. A trip appears a few minutes after you park." />
@@ -187,6 +200,7 @@ export function NowView({ vehicle, vehicleControl }: { vehicle: Vehicle; vehicle
             {snapshot.isError && <p className="now-alert" role="alert">The car readings could not be refreshed.{' '}
               <button type="button" className="now-retry" onClick={() => void snapshot.refetch()}>Retry</button></p>}
             {battery}
+            {verdict}
             <NowTiles status={status} />
           </div>
         </div>
@@ -213,6 +227,7 @@ export function NowView({ vehicle, vehicleControl }: { vehicle: Vehicle; vehicle
           <div className="now-main">
             <NowStage vehicle={vehicle} />
             {battery}
+            {verdict}
             <NowTiles status={status} />
           </div>
           <div className="now-side">
