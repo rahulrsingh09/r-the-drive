@@ -20,6 +20,7 @@ Use this section after the installation is healthy and receiving vehicle data. I
 | Choose Classic/RAD or build a private theme | [Appearance and custom themes](./guides/themes.md) |
 | Review weather, map, geocoding, or proxy access | [External connections](./guides/external-connections.md) |
 | Explore development-only Rivian-reported parked energy and extended readings | [Extended Vehicle Telemetry](./guides/extended-vehicle-telemetry.md) |
+| Connect Claude to read your car's data | [Connect Claude](./guides/claude-connector.md) |
 | Minimize optional external requests | [External connections](./guides/external-connections.md) and [Privacy](./privacy.md) |
 
 ## Where to go next
