@@ -9,7 +9,11 @@ use crate::{
     errors::AppError,
     services::external_connections::{BASEMAP, OPEN_METEO, RIVIAN_ACCOUNT, S3_BACKUP},
 };
-use std::{sync::OnceLock, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
 
 pub const GATEWAY_URL: &str = "https://rivian.com/api/gql/gateway/graphql";
 pub const CHARGING_URL: &str = "https://rivian.com/api/gql/chrg/user/graphql";
@@ -189,13 +193,33 @@ fn is_approved_basemap_url(url: &url::Url) -> bool {
         && url.fragment().is_none()
 }
 
+async fn pooled_basemap_client(url: &url::Url) -> Result<reqwest::Client, crate::errors::AppError> {
+    const POOL_TTL: Duration = Duration::from_secs(300);
+    static POOL: OnceLock<tokio::sync::RwLock<HashMap<String, (Instant, reqwest::Client)>>> =
+        OnceLock::new();
+    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
+    let cache = POOL.get_or_init(|| tokio::sync::RwLock::new(HashMap::new()));
+    {
+        let guard = cache.read().await;
+        if let Some((created_at, client)) = guard.get(&host) {
+            if created_at.elapsed() < POOL_TTL {
+                return Ok(client.clone());
+            }
+        }
+    }
+    let client = crate::services::outbound::outbound_client_for_url(url, &[]).await?;
+    let mut guard = cache.write().await;
+    guard.insert(host, (Instant::now(), client.clone()));
+    Ok(client)
+}
+
 pub async fn optional_client_for_url(
     url: &url::Url,
     allowlist: &[ipnet::IpNet],
 ) -> Result<reqwest::Client, crate::errors::AppError> {
     let _ = allowlist;
     if is_approved_basemap_url(url) {
-        return crate::services::outbound::outbound_client_for_url(url, &[]).await;
+        return pooled_basemap_client(url).await;
     }
     Err(crate::errors::AppError::ExternalConnectionDisabled(
         "optional providers".into(),
