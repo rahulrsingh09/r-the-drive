@@ -17,6 +17,8 @@
 .r-api-keys { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
 .r-api-keys li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .r-api-keys .r-trow-sub { flex: 1 1 100%; }
+.r-api-key-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.r-setform input.r-select-all { min-width: 0; width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; }
 .r-trow > div:first-child { min-width: 0; }
 .r-trow-theme { padding: 12px 0; gap: 10px; }
 .r-seg-inline {
