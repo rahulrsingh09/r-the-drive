@@ -367,7 +367,7 @@ a.r-act-item:hover { background: var(--r-act-s2); }
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
 }
 .r-map-style-btn svg { width: 16px; height: 16px; }
-.r-act-map-controls .r-menu { top: auto; bottom: calc(100% + 8px); right: auto; left: 0; min-width: 160px; }
+.r-act-map-controls .r-menu { top: auto; bottom: calc(100% + 8px); right: auto; left: 0; min-width: 220px; display: grid; grid-template-columns: 1fr 1fr; }
 .r-map-view-seg {
   display: inline-flex; padding: 3px; border-radius: 999px; gap: 2px;
   background: color-mix(in srgb, var(--r-act-s1) 74%, transparent);
