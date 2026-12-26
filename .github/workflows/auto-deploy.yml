@@ -30,6 +30,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Stop unless Northflank is still within the free allocation
+        env:
+          NORTHFLANK_READ_TOKEN: ${{ secrets.NORTHFLANK_READ_TOKEN }}
+        run: python3 -B scripts/native-release/free_tier_check.py
       - name: Enqueue Northflank build for mainline commit
         env:
           NORTHFLANK_DEPLOY_WEBHOOK: ${{ secrets.NORTHFLANK_DEPLOY_WEBHOOK }}

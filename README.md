@@ -104,7 +104,7 @@ R:The Drive can run in a managed cloud environment within Northflank and Cloudfl
 
 1. **Northflank Sandbox (`nf-compute-20`):** Deploy the unified container built from [`compose/Dockerfile`](./compose/Dockerfile) alongside a TimescaleDB/PostgreSQL addon and Redis service, with `PANDA_REQUIRE_GATEWAY=true` and a shared gateway token enforcing edge authentication.
 2. **Cloudflare Access + Private Gateway Worker:** Put [`apps/private-gateway`](./apps/private-gateway/wrangler.example.json) in front of the Northflank origin on a `workers.dev` or custom domain protected by a Cloudflare Access email allowlist, injecting `X-Panda-Edge` only after RS256 Access JWT verification.
-3. **Automatic `git push` deploys:** Enable [`.github/workflows/auto-deploy.yml`](./.github/workflows/auto-deploy.yml) with a Northflank deploy webhook repository secret so pushes to `mainline` automatically trigger Northflank image builds and rollouts (skipping pure `*.md` / `docs/**` edits and `[skip nf]` commits).
+3. **Automatic `git push` deploys:** Enable [`.github/workflows/auto-deploy.yml`](./.github/workflows/auto-deploy.yml) with a Northflank deploy webhook repository secret so pushes to `mainline` automatically trigger Northflank image builds and rollouts (skipping pure `*.md` / `docs/**` edits and `[skip nf]` commits). Each deploy first runs a [free allocation check](./docs/runbooks/native-northflank-release.md#free-allocation-check-for-automatic-deploys), which needs its own read-only token secret.
 
 Review [Private deployment architecture](./docs/architecture/private-deployment.md) and [Deployment options](./docs/guides/deployment.md#deployment-options-and-moving-hosts) for full details.
 

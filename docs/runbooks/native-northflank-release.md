@@ -111,6 +111,28 @@ releases do not replace them. Changes to this module require tests and a deliber
 installation of the rendered definitions; source edits alone do not change the
 running controller.
 
+## Free allocation check for automatic deploys
+
+`.github/workflows/auto-deploy.yml` is a separate, simpler path that calls a
+Northflank deploy webhook on each push to `mainline`. Before calling it, the
+workflow runs `scripts/native-release/free_tier_check.py`, which only reads from
+Northflank and applies the same `free_policy` described above. The webhook is not
+called when:
+
+- reported billing usage is missing or is not exactly zero;
+- a service, database, job or volume was added, or a plan, replica count or disk
+  size differs from the approved free allocation;
+- Northflank's own CI toggle is on, because it could build a push without this check;
+- the `NORTHFLANK_READ_TOKEN` secret is missing or a read fails.
+
+The job log prints a static reason code only, never resource or billing data. The
+running app is not touched when the check fails. It is a point-in-time check: it
+does not cap spending between deploys, so keep a Northflank billing alert as well.
+
+Setup: create a Northflank API token limited to reading the one project and
+billing usage, and save it as the repository secret `NORTHFLANK_READ_TOKEN`. Then
+turn off CI on the combined service. The deploy webhook continues to start builds.
+
 ## Credentials and free allocation
 
 The release job receives only `NORTHFLANK_RELEASE_WEBHOOK` from the protected
